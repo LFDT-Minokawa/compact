@@ -33,8 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `spread` forms sometimes resulted in a static type error even when the
   types of the tuple elements have a least upper bound.
   For example, `map` over `[[5, 9], [17, 4]]` was rejected but is now accepted.
-- The rules for subtyping and the computation of least upper bounds for contract
-  types given in the Compact reference were incorrect and have now been corrected.
 
 ### Changed
 
@@ -49,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the types of the operands have a least upper bound using the corrected
   interpretation of least upper bounds for tuples above.
   For example, `[5, 9] == [17, 4]` now type-checks.
+- Two zero-length Vector types are now the same type even when the declared
+  element types differ.  This eliminates a bit of strangeness in that, for example,
+  `Vector<0, Field>` and `Vector<0, Boolean>` were both treated as equivalent to
+  `[]` but were not equivalent to each other.
 
 ## [Toolchain 0.36.112, language 0.28.101, runtime 0.21.104]
 
