@@ -92,15 +92,14 @@
         [(tunknown) "Unknown"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
-        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+        [(tcontract ,src ,contract-name ,tcc* ...)
          (format "contract ~a[~{~a~^, ~}]" contract-name
-           (map (lambda (elt-name pure-dcl type* type)
-                  (if pure-dcl
-                      (format "pure ~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))
-                      (format "~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))))
-                elt-name* pure-dcl* type** type*))]
+           (map (lambda (tcc)
+                  (strict-nanopass-case (Linlined Type-Contract-Circuit) tcc
+                    [(,elt-name ,pure-dcl (,type* ...) ,type)
+                     (format "~:[~;pure ~]~a(~{~a~^, ~}): ~a" pure-dcl elt-name
+                             (map format-type type*) (format-type type))]))
+                tcc*))]
         [(ttuple ,src ,type* ...)
          (format "[~{~a~^, ~}]" (map format-type type*))]
         [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
@@ -183,22 +182,22 @@
               (and (= (length type1*) (length type2*))
                    (andmap same-type? type1* type2*))])]
          [(tunknown) #t] ; tunknown originates from empty vectors
-         [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+         [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
           (T type2
-             [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
-              (define (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*)
-                (andmap (lambda (elt-name2 pure-dcl2 type2* type2)
-                          (ormap (lambda (elt-name1 pure-dcl1 type1* type1)
-                                   (and (eq? elt-name1 elt-name2)
-                                        (eq? pure-dcl1 pure-dcl2)
-                                        (fx= (length type1*) (length type2*))
-                                        (andmap same-type? type1* type2*)
-                                        (same-type? type1 type2)))
-                                 elt-name1* pure-dcl1* type1** type1*))
-                        elt-name2* pure-dcl2* type2** type2*))
+             [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
+              (define (same-circuit? tcc1 tcc2)
+                (strict-nanopass-case (Linlined Type-Contract-Circuit) tcc1
+                  [(,elt-name1 ,pure-dcl1 (,type1* ...) ,type1)
+                   (strict-nanopass-case (Linlined Type-Contract-Circuit) tcc2
+                     [(,elt-name2 ,pure-dcl2 (,type2* ...) ,type2)
+                      (and (eq? elt-name1 elt-name2)
+                           (eq? pure-dcl1 pure-dcl2)
+                           (fx= (length type1*) (length type2*))
+                           (andmap same-type? type1* type2*)
+                           (same-type? type1 type2))])]))
               (and (eq? contract-name1 contract-name2)
-                   (fx= (length elt-name1*) (length elt-name2*))
-                   (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                   (fx= (length tcc1*) (length tcc2*))
+                   (andmap (lambda (tcc2) (ormap (lambda (tcc1) (same-circuit? tcc1 tcc2)) tcc1*)) tcc2*))])]
          [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
           (T type2
              [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
@@ -720,33 +719,37 @@
                              (format-type type^))))
           type* type^* (enumerate type*))
         type])]
-    [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
-     (nanopass-case (Linlined Type) type
-       [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ... )
+    [(contract-call ,src ,elt-name (,[Care : expr -> * expr-type] ,contract-type) ,expr* ...)
+     (unless (same-type? expr-type contract-type)
+       (source-errorf src "expected type of called contract to be ~a, received ~a"
+                      (format-type contract-type)
+                      (format-type expr-type)))
+     (strict-nanopass-case (Linlined Contract-Type) contract-type
+       [(tcontract ,src^ ,contract-name ,tcc* ...)
         (let ([actual-type* (map Care expr*)])
-          (let loop ([elt-name* elt-name*] [type** type**] [type* type*])
-            (if (null? elt-name*)
-              (source-errorf src^ "contract ~s has no circuit declaration named ~s"
-                             contract-name
-                             elt-name)
-              (if (eq? (car elt-name*) elt-name)
-                (let ([declared-type* (car type**)])
-                  (let ([ndeclared (length declared-type*)] [nactual (length actual-type*)])
-                    (unless (fx= nactual ndeclared)
-                      (source-errorf src "~s.~s requires ~s argument~:*~p but received ~s"
-                                     contract-name elt-name ndeclared nactual)))
-                  (for-each
-                    (lambda (declared-type actual-type i)
-                      (unless (same-type? actual-type declared-type)
-                        (source-errorf src "expected ~:r argument of ~s.~s to have type ~a but received ~a"
-                                       (fx1+ i)
-                                       contract-name
-                                       elt-name
-                                       (format-type declared-type)
-                                       (format-type actual-type))))
-                    declared-type* actual-type* (enumerate declared-type*))
-                  (car type*))
-                (loop (cdr elt-name*) (cdr type**) (cdr type*))))))]
-       [else (assert cannot-happen)])]
+          (or (ormap (lambda (tcc)
+                       (strict-nanopass-case (Linlined Type-Contract-Circuit) tcc
+                         [(,elt-name^ ,pure-dcl (,type* ...) ,type)
+                          (and (eq? elt-name^ elt-name)
+                               (let ([declared-type* type*])
+                                 (let ([ndeclared (length declared-type*)] [nactual (length actual-type*)])
+                                   (unless (fx= nactual ndeclared)
+                                     (source-errorf src "~s.~s requires ~s argument~:*~p but received ~s"
+                                                    contract-name elt-name ndeclared nactual)))
+                                 (for-each
+                                   (lambda (declared-type actual-type i)
+                                     (unless (same-type? actual-type declared-type)
+                                       (source-errorf src "expected ~:r argument of ~s.~s to have type ~a but received ~a"
+                                                      (fx1+ i)
+                                                      contract-name
+                                                      elt-name
+                                                      (format-type declared-type)
+                                                      (format-type actual-type))))
+                                   declared-type* actual-type* (enumerate declared-type*)))
+                               type)]))
+                     tcc*)
+            (source-errorf src^ "contract ~s has no circuit declaration named ~s"
+                           contract-name
+                           elt-name)))])]
     [else (internal-errorf 'Care "unhandled form Expr-type ~s\n" ir)])
   )

@@ -121,12 +121,11 @@
     [(call ,src ,function-name^ ,[expr*] ...)
      (process-function-name! function-name src function-name^)
      ir]
-    [(contract-call ,src ,elt-name (,expr ,type) ,[expr*] ...)
-     (nanopass-case (Lnodca Type) (de-alias type)
-       [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+    [(contract-call ,src ,elt-name (,expr ,contract-type) ,[expr*] ...)
+     (strict-nanopass-case (Lnodca Contract-Type) contract-type
+       [(tcontract ,src^ ,contract-name ,tcc* ...)
         (raise (make-impure-condition function-name src
-                 (format "makes a cross-contract call to circuit ~a of contract ~a" elt-name contract-name)))]
-       [else (assert cannot-happen)])])
+                 (format "makes a cross-contract call to circuit ~a of contract ~a" elt-name contract-name)))])])
   (Tuple-Argument : Tuple-Argument (ir function-name) -> Tuple-Argument ())
   (Map-Argument : Map-Argument (ir function-name) -> Map-Argument ())
   (Ledger-Accessor : Ledger-Accessor (ir function-name) -> Ledger-Accessor ())

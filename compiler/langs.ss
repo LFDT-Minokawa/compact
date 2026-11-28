@@ -629,8 +629,7 @@
          (tunsigned src nat)    => (tunsigned nat) ; nat = max value
          (tvector src len type) => (tvector len type)
          (tbytes src len)       => (tbytes len)
-         (tcontract src contract-name (elt-name* pure-dcl* (type** ...) type*) ...) =>
-           (tcontract contract-name #f (elt-name* pure-dcl* (type** ...) #f type*) ...)
+         contract-type
          (tstruct src struct-name (elt-name* type*) ...) =>
            (tstruct struct-name #f (elt-name* type*) ...)
          (tenum src enum-name elt-name elt-name* ...) =>
@@ -645,7 +644,12 @@
          (type-size-ref src tsize-name)))
     (Type-Argument (targ)
       (- (targ-size src nat)
-         (targ-type src type))))
+         (targ-type src type)))
+    (Contract-Type (contract-type)
+      (+ (tcontract src contract-name tcc* ...) => (tcontract contract-name #f tcc* ...)))
+    ; one circuit declared by a contract type
+    (Type-Contract-Circuit (tcc)
+      (+ (elt-name pure-dcl (type* ...) type) => (elt-name pure-dcl (type* ...) #f type))))
 
   (define-language/pretty Ltypes (entry Program)
     (terminals
@@ -774,8 +778,8 @@
       (disclose src expr)                     => (disclose expr)
       (ledger-call src ledger-op (maybe sugar) expr expr* ...) =>
         (ledger-call ledger-op #f expr #f expr* ...)
-      (contract-call src elt-name (expr type) expr* ...) =>
-        (contract-call elt-name 4 (expr 0 type) #f expr* ...)
+      (contract-call src elt-name (expr contract-type) expr* ...) =>
+        (contract-call elt-name 4 (expr 0 contract-type) #f expr* ...)
       (return src expr)                       => expr
       )
     (Map-Argument (map-arg)
@@ -820,8 +824,10 @@
       (curve-secp256k1)
       (curve-secp256r1))
     (Contract-Type (contract-type)
-      (tcontract src contract-name (elt-name* pure-dcl* (type** ...) type*) ...) =>
-        (tcontract contract-name #f (elt-name* pure-dcl* (type** ...) #f type*) ...))
+      (tcontract src contract-name tcc* ...) => (tcontract contract-name #f tcc* ...))
+    ; one circuit declared by a contract type
+    (Type-Contract-Circuit (tcc)
+      (elt-name pure-dcl (type* ...) type) => (elt-name pure-dcl (type* ...) #f type))
     )
 
   (define-language/pretty Lnotundeclared (extends Ltypes)

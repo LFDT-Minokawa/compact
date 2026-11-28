@@ -85,22 +85,22 @@
              (and (= (length type1*) (length type2*))
                   (andmap sametype? type1* type2*))])]
         [(tunknown) #t] ; tunknown originates from empty vectors
-        [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+        [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
          (T type2
-            [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
-             (define (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*)
-               (andmap (lambda (elt-name2 pure-dcl2 type2* type2)
-                         (ormap (lambda (elt-name1 pure-dcl1 type1* type1)
-                                  (and (eq? elt-name1 elt-name2)
-                                       (eq? pure-dcl1 pure-dcl2)
-                                       (fx= (length type1*) (length type2*))
-                                       (andmap sametype? type1* type2*)
-                                       (sametype? type1 type2)))
-                                elt-name1* pure-dcl1* type1** type1*))
-                       elt-name2* pure-dcl2* type2** type2*))
+            [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
+             (define (same-circuit? tcc1 tcc2)
+               (strict-nanopass-case (Lunrolled Type-Contract-Circuit) tcc1
+                 [(,elt-name1 ,pure-dcl1 (,type1* ...) ,type1)
+                  (strict-nanopass-case (Lunrolled Type-Contract-Circuit) tcc2
+                    [(,elt-name2 ,pure-dcl2 (,type2* ...) ,type2)
+                     (and (eq? elt-name1 elt-name2)
+                          (eq? pure-dcl1 pure-dcl2)
+                          (fx= (length type1*) (length type2*))
+                          (andmap sametype? type1* type2*)
+                          (sametype? type1 type2))])]))
              (and (eq? contract-name1 contract-name2)
-                  (fx= (length elt-name1*) (length elt-name2*))
-                  (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                  (fx= (length tcc1*) (length tcc2*))
+                  (andmap (lambda (tcc2) (ormap (lambda (tcc1) (same-circuit? tcc1 tcc2)) tcc1*)) tcc2*))])]
         [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
          (T type2
             [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)

@@ -532,7 +532,7 @@
          (id-exported? ledger-field-name)]))
     (define (subst-tcontract type)
       (nanopass-case (Ltypescript Type) (de-alias type)
-        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+        [(tcontract ,src ,contract-name ,tcc* ...)
          (with-output-language (Ltypescript Type)
            `(tstruct ,src ContractAddress (bytes (tbytes ,src 32))))]
         [else type]))
@@ -763,7 +763,7 @@
               [(XPelt-type-definition src type-name export-name tvar-name* type)
                (newline)
                (nanopass-case (Ltypescript Type) type
-                 [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+                 [(tcontract ,src ,contract-name ,tcc* ...)
                    (assert cannot-happen)]
                  [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
                   (print-Q 0
@@ -906,12 +906,14 @@
         [(tunknown) "Unknown"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
-        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+        [(tcontract ,src ,contract-name ,tcc* ...)
          (format "contract ~a[~{~a~^, ~}]" contract-name
-           (map (lambda (elt-name type* type)
-                  (format "~a(~{~a~^, ~}): ~a" elt-name
-                    (map format-type type*) (format-type type)))
-             elt-name* type** type*))]
+           (map (lambda (tcc)
+                  (strict-nanopass-case (Ltypescript Type-Contract-Circuit) tcc
+                    [(,elt-name ,pure-dcl (,type* ...) ,type)
+                     (format "~a(~{~a~^, ~}): ~a" elt-name
+                       (map format-type type*) (format-type type))]))
+             tcc*))]
         [(ttuple ,src ,type* ...)
          (format "[~{~a~^, ~}]" (map format-type type*))]
         [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
@@ -1019,7 +1021,7 @@
                  (format "new __compactRuntime.CompactTypeVector(~d, ~a)"
                          len
                          (type->descriptor-name type))]
-                [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+                [(tcontract ,src ,contract-name ,tcc* ...)
                  (assert cannot-happen)]
                 [(ttuple ,src ,type* ...)
                  (let ([tuple-name (format-internal-binding unique-global-name (make-temp-id src 'tuple))])
@@ -1136,7 +1138,7 @@
                   [(tvector ,src ,len ,type)
                    (format "Array.isArray(~a) && ~:*~a.length === ~d && ~2:*~a.every((t) => ~*~a)"
                            var len (typeof type "t"))]
-                  [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+                  [(tcontract ,src ,contract-name ,tcc* ...)
                    (assert cannot-happen)]
                   [(ttuple ,src ,type* ...)
                    (format "Array.isArray(~a) && ~:*~a.length === ~d ~{ && ~a~}"
@@ -1968,15 +1970,17 @@
            (format "{tag: 'Vector', length: ~d, type: ~a}" (length s*) (car s*))]
           [else (format "{tag: 'Tuple', types: [~a]}" (comma-separated s*))]))
 
-      (define (format-interface-descriptor elt-name* type** type*)
+      (define (format-interface-descriptor tcc*)
         (format "{~a}"
           (comma-separated
-            (map (lambda (elt-name arg-type* result-type)
-                   (format "~a: {argumentTypes: [~a], resultType: ~a}"
-                     (format-javascript-string (symbol->string elt-name))
-                     (comma-separated (map format-compact-type arg-type*))
-                     (format-compact-type result-type)))
-                 elt-name* type** type*))))
+            (map (lambda (tcc)
+                   (strict-nanopass-case (Ltypescript Type-Contract-Circuit) tcc
+                     [(,elt-name ,pure-dcl (,type* ...) ,type)
+                      (format "~a: {argumentTypes: [~a], resultType: ~a}"
+                        (format-javascript-string (symbol->string elt-name))
+                        (comma-separated (map format-compact-type type*))
+                        (format-compact-type type))]))
+                 tcc*))))
 
       (define (format-compact-type type)
         (nanopass-case (Ltypescript Type) type
@@ -2018,10 +2022,10 @@
                  (format-javascript-string (symbol->string type-name))
                  (format-compact-type type))
                (format-compact-type type))]
-          [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+          [(tcontract ,src ,contract-name ,tcc* ...)
            (format "{tag: 'Contract', name: ~a, circuits: ~a}"
              (format-javascript-string (symbol->string contract-name))
-             (format-interface-descriptor elt-name* type** type*))]
+             (format-interface-descriptor tcc*))]
           [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
            (assert cannot-happen)]
           [,tvar-name (assert cannot-happen)]
@@ -2071,11 +2075,11 @@
         (print-table "declaredInterfaces"
           (map
             (lambda (contract-type)
-              (nanopass-case (Ltypescript Contract-Type) contract-type
-                [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+              (strict-nanopass-case (Ltypescript Contract-Type) contract-type
+                [(tcontract ,src ,contract-name ,tcc* ...)
                  (format "~a: ~a"
                    (format-javascript-string (symbol->string contract-name))
-                   (format-interface-descriptor elt-name* type** type*))]))
+                   (format-interface-descriptor tcc*))]))
             contract-type*)))
 
       ;; The per-circuit fingerprints computed in passes.ss after key generation. Empty for a build
@@ -3096,7 +3100,7 @@
                   q
                   ".value)")
                 q)))])]
-    [(contract-call ,src ,elt-name (,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,type) ,[Expr : expr* (precedence add1 comma) outer-pure? -> * expr*] ...)
+    [(contract-call ,src ,elt-name (,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,contract-type) ,[Expr : expr* (precedence add1 comma) outer-pure? -> * expr*] ...)
      ;; Lower a cross-contract call to:
      ;;   await __compactRuntime.crossContractCall({
      ;;     context,
@@ -3108,11 +3112,14 @@
      ;;     args: [<args>...]})
      (when outer-pure?
        (internal-errorf 'print-typescript "cross-contract call in pure circuit"))
-     (nanopass-case (Ltypescript Type) (de-alias type)
-       [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+     (strict-nanopass-case (Ltypescript Contract-Type) contract-type
+       [(tcontract ,src^ ,contract-name ,tcc* ...)
         ;; Type checking already established this; re-checked so a declaration missing the circuit
         ;; fails here rather than as a run-time conformance failure.
-        (unless (memq elt-name elt-name*)
+        (unless (ormap (lambda (tcc)
+                         (strict-nanopass-case (Ltypescript Type-Contract-Circuit) tcc
+                           [(,elt-name^ ,pure-dcl (,type* ...) ,type) (eq? elt-name^ elt-name)]))
+                       tcc*)
           (internal-errorf 'print-typescript
             "contract-call references unknown circuit ~s on contract ~s"
             elt-name contract-name))
@@ -3133,9 +3140,7 @@
                  (make-Qconcat "calleeAddress: " callee-address)
                  "partialProofData"
                  (make-Qconcat "args: [" (apply (make-Qsep ",") expr*) "]"))
-              0 "})")))]
-       [else
-        (source-errorf src "internal: contract-call type is not a tcontract")])])
+              0 "})")))])])
   (Map-Argument : Map-Argument (ir level outer-pure?) -> * (Q byte-ref?)
     [(,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,type ,type^)
      (values
@@ -3203,22 +3208,22 @@
                    [(tbytes ,src ,len1) (T type2 [(tbytes ,src ,len2) #t])]
                    [(topaque ,src ,opaque-type1) (T type2 [(topaque ,src ,opaque-type2) (string=? opaque-type1 opaque-type2)])]
                    [(tvector ,src ,len1 ,type1) (T type2 [(tvector ,src ,len2 ,type2) (unify? type1 type2)])]
-                   [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+                   [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
                     (T type2
-                       [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
-                        (define (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*)
-                          (andmap (lambda (elt-name2 pure-dcl2 type2* type2)
-                                    (ormap (lambda (elt-name1 pure-dcl1 type1* type1)
-                                             (and (eq? elt-name1 elt-name2)
-                                                  (eq? pure-dcl1 pure-dcl2)
-                                                  (fx= (length type1*) (length type2*))
-                                                  (andmap unify? type1* type2*)
-                                                  (unify? type1 type2)))
-                                      elt-name1* pure-dcl1* type1** type1*))
-                            elt-name2* pure-dcl2* type2** type2*))
-                         (and (eq? contract-name1 contract-name2)
-                              (fx= (length elt-name1*) (length elt-name2*))
-                              (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                       [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
+                        (define (same-circuit? tcc1 tcc2)
+                          (strict-nanopass-case (Ltypescript Type-Contract-Circuit) tcc1
+                            [(,elt-name1 ,pure-dcl1 (,type1* ...) ,type1)
+                             (strict-nanopass-case (Ltypescript Type-Contract-Circuit) tcc2
+                               [(,elt-name2 ,pure-dcl2 (,type2* ...) ,type2)
+                                (and (eq? elt-name1 elt-name2)
+                                     (eq? pure-dcl1 pure-dcl2)
+                                     (fx= (length type1*) (length type2*))
+                                     (andmap unify? type1* type2*)
+                                     (unify? type1 type2))])]))
+                        (and (eq? contract-name1 contract-name2)
+                             (fx= (length tcc1*) (length tcc2*))
+                             (andmap (lambda (tcc2) (ormap (lambda (tcc1) (same-circuit? tcc1 tcc2)) tcc1*)) tcc2*))])]
                    [(ttuple ,src ,type1* ...)
                     (T type2
                        [(ttuple ,src ,type2* ...)
@@ -3265,7 +3270,7 @@
        [else (source-errorf src "opaque type ~a is not supported" opaque-type)])]
     [(tvector ,src ,len ,[Type : type -> * type])
      (make-Qconcat type "[]")]
-    [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+    [(tcontract ,src ,contract-name ,tcc* ...)
      "{ bytes: Uint8Array }"]
     [(ttuple ,src ,type* ...)
      (make-Qconcat

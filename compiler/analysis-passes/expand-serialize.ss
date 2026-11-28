@@ -57,15 +57,14 @@
         [(tunknown) "Unknown"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
-        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+        [(tcontract ,src ,contract-name ,tcc* ...)
          (format "contract ~a<~{~a~^, ~}>" contract-name
-           (map (lambda (elt-name pure-dcl type* type)
-                  (if pure-dcl
-                      (format "pure ~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))
-                      (format "~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))))
-                elt-name* pure-dcl* type** type*))]
+           (map (lambda (tcc)
+                  (strict-nanopass-case (Lnoserialize Type-Contract-Circuit) tcc
+                    [(,elt-name ,pure-dcl (,type* ...) ,type)
+                     (format "~:[~;pure ~]~a(~{~a~^, ~}): ~a" pure-dcl elt-name
+                             (map format-type type*) (format-type type))]))
+                tcc*))]
         [(ttuple ,src ,type* ...)
          (format "[~{~a~^, ~}]" (map format-type type*))]
         [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
@@ -234,7 +233,7 @@
                            (lambda (rx* rt* re* n rta*)
                              (f (cdr type*) (cdr elt-name*) (fx+ i 1) rx* rt* re* n rta*)))))))]
             [(talias ,src ,nominal? ,type-name ,type) (again type)]
-            [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+            [(tcontract ,src^ ,contract-name ,tcc* ...)
              (source-errorf src "type ~a (contract) is not serializable" (format-type type))]
             [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
              (source-errorf src "type ~a (ADT) is not serializable" (format-type type))]
@@ -364,7 +363,7 @@
                            (let-values ([(i expr) (go (car type*) i)])
                              (loop (cdr type*) i (cons expr rexpr*)))))]
                     [(talias ,src ,nominal? ,type-name ,type) (again type)]
-                    [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+                    [(tcontract ,src^ ,contract-name ,tcc* ...)
                      (source-errorf src "type ~a (contract) is not deserializable" (format-type type))]
                     [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
                      (source-errorf src "type ~a (ADT) is not deserializable" (format-type type))]

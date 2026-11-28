@@ -49,5 +49,5 @@
      (raise 'ledger)]
     [(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
      (raise 'emit)]
-    [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
+    [(contract-call ,src ,elt-name (,expr ,contract-type) ,expr* ...)
      (raise 'ledger)]))

@@ -875,15 +875,16 @@
           discloses?*
           (if (= (length abs*) 1) '(#f) (enumerate abs*)))
         (default-value type)])]
-    [(contract-call ,src ,elt-name (,[* abs] ,type) ,[* abs*] ...)
-     (let ([type
-            (nanopass-case (Lwithpaths Type) (de-alias type)
-              [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-               (let loop ([elt-name* elt-name*] [type* type*])
-                 (assert (not (null? elt-name*)))
-                 (if (eq? (car elt-name*) elt-name)
-                     (car type*)
-                     (loop (cdr elt-name*) (cdr type*))))])])
+    [(contract-call ,src ,elt-name (,[* abs] ,contract-type) ,[* abs*] ...)
+     (let ([type (strict-nanopass-case (Lwithpaths Contract-Type) contract-type
+                   [(tcontract ,src ,contract-name ,tcc* ...)
+                    (assertf (ormap (lambda (tcc)
+                                      (strict-nanopass-case (Lwithpaths Type-Contract-Circuit) tcc
+                                        [(,elt-name^ ,pure-dcl (,type* ...) ,type)
+                                         (and (eq? elt-name^ elt-name) type)]))
+                                    tcc*)
+                             "contract type has no type named ~s"
+                             elt-name)])])
        (unless (null? control-witness*)
          (record-leak! src "making this contract call" control-witness*))
        (let ([witness* (abs->witnesses abs)])

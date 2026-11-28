@@ -71,20 +71,10 @@
         [(talias ,src ,nominal? ,type-name ,type)
          (unwrap-to-adt type)]
         [else type]))
-    (define (tcontract-tail contract-name elt-name* pure-dcl* type** type*)
+    (define (tcontract-tail contract-name tcc*)
       (list
         (cons "name" (symbol->string contract-name))
-        (cons
-          "circuits"
-          (list->vector
-            (map (lambda (elt-name type* type)
-                   (list
-                     (cons "name" (symbol->string elt-name))
-                     (cons
-                       "argument-types"
-                       (list->vector (map Type type*)))
-                     (cons "result-type" (Type type))))
-                 elt-name* type** type*))))))
+        (cons "circuits" (list->vector (map Type-Contract-Circuit tcc*))))))
   (Program : Program (ir) -> * (json)
     [(program ,src (,contract-type* ...) ((,export-name* ,name*) ...) ,pelt* ...)
      (list
@@ -116,8 +106,8 @@
          (list->vector
            (map (lambda (ct)
                   (nanopass-case (Lloweredemit Contract-Type) ct
-                    [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-                     (tcontract-tail contract-name elt-name* pure-dcl* type** type*)]))
+                    [(tcontract ,src ,contract-name ,tcc* ...)
+                     (tcontract-tail contract-name tcc*)]))
                 contract-type*)))
        (cons
          "ledger"
@@ -250,10 +240,10 @@
        (cons "type-name" "Vector")
        (cons "length" len)
        (cons "type" (Type type)))]
-    [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+    [(tcontract ,src ,contract-name ,tcc* ...)
      (cons
        (cons "type-name" "Contract")
-       (tcontract-tail contract-name elt-name* pure-dcl* type** type*))]
+       (tcontract-tail contract-name tcc*))]
     [(ttuple ,src ,type* ...)
      (list
        (cons "type-name" "Tuple")
@@ -287,4 +277,10 @@
     [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
      (serialize-adt "type-name" adt-name adt-arg*)]
     [else (assert cannot-happen)])
+  (Type-Contract-Circuit : Type-Contract-Circuit (ir) -> * (json)
+    [(,elt-name ,pure-dcl (,type* ...) ,type)
+     (list
+       (cons "name" (symbol->string elt-name))
+       (cons "argument-types" (list->vector (map Type type*)))
+       (cons "result-type" (Type type)))])
   (Program ir))

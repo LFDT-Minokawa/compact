@@ -98,15 +98,14 @@
         [(tundeclared) "Undeclared"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
-        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+        [(tcontract ,src ,contract-name ,tcc* ...)
          (format "contract ~a<~{~a~^, ~}>" contract-name
-           (map (lambda (elt-name pure-dcl type* type)
-                  (if pure-dcl
-                      (format "pure ~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))
-                      (format "~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))))
-                elt-name* pure-dcl* type** type*))]
+           (map (lambda (tcc)
+                  (strict-nanopass-case (Ltypes Type-Contract-Circuit) tcc
+                    [(,elt-name ,pure-dcl (,type* ...) ,type)
+                     (format "~:[~;pure ~]~a(~{~a~^, ~}): ~a" pure-dcl elt-name
+                             (map format-type type*) (format-type type))]))
+                tcc*))]
         [(ttuple ,src ,type* ...)
          (format "[~{~a~^, ~}]" (map format-type type*))]
         [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
@@ -129,7 +128,7 @@
          (guard (or nominal-too? (not nominal?)))
          (de-alias type nominal-too?)]
         [else type]))
-    (module (same-field-type? sametype? subtype?)
+    (module (same-field-type? sametype? subtype? same-circuit?)
       (define (same-adt-arg? adt-arg1 adt-arg2)
         (nanopass-case (Ltypes Public-Ledger-ADT-Arg) adt-arg1
           [,nat1
@@ -142,16 +141,19 @@
              [,type2 (sametype? type1 type2)]
              ; with current restrictions, this case won't get past ledger meta-type checks
              [else #f])]))
-      (define (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*)
-        (andmap (lambda (elt-name2 pure-dcl2 type2* type2)
-                  (ormap (lambda (elt-name1 pure-dcl1 type1* type1)
-                           (and (eq? elt-name1 elt-name2)
-                                (eq? pure-dcl1 pure-dcl2)
-                                (fx= (length type1*) (length type2*))
-                                (andmap sametype? type1* type2*)
-                                (sametype? type1 type2)))
-                         elt-name1* pure-dcl1* type1** type1*))
-                elt-name2* pure-dcl2* type2** type2*))
+      (define (same-circuit? tcc1 tcc2)
+        (strict-nanopass-case (Ltypes Type-Contract-Circuit) tcc1
+          [(,elt-name1 ,pure-dcl1 (,type1* ...) ,type1)
+           (strict-nanopass-case (Ltypes Type-Contract-Circuit) tcc2
+             [(,elt-name2 ,pure-dcl2 (,type2* ...) ,type2)
+              (and (eq? elt-name1 elt-name2)
+                   (eq? pure-dcl1 pure-dcl2)
+                   (fx= (length type1*) (length type2*))
+                   (andmap sametype? type1* type2*)
+                   (sametype? type1 type2))])]))
+      (define (circuit-superset? tcc1* tcc2*)
+        ; true iff every circuit in tcc2* is also in tcc1*
+        (andmap (lambda (tcc2) (ormap (lambda (tcc1) (same-circuit? tcc1 tcc2)) tcc1*)) tcc2*))
       (define (same-curve-type? ctype1 ctype2)
         (strict-nanopass-case (Ltypes Curve-Type) ctype1
           [(curve-curve25519)
@@ -219,12 +221,12 @@
                           (andmap sametype? type1* type2*))])]
                 [(tunknown) (T type2 [(tunknown) #t])]
                 [(tundeclared) (T type2 [(tundeclared) #t])]
-                [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+                [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
                  (T type2
-                    [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
+                    [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
                      (and (eq? contract-name1 contract-name2)
-                          (fx= (length elt-name1*) (length elt-name2*))
-                          (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                          (fx= (length tcc1*) (length tcc2*))
+                          (circuit-superset? tcc1* tcc2*))])]
                 [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
                  (T type2
                     [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
@@ -289,12 +291,12 @@
                           (andmap subtype? type1* type2*))])]
                 [(tunknown) #t] ; tunknown values originate from empty-vector constants.
                 [(tundeclared) (T type2 [(tundeclared) #t])]
-                [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+                [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
                  (T type2
-                    [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
+                    [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
                      (and (eq? contract-name1 contract-name2)
-                          (fx>= (length elt-name1*) (length elt-name2*))
-                          (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                          (fx>= (length tcc1*) (length tcc2*))
+                          (circuit-superset? tcc1* tcc2*))])]
                 [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
                  (T type2
                     [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
@@ -362,32 +364,14 @@
                         (let ([type* (map (lambda (type1 type2) (least-upper-bound src type1 type2)) type1* type2*)])
                           (and (andmap values type*) `(ttuple ,src ,type* ...))))]
                   [else #f])]
-               ; every contract type that bounds both declares only circuits that both declare, and
-               ; declare identically, so the bound is the contract type declaring all of those
-               [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+               ; the least upper bound of two contract types includes all and only their common circuits
+               [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
                 (nanopass-case (Ltypes Type) t2
-                  [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
+                  [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
                    (and (eq? contract-name1 contract-name2)
-                        (let loop ([elt-name1* elt-name1*] [pure-dcl1* pure-dcl1*] [type1** type1**] [type1* type1*]
-                                   [elt-name* '()] [pure-dcl* '()] [type** '()] [type* '()])
-                          (if (null? elt-name1*)
-                              (let ([elt-name* (reverse elt-name*)] [pure-dcl* (reverse pure-dcl*)]
-                                    [type** (reverse type**)] [type* (reverse type*)])
-                                `(tcontract ,src ,contract-name1 (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...))
-                              (let ([elt-name1 (car elt-name1*)] [pure-dcl1 (car pure-dcl1*)]
-                                    [arg-type1* (car type1**)] [return-type1 (car type1*)])
-                                (if (ormap (lambda (elt-name2 pure-dcl2 arg-type2* return-type2)
-                                             (and (eq? elt-name1 elt-name2)
-                                                  (eq? pure-dcl1 pure-dcl2)
-                                                  (fx= (length arg-type1*) (length arg-type2*))
-                                                  (andmap sametype? arg-type1* arg-type2*)
-                                                  (sametype? return-type1 return-type2)))
-                                           elt-name2* pure-dcl2* type2** type2*)
-                                    (loop (cdr elt-name1*) (cdr pure-dcl1*) (cdr type1**) (cdr type1*)
-                                          (cons elt-name1 elt-name*) (cons pure-dcl1 pure-dcl*)
-                                          (cons arg-type1* type**) (cons return-type1 type*))
-                                    (loop (cdr elt-name1*) (cdr pure-dcl1*) (cdr type1**) (cdr type1*)
-                                          elt-name* pure-dcl* type** type*))))))]
+                        `(tcontract ,src ,contract-name1
+                           ,(filter (lambda (tcc1) (ormap (lambda (tcc2) (same-circuit? tcc1 tcc2)) tcc2*)) tcc1*)
+                           ...))]
                   [else #f])]
                [else #f])))]))
     ;; tunknown for the empty list, otherwise the least upper bound of type* if one exists, otherwise #f
@@ -927,34 +911,37 @@
       (find-adt-op src elt-name sugar? adt-name adt-op* type* expr expr*
         (lambda ()
           (adt-op-error! src elt-name sugar? adt-name adt-rt-op* adt-arg*))))
-    (define (find-contract-circuit src src^ contract-name elt-name elt-name* declared-type** return-type* actual-type actual-type* expr expr*)
-      (let loop ([elt-name* elt-name*] [declared-type** declared-type**] [return-type* return-type*])
-        (if (null? elt-name*)
-            (source-errorf src^ "contract ~s has no circuit declaration named ~s"
-                           contract-name
-                           elt-name)
-          (if (eq? (car elt-name*) elt-name)
-              (let ([declared-type* (car declared-type**)])
-                (let ([ndeclared (length declared-type*)] [nactual (length actual-type*)])
-                  (unless (fx= nactual ndeclared)
-                    (source-errorf src "~s.~s requires ~s argument~:*~p but received ~s"
-                                   contract-name elt-name ndeclared nactual)))
-                (for-each
-                  (lambda (declared-type actual-type i)
-                    (unless (subtype? actual-type declared-type)
-                      (source-errorf src "expected ~:r argument of ~s.~s to have type ~a but received ~a"
-                                     (fx1+ i)
-                                     contract-name
-                                     elt-name
-                                     (format-type declared-type)
-                                     (format-type actual-type))))
-                  declared-type* actual-type* (enumerate declared-type*))
-                (values
-                  (let ([expr* (map (maybe-safecast src) declared-type* actual-type* expr*)])
-                    (with-output-language (Ltypes Expression)
-                      `(contract-call ,src ,elt-name (,expr ,actual-type) ,expr* ...)))
-                  (car return-type*)))
-              (loop (cdr elt-name*) (cdr declared-type**) (cdr return-type*))))))
+    (define (find-contract-circuit src src^ contract-name elt-name tcc* contract-type actual-type* expr expr*)
+      (let ([tcc (find (lambda (tcc)
+                         (strict-nanopass-case (Ltypes Type-Contract-Circuit) tcc
+                           [(,elt-name^ ,pure-dcl (,type* ...) ,type) (eq? elt-name^ elt-name)]))
+                       tcc*)])
+        (unless tcc
+          (source-errorf src^ "contract ~s has no circuit declaration named ~s"
+                         contract-name
+                         elt-name))
+        (strict-nanopass-case (Ltypes Type-Contract-Circuit) tcc
+          [(,elt-name^ ,pure-dcl (,type* ...) ,type)
+           (let ([declared-type* type*] [return-type type])
+             (let ([ndeclared (length declared-type*)] [nactual (length actual-type*)])
+               (unless (fx= nactual ndeclared)
+                 (source-errorf src "~s.~s requires ~s argument~:*~p but received ~s"
+                                contract-name elt-name ndeclared nactual)))
+             (for-each
+               (lambda (declared-type actual-type i)
+                 (unless (subtype? actual-type declared-type)
+                   (source-errorf src "expected ~:r argument of ~s.~s to have type ~a but received ~a"
+                                  (fx1+ i)
+                                  contract-name
+                                  elt-name
+                                  (format-type declared-type)
+                                  (format-type actual-type))))
+               declared-type* actual-type* (enumerate declared-type*))
+             (values
+               (let ([expr* (map (maybe-safecast src) declared-type* actual-type* expr*)])
+                 (with-output-language (Ltypes Expression)
+                   `(contract-call ,src ,elt-name (,expr ,contract-type) ,expr* ...)))
+               return-type))])))
     (define (contract-implements! pelt* export-name* name*)
       (let ([export-name->name (make-hashtable symbol-hash eq?)]
             [name->type.type* (make-eq-hashtable)])
@@ -974,47 +961,46 @@
           (nanopass-case (Lexpanded Contract-Implements-Declaration) cidecl
             [(contract-implements ,src ,[Type : type])
              (nanopass-case (Ltypes Type) type
-               [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl?* (,type** ...) ,type*) ...)
+               [(tcontract ,src ,contract-name ,tcc* ...)
                 (for-each
-                  (lambda (elt-name pure-dcl? type* type)
-                    (let* ([name (hashtable-ref export-name->name elt-name #f)]
-                           [type.type* (or (and name (hashtable-ref name->type.type* name #f))
-                                           (source-errorf src "contract implements failure:\n  this contract does not export a circuit named ~s" elt-name))])
-                      (when (id-pure? name)
-                        (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  it is declared pure, and a circuit declared in a contract type must have a proof" elt-name))
-                      (let ([type^ (car type.type*)] [type^* (cdr type.type*)])
-                        (let ([n (length type*)] [n^ (length type^*)])
-                          (unless (= n^ n)
-                            (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  it takes ~d arguments rather than ~d"
-                                           elt-name
-                                           n^
-                                           n)))
-                        (for-each
-                          (lambda (type type^ i)
-                            (unless (sametype? type^ type)
-                              (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  the type of its ~:r argument is ~a rather than ~a"
-                                             elt-name
-                                             (fx+ i 1)
-                                             (format-type type^)
-                                             (format-type type))))
-                          type*
-                          type^*
-                          (enumerate type*))
-                        (unless (sametype? type^ type)
-                          (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  its return type is ~a rather than ~a"
-                                         elt-name
-                                         (format-type type^)
-                                         (format-type type))))))
-                  elt-name*
-                  pure-dcl?*
-                  type**
-                  type*)]
+                  (lambda (tcc)
+                    (strict-nanopass-case (Ltypes Type-Contract-Circuit) tcc
+                      [(,elt-name ,pure-dcl (,type* ...) ,type)
+                       (let* ([name (hashtable-ref export-name->name elt-name #f)]
+                              [type.type* (or (and name (hashtable-ref name->type.type* name #f))
+                                              (source-errorf src "contract implements failure:\n  this contract does not export a circuit named ~s" elt-name))])
+                         (when (id-pure? name)
+                           (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  it is declared pure, and a circuit declared in a contract type must have a proof" elt-name))
+                         (let ([type^ (car type.type*)] [type^* (cdr type.type*)])
+                           (let ([n (length type*)] [n^ (length type^*)])
+                             (unless (= n^ n)
+                               (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  it takes ~d arguments rather than ~d"
+                                              elt-name
+                                              n^
+                                              n)))
+                           (for-each
+                             (lambda (type type^ i)
+                               (unless (sametype? type^ type)
+                                 (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  the type of its ~:r argument is ~a rather than ~a"
+                                                elt-name
+                                                (fx+ i 1)
+                                                (format-type type^)
+                                                (format-type type))))
+                             type*
+                             type^*
+                             (enumerate type*))
+                           (unless (sametype? type^ type)
+                             (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  its return type is ~a rather than ~a"
+                                            elt-name
+                                            (format-type type^)
+                                            (format-type type)))))]))
+                  tcc*)]
                [else (source-errorf src "non-contract type ~a in contract implements form"
                                     (format-type type))])]))))
     (define (serializable? type)
       (nanopass-case (Ltypes Type) (de-alias type #t)
         [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #f]
-        [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...) #f]
+        [(tcontract ,src^ ,contract-name ,tcc* ...) #f]
         [(topaque ,src^ ,opaque-type) #f]
         [else #t]))
     (define (validate-event-type! src type)
@@ -1032,8 +1018,7 @@
     [(program ,src ((,export-name* ,name*) ...) ((,struct-name* ,[type*]) ...) (,unused-pelt* ...) (,ecdecl* ...) (,cidecl* ...) ,pelt* ...)
      (define (contract-name ct)
        (nanopass-case (Ltypes Contract-Type) ct
-         [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-          contract-name]))
+         [(tcontract ,src ,contract-name ,tcc* ...) contract-name]))
      (define (make-contract-type-hashtable)
        (make-hashtable
          (lambda (ct) (symbol-hash (contract-name ct)))
@@ -1122,18 +1107,20 @@
        `(tvector ,src ,len ,type))]
     [(tbytes ,src ,len)
      `(tbytes ,src ,len)]
-    [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-     (let ([type** (map (lambda (type* elt-name)
-                          (map (lambda (type i)
-                                 (Non-ADT-Type type src "circuit '~a' argument ~d" elt-name (fx+ i 1)))
-                               type*
-                               (enumerate type*)))
-                        type**
-                        elt-name*)]
-           [type* (map (lambda (type elt-name) (Non-ADT-Type type src "circuit '~a' return" elt-name))
-                       type*
-                       elt-name*)])
-       `(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...))]
+    [(tcontract ,src ,contract-name ,tcc* ...)
+     `(tcontract ,src ,contract-name
+        ,(map (lambda (tcc)
+                (strict-nanopass-case (Lexpanded Type-Contract-Circuit) tcc
+                  [(,elt-name ,pure-dcl (,type* ...) ,type)
+                   `(,elt-name ,pure-dcl
+                     (,(map (lambda (type i)
+                              (Non-ADT-Type type src "circuit '~a' argument ~d" elt-name (fx+ i 1)))
+                            type*
+                            (enumerate type*))
+                      ...)
+                     ,(Non-ADT-Type type src "circuit '~a' return" elt-name))]))
+              tcc*)
+        ...)]
     [(ttuple ,src ,type* ...)
      (let ([type* (map (lambda (type i)
                          (Non-ADT-Type type src "tuple element ~d" (fx+ i 1)))
@@ -1207,7 +1194,7 @@
         (nanopass-case (Ltypes Type) (de-alias type #t)
           [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
            (source-errorf src "expected a ledger field name at base of ledger access")]
-          [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ... )
+          [(tcontract ,src^ ,contract-name ,tcc* ...)
            (guard (not adt-type-only?))
            (values expr type)]
           [else (elt-call-oops src type)])))
@@ -1234,10 +1221,10 @@
        (define (handle-contract expr actual-type err)
          (let ([root-type (de-alias actual-type #t)])
            (nanopass-case (Ltypes Type) root-type
-             [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ... )
+             [(tcontract ,src^ ,contract-name ,tcc* ...)
               (guard (not adt-type-only?))
               (hashtable-set! contract-type-ht root-type #t)
-              (find-contract-circuit src src^ contract-name elt-name elt-name* type** type* actual-type actual-type* expr expr*)]
+              (find-contract-circuit src src^ contract-name elt-name tcc* root-type actual-type* expr expr*)]
              [else (err)])))
        (nanopass-case (Ltypes Type) (de-alias actual-type #t)
          [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))

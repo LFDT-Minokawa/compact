@@ -199,9 +199,9 @@
      (values
        `(call ,src ,function-name ,expr* ...)
        (idset-union-all idset*))]
-    [(contract-call ,src ,elt-name (,[Value : expr idset] ,type) ,[Value : expr* idset*] ...)
+    [(contract-call ,src ,elt-name (,[Value : expr idset] ,contract-type) ,[Value : expr* idset*] ...)
      (values
-       `(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
+       `(contract-call ,src ,elt-name (,expr ,contract-type) ,expr* ...)
        (idset-union-all (cons idset idset*)))]
     [else (internal-errorf 'discard-useless-code "unhandled Value form ~s" ir)])
   (Tuple-Argument-Value : Tuple-Argument (ir) -> Tuple-Argument (idset)
