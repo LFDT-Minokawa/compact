@@ -647,7 +647,6 @@
          (targ-type src type)))
     (Contract-Type (contract-type)
       (+ (tcontract src contract-name tcc* ...) => (tcontract contract-name #f tcc* ...)))
-    ; one circuit declared by a contract type
     (Type-Contract-Circuit (tcc)
       (+ (elt-name pure-dcl (type* ...) type) => (elt-name pure-dcl (type* ...) #f type))))
 
@@ -825,7 +824,6 @@
       (curve-secp256r1))
     (Contract-Type (contract-type)
       (tcontract src contract-name tcc* ...) => (tcontract contract-name #f tcc* ...))
-    ; one circuit declared by a contract type
     (Type-Contract-Circuit (tcc)
       (elt-name pure-dcl (type* ...) type) => (elt-name pure-dcl (type* ...) #f type))
     )
