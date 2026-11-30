@@ -155,7 +155,7 @@
                   (list (reverse radt-op*) (reverse radt-rt-op*))
                   (let ([clause (car clause*)] [clause* (cdr clause*)])
                     (let add-cond ([clause clause] [adt-op-cond* '()])
-                      (syntax-case clause (when function js-only = allowed-in-constructor)
+                      (syntax-case clause (when function js-only results = allowed-in-constructor)
                         [(function js-only op-name ([input-name input-type] ...) result-type-string doc-string (runtime-string ...))
                          (begin
                            (check-identifier #'op-name)
@@ -172,27 +172,62 @@
                                          ,result-type
                                          ,runtime-code))
                                    radt-rt-op*)))]
-                        [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type doc-string (vm-op ...))
+                        [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type
+                           (results (popeq-name0 popeq-type0) (popeq-name1 popeq-type1)
+                             (popeq-name* popeq-type*) ...)
+                           doc-string
+                           (vm-op ...))
                          (begin
                            (check-class #'class)
                            (check-identifier #'op-name)
                            (check-boolean #'constructor-ok?)
-                           (check-vm-code (syntax->datum #`(input-name ... #,@adt-formal*)) #'(vm-op ...))
                            (for-each check-identifier #'(input-name ...))
+                           (for-each check-identifier #'(popeq-name0 popeq-name1 popeq-name* ...))
+                           (check-vm-code
+                             (syntax->datum #`(input-name ... popeq-name0 popeq-name1 popeq-name* ... #,@adt-formal*))
+                             #'(vm-op ...))
                            (loop clause*
-                                 (cons
-                                   (with-syntax ([(input-type ...) (map expand-type #'(input-type ...))]
-                                                 [result-type (expand-type #'result-type)]
-                                                 [(adt-op-cond ...) adt-op-cond*]
-                                                 [(discloses? ...) (map parse-disclosure #'(disclosure ...))]
-                                                 [constructor-ok? #'constructor-ok?])
-                                     #'(op-name class ((input-name input-type discloses?) ...)
-                                         result-type
-                                         ,(make-vm-code #'(vm-op ...))
-                                         ,constructor-ok?
-                                         adt-op-cond ...))
-                                   radt-op*)
-                                 radt-rt-op*))]
+                             (cons
+                               (with-syntax ([(input-type ...) (map expand-type #'(input-type ...))]
+                                             [result-type (expand-type #'result-type)]
+                                             [(popeq-name* ...) #'(popeq-name0 popeq-name1 popeq-name* ...)]
+                                             [(popeq-type* ...)
+                                              (map expand-type #'(popeq-type0 popeq-type1 popeq-type* ...))]
+                                             [(adt-op-cond ...) adt-op-cond*]
+                                             [(discloses? ...) (map parse-disclosure #'(disclosure ...))]
+                                             [constructor-ok? #'constructor-ok?])
+                                 #'(op-name class ((input-name input-type discloses?) ...)
+                                     result-type
+                                     ((popeq-name* popeq-type*) ...)
+                                     ,(make-vm-code #'(vm-op ...))
+                                     ,constructor-ok?
+                                     adt-op-cond ...))
+                               radt-op*)
+                             radt-rt-op*))]
+                        [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type
+                           doc-string
+                           (vm-op ...))
+                         (begin
+                           (check-class #'class)
+                           (check-identifier #'op-name)
+                           (check-boolean #'constructor-ok?)
+                           (for-each check-identifier #'(input-name ...))
+                           (check-vm-code (syntax->datum #`(input-name ... #,@adt-formal*)) #'(vm-op ...))
+                           (loop clause*
+                             (cons
+                               (with-syntax ([(input-type ...) (map expand-type #'(input-type ...))]
+                                             [result-type (expand-type #'result-type)]
+                                             [(adt-op-cond ...) adt-op-cond*]
+                                             [(discloses? ...) (map parse-disclosure #'(disclosure ...))]
+                                             [constructor-ok? #'constructor-ok?])
+                                 #'(op-name class ((input-name input-type discloses?) ...)
+                                     result-type
+                                     ()
+                                     ,(make-vm-code #'(vm-op ...))
+                                     ,constructor-ok?
+                                     adt-op-cond ...))
+                               radt-op*)
+                             radt-rt-op*))]
                         [(when (= tvar-name tvar-name^) clause)
                          (begin
                            (check-identifier #'tvar-name)
@@ -299,10 +334,20 @@
              (define (read-ops clause*)
                (let ([op* (fold-left
                             (lambda (op* clause)
-                              (syntax-case clause (function js-only allowed-in-constructor)
-                                [(when (expr ...) (function js-only op-name ([input-name input-type] ...) result-type-string doc-string (runtime-string ...)))
+                              (syntax-case clause (function js-only results allowed-in-constructor)
+                                [(when (expr ...)
+                                   (function js-only op-name ([input-name input-type] ...)
+                                     result-type-string doc-string (runtime-string ...)))
                                  op*]
-                                [(when (expr ...) (function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type doc-string (vm-instruction ...)))
+                                [(when (expr ...)
+                                   (function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...)
+                                     result-type (results . _) doc-string (vm-instruction ...)))
+                                 (if (eq? (datum class) 'read)
+                                     (cons (datum op-name) op*)
+                                     op*)]
+                                [(when (expr ...)
+                                   (function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...)
+                                     result-type doc-string (vm-instruction ...)))
                                  (if (eq? (datum class) 'read)
                                      (cons (datum op-name) op*)
                                      op*)]
@@ -433,11 +478,19 @@
                         (and (fx>= (string-length str) 0)
                              (char=? (string-ref str (fx1- (string-length str))) #\?)))))
                (define (function-clause clause cond-str)
-                 (syntax-case clause (function js-only allowed-in-constructor)
-                   [(function js-only op-name ([input-name input-type] ...) result-type-string doc-string (runtime-string ...))
-                    (emit-js-function (datum op-name) (datum (input-name ...)) #'(input-type ...) (datum result-type-string) (datum doc-string) cond-str)]
-                   [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type doc-string (vm-instruction ...))
-                    (emit-function (datum op-name) (datum (input-name ...)) #'(input-type ...) #'result-type (datum doc-string) (datum constructor-ok?) cond-str)]
+                 (syntax-case clause (function js-only results allowed-in-constructor)
+                   [(function js-only op-name ([input-name input-type] ...) result-type-string
+                      doc-string (runtime-string ...))
+                    (emit-js-function (datum op-name) (datum (input-name ...)) #'(input-type ...)
+                      (datum result-type-string) (datum doc-string) cond-str)]
+                   [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type
+                      (results . _) doc-string (vm-instruction ...))
+                    (emit-function (datum op-name) (datum (input-name ...)) #'(input-type ...)
+                      #'result-type (datum doc-string) (datum constructor-ok?) cond-str)]
+                   [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type
+                      doc-string (vm-instruction ...))
+                    (emit-function (datum op-name) (datum (input-name ...)) #'(input-type ...)
+                      #'result-type (datum doc-string) (datum constructor-ok?) cond-str)]
                    [else (syntax-error clause)]))
                (syntax-case clause (when)
                  [(when () clause) (function-clause #'clause #f)]

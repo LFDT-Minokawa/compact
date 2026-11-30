@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.36.113, language 0.28.102, runtime 0.21.105]
+
+### Fixed
+
+- A cast of a constant `Field` or `Bytes` value to a `Uint` or enum type are
+  preserved when the constant is out-of-range.
+
+### Changed
+
+- Reporting of duplicate parameter names has been improved, specifically when
+  a pattern name conflicts with one of the non-pattern formal parameters.
+- Tracking of witness data through ledger calls involving ADTs is stricter
+  with nested Map accesses.  This is a breaking change because it can identify
+  additional undeclared disclosures.
+- Checking of shielded coin claims is now stricter.  This is a breaking change
+  because some calls that previously succeeded can now fail.
+- The arguments to a structure construction form were previously evaluated
+  in field order and are now evaluated in lexical order.  This is technically
+  a breaking change but unlikely to affect any contracts in practice.
+
+### Internal notes
+
+- Simplified the cast of `Uint` to `Boolean`.
+- Improved handling of certain constants in resolve-indices/simplify.
+- The frontend renames block locals to avoid conflicts in future passes.
+- Fixed a fab size computation error.
+
 ## [Toolchain 0.36.112, language 0.28.101, runtime 0.21.104]
 
 ### Changed
