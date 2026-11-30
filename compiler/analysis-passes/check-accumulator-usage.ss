@@ -183,7 +183,7 @@
           [(enum-ref ,src ,type ,elt-name) (none env)]
           ;; a branch changes nothing bound outside the if
           [(if ,src ,expr0 ,expr1 ,expr2)
-           (let ([env (No-Accumulator expr0 env "the test of an if")])
+           (let ([env (Typed (list expr0) env)])
              (if (dead? env)
                  (none env)
                  (let ([benv (capture env (cons 'branch src))])
@@ -198,42 +198,42 @@
                              (append (if (dead? env1) '() (list p1))
                                      (if (dead? env2) '() (list p2))))))))))]
           [(elt-ref ,src ,expr ,elt-name ,nat)
-           (none (No-Accumulator expr env "the operand of a field reference"))]
-          [(emit ,src ,type ,expr) (none (No-Accumulator expr env "an event"))]
+           (none (Typed (list expr) env))]
+          [(emit ,src ,type ,expr) (none (Typed (list expr) env))]
           [(serialize ,src ,len ,type ,expr) (none (No-Accumulator expr env "the argument of serialize"))]
           ;; an Accumulator built from arbitrary bytes would be unchecked
           [(deserialize ,src ,len ,type ,expr)
-           (let ([env (No-Accumulator expr env "the argument of deserialize")])
+           (let ([env (Typed (list expr) env)])
              (when (accumulator-type? type)
                (source-errorf src "an Accumulator cannot be deserialized"))
              (none env))]
           [(tuple ,src ,tuple-arg* ...) (none (No-Accumulator* (map tuple-arg-expr tuple-arg*) env "a tuple element"))]
           [(vector ,src ,tuple-arg* ...) (none (No-Accumulator* (map tuple-arg-expr tuple-arg*) env "a vector element"))]
-          [(tuple-ref ,src ,expr ,kindex) (none (No-Accumulator expr env "the operand of a tuple reference"))]
-          [(tuple-slice ,src ,type ,expr ,kindex ,len) (none (No-Accumulator expr env "the operand of a slice"))]
-          [(vector-ref ,src ,type ,expr ,index) (none (No-Accumulator* (list expr index) env "an operand of a vector reference"))]
-          [(vector-slice ,src ,type ,expr ,index ,len) (none (No-Accumulator* (list expr index) env "an operand of a slice"))]
-          [(bytes-ref ,src ,type ,expr ,index) (none (No-Accumulator* (list expr index) env "an operand of a bytes reference"))]
-          [(bytes-slice ,src ,type ,expr ,index ,len) (none (No-Accumulator* (list expr index) env "an operand of a slice"))]
-          [(+ ,src ,type ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of +"))]
-          [(- ,src ,type ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of -"))]
-          [(* ,src ,type ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of *"))]
-          [(< ,src ,bits ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of <"))]
-          [(<= ,src ,bits ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of <="))]
-          [(> ,src ,bits ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of >"))]
-          [(>= ,src ,bits ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of >="))]
+          [(tuple-ref ,src ,expr ,kindex) (none (Typed (list expr) env))]
+          [(tuple-slice ,src ,type ,expr ,kindex ,len) (none (Typed (list expr) env))]
+          [(vector-ref ,src ,type ,expr ,index) (none (Typed (list expr index) env))]
+          [(vector-slice ,src ,type ,expr ,index ,len) (none (Typed (list expr index) env))]
+          [(bytes-ref ,src ,type ,expr ,index) (none (Typed (list expr index) env))]
+          [(bytes-slice ,src ,type ,expr ,index ,len) (none (Typed (list expr index) env))]
+          [(+ ,src ,type ,expr1 ,expr2) (none (Typed (list expr1 expr2) env))]
+          [(- ,src ,type ,expr1 ,expr2) (none (Typed (list expr1 expr2) env))]
+          [(* ,src ,type ,expr1 ,expr2) (none (Typed (list expr1 expr2) env))]
+          [(< ,src ,bits ,expr1 ,expr2) (none (Typed (list expr1 expr2) env))]
+          [(<= ,src ,bits ,expr1 ,expr2) (none (Typed (list expr1 expr2) env))]
+          [(> ,src ,bits ,expr1 ,expr2) (none (Typed (list expr1 expr2) env))]
+          [(>= ,src ,bits ,expr1 ,expr2) (none (Typed (list expr1 expr2) env))]
           [(== ,src ,type ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of =="))]
           [(!= ,src ,type ,expr1 ,expr2) (none (No-Accumulator* (list expr1 expr2) env "an operand of !="))]
           [(map ,src ,len ,fun ,map-arg ,map-arg* ...)
            (verify-loop-function! src fun env "map")
-           (none (No-Accumulator* (map map-arg-expr (cons map-arg map-arg*)) env "a map argument"))]
+           (none (Typed (map map-arg-expr (cons map-arg map-arg*)) env))]
           [(fold ,src ,len ,fun (,expr0 ,type0) ,map-arg ,map-arg* ...)
            (when (accumulator-type? type0)
              (source-errorf src "a for loop or fold cannot carry an Accumulator"))
            (verify-loop-function! src fun env "a for loop or fold")
-           (none (No-Accumulator* (cons expr0 (map map-arg-expr (cons map-arg map-arg*))) env "a fold argument"))]
+           (none (Typed (cons expr0 (map map-arg-expr (cons map-arg map-arg*))) env))]
           [(call ,src ,fun ,expr* ...) (Call src fun expr* env)]
-          [(new ,src ,type ,expr* ...) (none (No-Accumulator* expr* env "a struct field"))]
+          [(new ,src ,type ,expr* ...) (none (Typed expr* env))]
           [(seq ,src ,expr* ... ,expr)
            (let ([env (fold-left Discard env expr*)])
              (Expr expr env))]
@@ -246,33 +246,33 @@
              (let-values ([(env p) (Expr expr env)])
                (verify-used! env (accumulator-arg-names local*))
                (values env p)))]
-          [(assert ,src ,expr ,mesg) (none (No-Accumulator expr env "the test of an assert"))]
-          [(field->bytes ,src ,len ,ftype ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          [(cast-from-bytes ,src ,type ,len ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          [(vector->bytes ,src ,len ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          [(bytes->vector ,src ,len ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          [(cast-from-enum ,src ,type ,type^ ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          [(cast-to-enum ,src ,type ,type^ ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          [(cast-to-field ,src ,ftype ,type ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          [(cast-from-field ,src ,nat ,ftype ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          [(downcast-unsigned ,src ,nat2 ,nat1 ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
-          ;; never an Accumulator, which is a subtype only of itself
+          [(assert ,src ,expr ,mesg) (none (Typed (list expr) env))]
+          [(field->bytes ,src ,len ,ftype ,expr) (none (Typed (list expr) env))]
+          [(cast-from-bytes ,src ,type ,len ,expr) (none (Typed (list expr) env))]
+          [(vector->bytes ,src ,len ,expr) (none (Typed (list expr) env))]
+          [(bytes->vector ,src ,len ,expr) (none (Typed (list expr) env))]
+          [(cast-from-enum ,src ,type ,type^ ,expr) (none (Typed (list expr) env))]
+          [(cast-to-enum ,src ,type ,type^ ,expr) (none (Typed (list expr) env))]
+          [(cast-to-field ,src ,ftype ,type ,expr) (none (Typed (list expr) env))]
+          [(cast-from-field ,src ,nat ,ftype ,expr) (none (Typed (list expr) env))]
+          [(downcast-unsigned ,src ,nat2 ,nat1 ,expr) (none (Typed (list expr) env))]
+          ;; a cast to or from a new type declared as Accumulator
           [(safe-cast ,src ,type ,type^ ,expr) (none (No-Accumulator expr env "the operand of a cast"))]
           [(disclose ,src ,expr) (Expr expr env)]
           [(ledger-call ,src ,ledger-op ,sugar? ,expr ,expr* ...)
-           (none (No-Accumulator* (cons expr expr*) env "an argument of a ledger operation"))]
+           (none (Typed (cons expr expr*) env))]
           [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
-           (none (No-Accumulator* (cons expr expr*) env "an argument of a contract call"))]
+           (none (Typed (cons expr expr*) env))]
           ;; an Accumulator among the public inputs is bound to the inner proof
           [(prepare-verification ,src ,vk (,pubin* ...) ,expr)
            (let* ([env (fold-left
                          (lambda (env pubin)
                            (nanopass-case (Ltypes Public-Input) pubin
-                             [(pi-fields ,expr ,type) (No-Accumulator expr env (format "a public input of ~a" (verifying-key-keyword vk)))]
+                             [(pi-fields ,expr ,type) (Typed (list expr) env)]
                              [(pi-accumulator ,expr) (let-values ([(env p) (Expr expr env)]) env)]))
                          env
                          pubin*)]
-                  [env (No-Accumulator expr env (format "the proof of ~a" (verifying-key-keyword vk)))])
+                  [env (Typed (list expr) env)])
              (values env (and (not (dead? env)) (make-produced src #f))))]
           [(return ,src ,expr)
            (let-values ([(env p) (Expr expr env)])
@@ -294,7 +294,8 @@
     (nanopass-case (Ltypes Map-Argument) map-arg
       [(,expr ,type ,type^) expr]))
 
-  ;; walks expr in a context that cannot use an Accumulator
+  ;; walks expr in a context that cannot use an Accumulator but whose typing allows
+  ;; one, such as a tuple element or an operand of ==
   (define (No-Accumulator expr env what)
     (let-values ([(env p) (Expr expr env)])
       (when p
@@ -303,6 +304,17 @@
 
   (define (No-Accumulator* expr* env what)
     (fold-left (lambda (env expr) (No-Accumulator expr env what)) env expr*))
+
+  ;; walks expr* in a context where infer-types has already rejected an Accumulator
+  (define (Typed expr* env)
+    (fold-left
+      (lambda (env expr)
+        (let-values ([(env p) (Expr expr env)])
+          (when p
+            (internal-errorf 'check-accumulator-usage "unexpected Accumulator at ~a"
+              (format-source-object (produced-src p))))
+          env))
+      env expr*))
 
   ;; walks expr in a context that discards its value
   (define (Discard env expr)

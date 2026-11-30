@@ -18665,6 +18665,21 @@ groups than for single tests.
       irritants: '("testfile.compact line 2 char 29" "expected the proof of ~a to have type Opaque<'Uint8Array'>, received ~a" (verifyProof "Boolean")))
     ))
 
+  ;; a cast between Accumulator and a new type declared as one passes the type checker
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type N = Accumulator;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] {"
+      "  const n = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)) as N;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 13" "an Accumulator cannot be used as ~a" ("the operand of a cast")))
+    ))
+
  ;; verifyProof returns nothing
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
   (test
