@@ -3,7 +3,7 @@
 - **Date:** 2026-11-30
 - **Language version:** 0.29.0
 - **Compact runtime version:** 0.22.0
-- **Environment:** This release works with a Midnight ledger 9 blockchain.  For the full compatibility matrix, see the [release notes overview](https://docs.midnight.network/relnotes/overview).
+- **Environment:** This release works with a Midnight ledger 9 blockchain.  For the full compatibility matrix, see the [release notes compatibility matrix](https://docs.midnight.network/relnotes/support-matrix).
 
 ## High-level summary
 
@@ -45,9 +45,9 @@ The following defects are fixed by updating to Compact toolchain 0.37.
 
 - Fixed serialization and deserialization of `JubjubScalar` values, which failed with an internal compiler error.  Serialization and deserialization tried to use `Bytes<32>` casts which were not provided by the language.  ([#938](https://github.com/LFDT-Minokawa/compact/issues/938))
 
-- Fixed the compiler's check that exported circuits do not modify `sealed` ledger fields, which did not look inside tuple and vector literals or the arguments of `map` and `fold`, including `for` loops over a computed vector.  Contracts that incorrectly compiled before will now fail to compile, so this is a **breaking** fix.  ([#932](https://github.com/LFDT-Minokawa/compact/issues/932))
+- Fixed the compiler's check that exported circuits do not modify `sealed` ledger fields, which did not look inside tuple and vector literals or the arguments of `map` and `fold`, including `for` loops over a computed vector.  Contracts that the compiler incorrectly accepted before will now be rejected, so this is a **breaking** fix.  ([#932](https://github.com/LFDT-Minokawa/compact/issues/932))
 
-- Fixed `sha512` so it disallows inputs that contain opaque types.  They cannot be hashed correctly in circuit.  They are now rejected, just as they already are rejected by the other byte-oriented hashing functions (`persistentHash`, `persistentCommit`, and `keccak256`).  Contracts that incorrectly compiled before will now fail to compile, so this is a **breaking** fix.
+- Fixed `sha512` so it disallows inputs that contain opaque types.  They cannot be hashed correctly in circuit.  They are now rejected, just as they already are rejected by the other byte-oriented hashing functions (`persistentHash`, `persistentCommit`, and `keccak256`).  Contracts that the compiler incorrectly accepted before will now be rejected, so this is a **breaking** fix.
 
 - Fixed the Compact runtime's stripping of a leading U+FEFF, as if it were a byte order mark, when reading an `Opaque<'string'>` value from ledger state.  The resulting string no longer matched the bytes stored on the ledger, so circuits that returned it, wrote it back, compared it, or used it as a map key could not be proven.
 
