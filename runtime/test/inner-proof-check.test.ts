@@ -61,12 +61,27 @@ describe('prepareVerification with a real proof', () => {
     expect(proofData.innerProofs).toEqual([]);
   });
 
+  // the runtime tells these failures apart by zkir's wording, so each is pinned here
   test('refuses a corrupted proof', async () => {
     const corrupted = Uint8Array.from(proof);
     corrupted[corrupted.length - 1] ^= 0xff;
     const call = compactRuntime.prepareVerification(emptyProofData(), vk, instance.map(field), corrupted);
     await expect(call).rejects.toThrow(compactRuntime.CompactError);
-    await expect(call).rejects.toThrow('the inner proof is malformed or was made for a different circuit');
+    await expect(call).rejects.toThrow(
+      'the inner proof is malformed or was made for a different circuit (Multi-opening proof was invalid',
+    );
+  });
+
+  test('refuses a truncated proof', async () => {
+    const call = compactRuntime.prepareVerification(emptyProofData(), vk, instance.map(field), proof.slice(0, 100));
+    await expect(call).rejects.toThrow(compactRuntime.CompactError);
+    await expect(call).rejects.toThrow('the inner proof is malformed or was made for a different circuit (Transcript error');
+  });
+
+  test('refuses a key it cannot read', async () => {
+    const call = compactRuntime.prepareVerification(emptyProofData(), '0x01ff', instance.map(field), proof);
+    await expect(call).rejects.toThrow(compactRuntime.CompactError);
+    await expect(call).rejects.toThrow('the verifying key could not be read');
   });
 });
 
