@@ -856,9 +856,21 @@
 
     [(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,[* abs*] ...)
      (nanopass-case (Lwithpaths ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+          ((,var-name* ,type* ,discloses?*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         (unless (null? control-witness*)
           (record-leak! src^ "performing this ledger operation" control-witness*))
+        (for-each
+          (lambda (path-elt)
+            (nanopass-case (Lwithpaths Path-Element) path-elt
+              [,path-index (void)]
+              [(,src^^ ,type ,expr)
+               (let ([witness* (abs->witnesses
+                                 (add-path-point src^^ "the argument to lookup" ""
+                                   (Expression expr p control-witness* disclosing-function-name?)))])
+                 (unless (null? witness*)
+                   (record-leak! src^^ "ledger operation" witness*)))]))
+          path-elt*)
         (for-each
           (lambda (abs discloses? i?)
             (when discloses?

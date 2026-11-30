@@ -1577,23 +1577,23 @@ export circuit initNestedMap(b: Boolean): [] {
 }
 
 export circuit initNestedCounter(b: Boolean, n: Field): [] {
-  fld.lookup(b).insert(disclose(n), default<Counter>);
+  fld.lookup(disclose(b)).insert(disclose(n), default<Counter>);
 }
 
 export circuit incrementNestedCounter1(b: Boolean, n: Field, k: Uint<16>): [] {
-  fld.lookup(b).lookup(n).increment(disclose(k));
+  fld.lookup(disclose(b)).lookup(disclose(n)).increment(disclose(k));
 }
 
 export circuit incrementNestedCounter2(b: Boolean, n: Field, k: Uint<16>): [] {
-  fld.lookup(b).lookup(n) += disclose(k);
+  fld.lookup(disclose(b)).lookup(disclose(n)) += disclose(k);
 }
 
 export circuit readNestedCounter1(b: Boolean, n: Field): Uint<64> {
-  return fld.lookup(b).lookup(n).read();
+  return fld.lookup(disclose(b)).lookup(disclose(n)).read();
 }
 
 export circuit readNestedCounter2(b: Boolean, n: Field): Uint<64> {
-  return fld.lookup(b).lookup(n);
+  return fld.lookup(disclose(b)).lookup(disclose(n));
 }
 ```
 

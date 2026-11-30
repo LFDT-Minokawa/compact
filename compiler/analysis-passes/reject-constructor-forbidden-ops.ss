@@ -81,7 +81,7 @@
       (or (find
             (lambda (adt-op)
               (nanopass-case (Lnodca ADT-Op) adt-op
-                [(,ledger-op^ ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok?)
+                [(,ledger-op^ ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
                  (eq? ledger-op^ ledger-op)]))
             adt-op*)
           (internal-errorf 'reject-constructor-forbidden-ops
@@ -89,13 +89,13 @@
                            ledger-op adt-name)))
     (define (forbidden-in-constructor? adt-op)
       (nanopass-case (Lnodca ADT-Op) adt-op
-        [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok?)
+        [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
          (not constructor-ok?)]))
     ; adt-of-result returns the name and operations of the ADT that adt-op produces, e.g.,
     ; the value ADT of a Map's lookup, or #f and #f if it does not produce an ADT.
     (define (adt-of-result adt-op)
       (nanopass-case (Lnodca ADT-Op) adt-op
-        [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok?)
+        [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
          (nanopass-case (Lnodca Type) (de-alias type)
            [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
             (values adt-name adt-op*)]

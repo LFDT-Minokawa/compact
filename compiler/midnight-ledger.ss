@@ -163,7 +163,6 @@
 ;; Finally, the following runtime functions should emit code to the corresponding runtime effect
 ;; - (rt-aligned-concat value ...) concatenate the value ... AlignedValues into one.
 ;; - (rt-null type) output the default instance of the type
-;; - (rt-max-sizeof type) output the maximum serialized size of a value of the given type
 ;; - (rt-value->int aligned-value) outputs an integer represented by an aligned-value
 ;; - (rt-coin-commit coin) outputs a coin commitment
 ;; - (rt-leaf-hash value) outputs the leaf to be placed in a merkle tree for value
@@ -177,35 +176,91 @@
             ([nul Bytes32 (discloses "a link between a claim of nullifier and the coin with the nullifier given by")])
             Void
     "Requires the presence of a nullifier in the containing transaction and \
-    that no other call claims it."
+    that no other call claims it. Fails if this call has already claimed it."
+    ;; [context, effects, state]
     ((swap [n 0])
+     ;; [context, state, effects]
      (idx [cached #t] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, state, effects, path, claimed_nullifiers]
      (push [storage #f] [value (state-value 'cell nul)])
-     (push [storage #f] [value (state-value 'null)])
+     ;; [context, state, effects, path, claimed_nullifiers, nul]
+     (push [storage #f] [value (state-value 'array ((state-value 'null)))])
+     ;; [context, state, effects, path, claimed_nullifiers, nul, [null]]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_nullifiers, nul, [null], claimed_nullifiers]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_nullifiers, nul, [null], claimed_nullifiers, nul]
+     (member)
+     ;; [context, state, effects, path, claimed_nullifiers, nul, [null], is_member]
+     (idx [cached #t] [pushPath #f] [path (list 'stack)])
+     ;; [context, state, effects, path, claimed_nullifiers, nul, null]
+     ;;   but `is_member` = 1 is out of bounds, therefore a repeated claim fails here;
+     ;;   otherwise the array's `null` is the value `ins` stores
      (ins [cached #t] [n 2])
-     (swap [n 0])))
+     ;; [context, state, effects]
+     (swap [n 0])
+     ;; [context, effects, state]
+     ))
   (function update claimZswapCoinSpend (allowed-in-constructor #f)
             ([note Bytes32 (discloses "a link between a coin spend and the coin with the commitment given by")])
             Void
     "Requires the presence of a commitment in the containing transaction and \
-    that no other call claims it as a spend."
+    that no other call claims it as a spend. Fails if this call has already \
+    claimed it as a spend."
+    ;; [context, effects, state]
     ((swap [n 0])
+     ;; [context, state, effects]
      (idx [cached #t] [pushPath #t] [path (list (align 2 1))])
+     ;; [context, state, effects, path, claimed_shielded_spends]
      (push [storage #f] [value (state-value 'cell note)])
-     (push [storage #f] [value (state-value 'null)])
+     ;; [context, state, effects, path, claimed_shielded_spends, note]
+     (push [storage #f] [value (state-value 'array ((state-value 'null)))])
+     ;; [context, state, effects, path, claimed_shielded_spends, note, [null]]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_shielded_spends, note, [null], claimed_shielded_spends]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_shielded_spends, note, [null], claimed_shielded_spends, note]
+     (member)
+     ;; [context, state, effects, path, claimed_shielded_spends, note, [null], is_member]
+     (idx [cached #t] [pushPath #f] [path (list 'stack)])
+     ;; [context, state, effects, path, claimed_shielded_spends, note, null]
+     ;;   but `is_member` = 1 is out of bounds, therefore a repeated claim fails here;
+     ;;   otherwise the array's `null` is the value `ins` stores
      (ins [cached #t] [n 2])
-     (swap [n 0])))
+     ;; [context, state, effects]
+     (swap [n 0])
+     ;; [context, effects, state]
+     ))
   (function update claimZswapCoinReceive (allowed-in-constructor #f)
             ([note Bytes32 (discloses "a link between a coin receive and the coin with the commitment given by")])
             Void
     "Requires the presence of a commitment in the containing transaction and \
-    that no other call claims it as a receive."
+    that no other call claims it as a receive. Fails if this call has already \
+    claimed it as a receive."
+    ;; [context, effects, state]
     ((swap [n 0])
+     ;; [context, state, effects]
      (idx [cached #t] [pushPath #t] [path (list (align 1 1))])
+     ;; [context, state, effects, path, claimed_shielded_receives]
      (push [storage #f] [value (state-value 'cell note)])
-     (push [storage #f] [value (state-value 'null)])
+     ;; [context, state, effects, path, claimed_shielded_receives, note]
+     (push [storage #f] [value (state-value 'array ((state-value 'null)))])
+     ;; [context, state, effects, path, claimed_shielded_receives, note, [null]]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_shielded_receives, note, [null], claimed_shielded_receives]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_shielded_receives, note, [null], claimed_shielded_receives, note]
+     (member)
+     ;; [context, state, effects, path, claimed_shielded_receives, note, [null], is_member]
+     (idx [cached #t] [pushPath #f] [path (list 'stack)])
+     ;; [context, state, effects, path, claimed_shielded_receives, note, null]
+     ;;   but `is_member` = 1 is out of bounds, therefore a repeated claim fails here;
+     ;;   otherwise the array's `null` is the value `ins` stores
      (ins [cached #t] [n 2])
-     (swap [n 0])))
+     ;; [context, state, effects]
+     (swap [n 0])
+     ;; [context, effects, state]
+     ))
   (function update claimContractCall (allowed-in-constructor #f)
             ([addr Bytes32 (discloses "the address of a contract being called given by")]
              [entry_point Bytes32 (discloses "the hash of the contract's circuit being called given by")]
@@ -273,6 +328,7 @@
      (idx [cached #t] [pushPath #f] [path (list (align 0 1))])
      (popeq [cached #t] [result (void)])))
   (function read caller (allowed-in-constructor #t) () (Maybe PublicAddress)
+    (results (is_some Boolean) (value PublicAddress))
     "Returns the caller of this circuit invocation: `left(addr)` when called by \
      contract `addr`; `right(addr)` when this is a top-level call whose intent's \
      unshielded inputs all belong to user `addr`; `none` otherwise, and always in \
@@ -299,27 +355,24 @@
      (type)
      ;; [context, effects, state, caller_slot, type_tag]
      ;;   type_tag = 0 if Cell (some), 1 if Null (none)
-     (push [storage #f] [value (state-value 'cell (align 1 1))])
-     ;; [context, effects, state, caller_slot, type_tag, 1]
-     (eq)
-     ;; [context, effects, state, caller_slot, is_none]
-     (branch [skip 4])
+     (branch [skip 2])
      ;; some-branch:
-     ;; [context, effects, state, caller_slot]
+     ;; [context, effects, state, caller_slot=public_address]
      (push [storage #f] [value (state-value 'cell (align 1 1))])
-     ;; [context, effects, state, caller_slot, is_some=1]
-     (swap [n 0])
-     ;; [context, effects, state, is_some=1, caller_slot]
-     (concat [cached #f] [n (rt-max-sizeof result_type)])
-     ;; [context, effects, state, (1, public_address)]
-     (jmp [skip 2])
+     ;; [context, effects, state, public_address, is_some=1]
+     (jmp [skip 3])
      ;; none-branch:
-     ;; [context, effects, state, caller_slot]
+     ;; [context, effects, state, caller_slot=null]
      (pop)
      ;; [context, effects, state]
-     (push [storage #f] [value (state-value 'cell (rt-null result_type))])
+     (push [storage #f] [value (state-value 'cell (rt-null value))])
+     ;; [context, effects, state, default_public_address]
+     (push [storage #f] [value (state-value 'cell (align 0 1))])
+     ;; [context, effects, state, default_public_address, is_some=0]
      ;; merge:
-     ;; [context, effects, state, (0|1, addr_or_default)]
+     ;; [context, effects, state, public_address_or_default is_some]
+     (popeq [cached #t] [result (void)])
+     ;; [context, effects, state, public_address_or_default]
      (popeq [cached #t] [result (void)])
      ;; [context, effects, state]
      ))
@@ -909,6 +962,7 @@
      (idx [cached #f] [pushPath #f] [path (list (align 2 1))])
      (popeq [cached #t] [result (void)])))
   (function read head (allowed-in-constructor #t) () (Maybe value_type)
+    (results (is_some Boolean) (value value_type))
     "Retrieves the head of this List, returning a Maybe, ensuring this call \
     succeeds on the empty list. \
     Maybe is defined in CompactStandardLibrary (compact-runtime from Typescript)."
@@ -923,29 +977,29 @@
      ;; [context, effects, state, head, head]
      (type)
      ;; [context, effects, state, head, type]
-     (push [storage #f] [value (state-value 'cell (align 1 1))])
-     ;; [context, effects, state, head, type, 1]
-     (eq)
      ;; `type` yields 0 for a cell and 1 for null, therefore `type == 1` is
      ;; "head is null" and `branch` (which skips when true) jumps over the
      ;; some-arm to the none-arm.
-     ;; [context, effects, state, head, type == 1]
-     (branch [skip 4])
+     ;; [context, effects, state, head, is_null]
+     (branch [skip 2])
      ;; [context, effects, state, head]
      (push [storage #f] [value (state-value 'cell (align 1 1))])
-     ;; [context, effects, state, head, 1]
-     (swap [n 0])
-     ;; [context, effects, state, 1, head]
-     (concat [cached #f] [n (+ 2 (rt-max-sizeof value_type))])
-     ;; [context, effects, state, (1, head)]
-     (jmp [skip 2])
-     ;; [context, effects, state, head]
+     ;; [context, effects, state, head, is_some=1]
+     (jmp [skip 3])
+     ;; [context, effects, state, head=null]
      (pop)
      ;; [context, effects, state]
-     (push [storage #f] [value (state-value 'cell (rt-aligned-concat (align 0 1) (rt-null value_type)))])
-     ;; [context, effects, state, (1, head) | (0, null)]
-     (popeq [cached #t] [result (void)])))
+     (push [storage #f] [value (state-value 'cell (rt-null value_type))])
+     ;; [context, effects, state, default_value]
+     (push [storage #f] [value (state-value 'cell (align 0 1))])
+     ;; [context, effects, state, default_value, is_some=0]
+     ;; merge:
+     ;; [context, effects, state, head_or_default, is_some]
+     (popeq [cached #t] [result (void)])
+     ;; [context, effects, state, head_or_default]
+     (popeq [cached #t] [result (void)])
      ;; [context, effects, state]
+     ))
   (function remove popFront (allowed-in-constructor #t) () Void
     "Removes the first element from the front of this list."
     ((idx [cached f-cached] [pushPath #t] [path f])
