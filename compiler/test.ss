@@ -53049,6 +53049,92 @@ groups than for single tests.
       "}"))
     ))
 
+ ;; nested accumulates are merged into one n-ary instruction
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "witness w(): Accumulator;"
+      "export circuit main(c: Boolean, p: Opaque<\"Uint8Array\">, q: Opaque<\"Uint8Array\">, r: Opaque<\"Uint8Array\">): [] {"
+      "verifyAccumulator(accumulate(accumulate(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)), prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q))), prepareVerification(\"testfile.verifier\", [3 as Field], disclose(r))));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 3, \"minor\": 3 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%c.0\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%p.1\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%q.2\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%r.3\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"constrain_to_boolean\", \"val\": \"%c.0\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.4\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.4\", \"output\": \"%t.5\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.6\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x02\"], \"proof\": \"%proof.6\", \"output\": \"%t.7\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.8\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x03\"], \"proof\": \"%proof.8\", \"output\": \"%t.9\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%t.5\", \"%t.7\", \"%t.9\"], \"output\": \"%t.10\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.10\" }"
+      "  ]"
+      "}"))
+    ))
+
+ ;; an accumulate whose result is carried is also encoded, so it is not merged
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "witness w(): Accumulator;"
+      "export circuit main(c: Boolean, p: Opaque<\"Uint8Array\">, q: Opaque<\"Uint8Array\">, r: Opaque<\"Uint8Array\">): [] {"
+      "const a = accumulate(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)), prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q))); verifyAccumulator(accumulate(prepareVerification(\"testfile.verifier\", [3 as Field, a], disclose(r)), prepareVerification(\"testfile.verifier\", [4 as Field], disclose(p))));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 3, \"minor\": 3 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%c.0\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%p.1\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%q.2\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%r.3\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"constrain_to_boolean\", \"val\": \"%c.0\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.4\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.4\", \"output\": \"%t.5\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.6\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x02\"], \"proof\": \"%proof.6\", \"output\": \"%t.7\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%t.5\", \"%t.7\"], \"output\": \"%a.8\" },"
+      "    { \"op\": \"encode\", \"outputs\": [\"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\", \"%carried.18\", \"%carried.19\", \"%carried.20\"], \"input\": \"%a.8\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.21\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x03\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\", \"%carried.18\", \"%carried.19\", \"%carried.20\"], \"proof\": \"%proof.21\", \"output\": \"%acc.22\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.23\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x04\"], \"proof\": \"%proof.23\", \"output\": \"%t.24\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.22\", \"%a.8\", \"%t.24\"], \"output\": \"%t.25\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.25\" }"
+      "  ]"
+      "}"))
+    ))
+
  ;; verifyProof is verifyAccumulator of prepareVerification
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
   (test

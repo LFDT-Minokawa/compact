@@ -136,24 +136,59 @@
                 (cons (make-private-input test var-name primitive-type) instr*)))
             instr* var-name* primitive-type*)))
 
-    ;; accumulate is n-ary in ZKIR but binary in Compact, so one is recorded here instead of
-    ;; emitted, for an accumulate of its output to absorb, until its output is used otherwise
-    (define pending-accumulate-ht)
     ;; fields in an Accumulator's public-input encoding (transient-crypto's accumulator_pi_len)
     (define accumulator-encoding-length 12)
-    (define (accumulate-inputs triv)
-      (let ([inputs (and (id? triv) (hashtable-ref pending-accumulate-ht triv #f))])
-        (if inputs
-            (begin (hashtable-delete! pending-accumulate-ht triv) inputs)
-            (list triv))))
-    (define (emit-pending-accumulate triv instr*)
-      (let ([inputs (and (id? triv) (hashtable-ref pending-accumulate-ht triv #f))])
-        (if inputs
-            (begin
-              (hashtable-delete! pending-accumulate-ht triv)
-              (with-output-language (Lzkir Instruction)
-                (cons `(accumulate ,triv ,inputs ...) instr*)))
-            instr*)))
+
+    ;; accumulate is n-ary in ZKIR, so an accumulate whose output only another accumulate
+    ;; uses is folded into that one.  Each Accumulator has one consumer, except a carried
+    ;; one, which is also encoded and so is left alone.
+    (define (merge-accumulates instr*)
+      (let ([encoded-ht (make-eq-hashtable)]  ; the Accumulators that are encoded
+            [input-ht (make-eq-hashtable)]    ; an accumulate's output -> its inputs as written
+            [merged-ht (make-eq-hashtable)])  ; the outputs of the accumulates folded away
+        ;; the inputs inp stands for, ahead of rest
+        (define (flatten inp rest)
+          (cond
+            [(and (id? inp) (hashtable-ref input-ht inp #f)) =>
+             (lambda (inp*) (fold-right flatten rest inp*))]
+            [else (cons inp rest)]))
+        (for-each
+          (lambda (instr)
+            (nanopass-case (Lzkir Instruction) instr
+              [(encode (,outp* ...) ,inp) (when (id? inp) (hashtable-set! encoded-ht inp #t))]
+              [else (void)]))
+          instr*)
+        (for-each
+          (lambda (instr)
+            (nanopass-case (Lzkir Instruction) instr
+              [(accumulate ,outp ,inp* ...)
+               (unless (hashtable-ref encoded-ht outp #f)
+                 (hashtable-set! input-ht outp inp*))]
+              [else (void)]))
+          instr*)
+        (for-each
+          (lambda (instr)
+            (nanopass-case (Lzkir Instruction) instr
+              [(accumulate ,outp ,inp* ...)
+               (for-each
+                 (lambda (inp)
+                   (when (and (id? inp) (hashtable-ref input-ht inp #f))
+                     (hashtable-set! merged-ht inp #t)))
+                 inp*)]
+              [else (void)]))
+          instr*)
+        (fold-right
+          (lambda (instr instr*)
+            (nanopass-case (Lzkir Instruction) instr
+              [(accumulate ,outp ,inp* ...)
+               (if (hashtable-ref merged-ht outp #f)
+                   instr*
+                   (cons
+                     (with-output-language (Lzkir Instruction)
+                       `(accumulate ,outp ,(fold-right flatten '() inp*) ...))
+                     instr*))]
+              [else (cons instr instr*)]))
+          '() instr*)))
 
     (define (make-native name arg*)
       ;; Get the list of alignment atoms for a 0-based arg index.
@@ -167,15 +202,12 @@
           (case name
             [(__compact_accumulate)
              (assert (= (length var-name*) 1))
-             (hashtable-set! pending-accumulate-ht (car var-name*)
-               (append (accumulate-inputs (car triv*)) (accumulate-inputs (cadr triv*))))
-             instr*]
+             (cons `(accumulate ,(car var-name*) ,(car triv*) ,(cadr triv*)) instr*)]
             [(verifyAccumulator)
              ;; verify_accumulator has no guard: a guarded-off Accumulator is the
              ;; trivial one, which verifies
              (assert (= (length var-name*) 0))
-             (cons `(verify_accumulator ,(car triv*))
-               (emit-pending-accumulate (car triv*) instr*))]
+             (cons `(verify_accumulator ,(car triv*)) instr*)]
             [(constructJubjubPoint)
              (assert (= (length var-name*) 1))
              (cons `(from_coordinates ,(car var-name*) ,(car triv*) ,(cadr triv*)) instr*)]
@@ -803,7 +835,7 @@
      ;; - Insert type constraints for inputs
      ;; - Translate the statements in the body
      ;; - Emit an (output ...) terminator with the result trivs as operands.
-     (fluid-let ([default-src src] [pending-accumulate-ht (make-eq-hashtable)])
+     (fluid-let ([default-src src])
        (let-values ([(var-name* arg-type*) (unzip-arguments arg*)])
          (let* ([constraint*
                   (fold-left (lambda (constraint* var-name type)
@@ -812,8 +844,6 @@
                 [instr*
                   (fold-left (lambda (instr* stmt) (Statement stmt instr*))
                     constraint* stmt*)])
-           (unless (fx= (hashtable-size pending-accumulate-ht) 0)
-             (internal-errorf 'reduce-to-zkir "an accumulate result is never used"))
            (let ([body
                    (if (null? triv*)
                        instr*
@@ -824,7 +854,7 @@
              `(circuit ,src (,(hashtable-ref export-ht function-name '()) ...)
                 ((,var-name* ,(map type->string arg-type*)) ...)
                 (,(map type->string primitive-type*) ...)
-                ,(reverse body) ...)))))])
+                ,(merge-accumulates (reverse body)) ...)))))])
 
   (Statement : Statement (ir instr*) -> * (instr*)
     [(= ,test (,var-name* ...) (call ,src ,function-name ,triv* ...))
@@ -1020,8 +1050,8 @@
                        `(inner_proof ,proof ,test)
                        instr*)
                      (let ([acc (make-temp-id src 'acc)])
-                       (hashtable-set! pending-accumulate-ht var-name (cons acc (reverse acc*)))
                        (cons*
+                         `(accumulate ,var-name ,acc ,(reverse acc*) ...)
                          `(prepare_verification ,acc ,vk ,test ,proof ,input* ...)
                          `(inner_proof ,proof ,test)
                          instr*))))
@@ -1033,7 +1063,7 @@
                     (loop (cdr pubin*)
                           (append (reverse enc*) rinput*)
                           (cons triv acc*)
-                          (cons `(encode (,enc* ...) ,triv) (emit-pending-accumulate triv instr*))))])))))]
+                          (cons `(encode (,enc* ...) ,triv) instr*)))])))))]
     [(= ,test ,var-name ,single)
      (Single single var-name instr*)]
     [(assert ,src ,test ,mesg)
@@ -1065,8 +1095,7 @@
        (cons `(test_eq ,var-name ,triv0 ,triv1) instr*))]
     [(select ,triv0 ,triv1 ,triv2)
      (with-output-language (Lzkir Instruction)
-       (cons `(cond_select ,var-name ,triv0 ,triv1 ,triv2)
-         (emit-pending-accumulate triv2 (emit-pending-accumulate triv1 instr*))))]
+       (cons `(cond_select ,var-name ,triv0 ,triv1 ,triv2) instr*))]
     [(bytes-ref ,triv ,nat)
      (with-output-language (Lzkir Instruction)
        (let ([quo (make-temp-id default-src 'quo)]

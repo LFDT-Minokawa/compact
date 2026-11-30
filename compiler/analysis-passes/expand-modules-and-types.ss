@@ -756,7 +756,7 @@
         (with-output-language (Lexpanded Expression)
           `(call ,src ,fun ,acc))))
     ;; accumulate(a, b, c, ...) expands to nested calls of the private binary native
-    ;; __compact_accumulate, resolved in p^, which the ZKIR backend flattens again.
+    ;; __compact_accumulate, resolved in p^, which the ZKIR backend merges again.
     (define (expand-accumulate src p p^ info* expr*)
       (unless (null? info*)
         (source-errorf src "accumulate expects no generic arguments, received ~d" (length info*)))
