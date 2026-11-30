@@ -21,8 +21,9 @@
 ;;
 ;; An Accumulator is used by binding it, passing it to a circuit or to an
 ;; Accumulator parameter of a native, returning it, or yielding it from a
-;; branch; disclose passes it through.  One returned by a witness can only be
-;; used among prepareVerification's public inputs.
+;; branch; disclose passes it through.  One supplied from outside, returned by a
+;; witness or passed to an exported circuit, is unverified and can only be used
+;; among prepareVerification's public inputs.
 ;;
 ;; ZKIR computes both branches of an if, so a branch cannot use an Accumulator
 ;; bound outside the if (conservatively, even where a single use would be
@@ -40,21 +41,22 @@
   ;; maps circuit, native, and witness names to their signatures
   (define signature-ht (make-eq-hashtable))
 
-  ;; an Accumulator-valued expression: its src and whether a witness returned it
+  ;; an Accumulator-valued expression: its src and whether it was supplied from
+  ;; outside, by a witness or as an argument of an exported circuit
   (define-record-type produced
     (nongenerative)
-    (fields src witness?))
+    (fields src supplied?))
 
-  (define (produced-witness*? p*)
-    (and (exists (lambda (p) (and p (produced-witness? p))) p*) #t))
+  (define (produced-supplied*? p*)
+    (and (exists (lambda (p) (and p (produced-supplied? p))) p*) #t))
 
-  ;; the ids of the variables bound to an Accumulator returned by a witness
-  (define witness-var-ht (make-eq-hashtable))
+  ;; the ids of the variables bound to an Accumulator supplied from outside
+  (define supplied-var-ht (make-eq-hashtable))
 
-  (define (verify-not-witness! p what)
-    (when (and p (produced-witness? p))
+  (define (verify-not-supplied! p what)
+    (when (and p (produced-supplied? p))
       (source-errorf (produced-src p)
-        "an Accumulator returned by a witness can only be used among the public inputs of prepareVerification, not ~a"
+        "an Accumulator returned by a witness or passed to an exported circuit can only be used among the public inputs of prepareVerification, not ~a"
         what)))
 
   ;; what a return leaves: a circuit body or an anonymous circuit called on the
@@ -104,7 +106,7 @@
       [(accumulator-type? (arg-type arg))
        (unless p
          (internal-errorf 'check-accumulator-usage "no Accumulator produced for ~s" (arg-name arg)))
-       (when (produced-witness? p) (eq-hashtable-set! witness-var-ht (arg-name arg) #t))
+       (when (produced-supplied? p) (eq-hashtable-set! supplied-var-ht (arg-name arg) #t))
        (env-extend env (arg-name arg) 'live)]
       [else
        (when p
@@ -162,7 +164,7 @@
       [(exists not p*)
        (internal-errorf 'check-accumulator-usage "only some paths at ~a produce an Accumulator"
          (format-source-object src))]
-      [else (make-produced src (produced-witness*? p*))]))
+      [else (make-produced src (produced-supplied*? p*))]))
 
   ;; returns the env after expr and, if expr yields an Accumulator, its produced
   (define (Expr expr env)
@@ -174,7 +176,7 @@
           [(var-ref ,src ,var-name)
            (if (env-state env var-name)
                (values (use src env var-name)
-                       (make-produced src (eq-hashtable-ref witness-var-ht var-name #f)))
+                       (make-produced src (eq-hashtable-ref supplied-var-ht var-name #f)))
                (none env))]
           [(ledger-ref ,src ,ledger-field-name) (none env)]
           [(default ,src ,type) (none env)]
@@ -277,7 +279,7 @@
              (if (dead? env)
                  (none env)
                  (let ([t (current-target)])
-                   (when (eq? (target-kind t) 'circuit) (verify-not-witness! p "returned"))
+                   (when (eq? (target-kind t) 'circuit) (verify-not-supplied! p "returned"))
                    (verify-none-live! src env "Accumulator ~s is never used on the path through the return at ~a")
                    (target-returned*-set! t (cons p (target-returned* t)))
                    (none (make-returned env)))))]
@@ -337,7 +339,7 @@
                 (when (and p (not (accepts-accumulator? sig i)))
                   (source-errorf (produced-src p) "an Accumulator cannot be passed to ~a ~s"
                     (signature-kind sig) (id-sym function-name)))
-                (verify-not-witness! p
+                (verify-not-supplied! p
                   (format "passed to ~a" (callee-description (signature-kind sig) function-name)))
                 (loop (cdr expr*) (fx+ i 1) env))])))]
       ;; runs once, like a let*, and is its own return target
@@ -378,7 +380,7 @@
     (let-values ([(env p p*) (Target 'circuit (env-ids env) expr (bind-args env arg*))])
       (when (and p (not (and type (accumulator-type? type))))
         (source-errorf (produced-src p) "this Accumulator is never used"))
-      (verify-not-witness! p "returned")
+      (verify-not-supplied! p "returned")
       (verify-used! env (accumulator-arg-names arg*))))
 
   (define (record-signature! pelt)
@@ -396,7 +398,10 @@
 
   (define (verify-element! pelt)
     (nanopass-case (Ltypes Program-Element) pelt
-      [(circuit ,src ,function-name (,arg* ...) ,type ,expr) (verify-body! arg* type expr '())]
+      [(circuit ,src ,function-name (,arg* ...) ,type ,expr)
+       (when (id-exported? function-name)
+         (for-each (lambda (id) (eq-hashtable-set! supplied-var-ht id #t)) (accumulator-arg-names arg*)))
+       (verify-body! arg* type expr '())]
       [(constructor ,src (,arg* ...) ,expr) (verify-body! arg* #f expr '())]
       [else (void)]))
 

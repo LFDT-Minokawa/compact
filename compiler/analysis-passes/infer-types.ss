@@ -343,9 +343,11 @@
          (let ([type (Type ?type)])
            (verify-non-adt-type! ?src type ?fmt ?arg ...)
            type)]))
-    ;; An Accumulator lives only in a circuit's registers: it has no ledger or ABI
-    ;; representation, a witness may return one but not take one, and it cannot sit
-    ;; inside an aggregate.
+    ;; An Accumulator a circuit computes lives only in its registers, so it has no
+    ;; value to store, return from an exported circuit, or pass to a witness or
+    ;; another contract, and it cannot sit inside an aggregate.  Only one supplied
+    ;; from outside has an encoding: a witness may return one and an exported
+    ;; circuit may take one.
     (define (contains-accumulator? type)
       (type-contains? type
         (lambda (type)
@@ -1048,9 +1050,7 @@
   (Circuit-Definition : Circuit-Definition (ir) -> Circuit-Definition ()
     [(circuit ,src ,function-name (,[arg*] ...) ,[Return-Type : type src "circuit" -> type] ,expr)
      (when (id-exported? function-name)
-       (let ([what (format "exported circuit ~a" (id-sym function-name))])
-         (verify-no-accumulator-args! what arg*)
-         (verify-no-accumulator! src type "return value of ~a" what)))
+       (verify-no-accumulator! src type "return value of exported circuit ~a" (id-sym function-name)))
      (let-values ([(expr return-type) (do-circuit-body src (format "circuit ~a" (id-sym function-name)) arg* type expr)])
        `(circuit ,src ,function-name (,arg* ...) ,return-type ,expr))])
   (Native-Declaration : Native-Declaration (ir) -> Native-Declaration ()

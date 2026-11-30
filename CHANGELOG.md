@@ -16,9 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at compile time and returns an `Accumulator` holding its final check;
   `accumulate` combines accumulators, and `verifyAccumulator` exposes one to be
   checked with the transaction's own proof.  An inner proof that carries an
-  accumulator is verified by passing that accumulator, from a witness, in its
-  public inputs.  The standard library documentation gives the full rules;
-  among them:
+  accumulator is verified by passing that accumulator, from a witness or an
+  argument of the exported circuit, in its public inputs.  The standard library
+  documentation gives the full rules; among them:
   - each accumulator is used exactly once, and a branch of an `if`, or the code
     after a `return` inside one, cannot use one bound outside it;
   - the key file is a regular `.verifier` file of at most 1 MiB, resolved

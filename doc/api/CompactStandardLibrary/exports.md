@@ -1063,7 +1063,8 @@ branch, so it cannot use them either: use such an accumulator before the `if`.
 When both branches of an `if` return, every accumulator bound before it must
 already be used.
 
-A witness may return an accumulator: the accumulator an inner proof carries
+A witness may return an accumulator, and an exported circuit may take one as
+an argument: the accumulator an inner proof carries
 (see [`prepareVerification`](#prepareverification)).  Such an accumulator can
 only be used as `prepareVerification`'s public inputs, either as an element of a
 tuple literal written there or as the whole argument, which binds it to the
@@ -1073,8 +1074,8 @@ cannot be passed to
 `accumulate`, `verifyAccumulator`, or another circuit, nor returned: on its own
 it proves nothing, since a prover can always supply one that passes.
 Otherwise an accumulator cannot be stored in a ledger field, passed to a
-witness, passed to or returned from an exported circuit, or placed in a tuple,
-vector, or structure.  It cannot
+witness or to a circuit of another contract, returned from an exported circuit,
+or placed in a tuple, vector, or structure.  It cannot
 be compared, serialized, or deserialized, and it has no default value.
 `disclose` passes an accumulator through unchanged.  An accumulator bound
 outside a `for` loop, `map`, or `fold` cannot be used inside it.
@@ -1113,11 +1114,11 @@ const acc = prepareVerification("inner.verifier", [x, y], disclose(innerProof())
 An inner proof that verified proofs of its own, such as a step of an IVC
 chain, carries an [`Accumulator`](#accumulator) in its instance.  That
 accumulator may be an element of a tuple literal written as `publicInputs`, or
-the whole of `publicInputs` when the instance holds nothing else, and is
-typically returned by a witness that builds it in TypeScript with
-`Accumulator.fromPublicInputs`.  Its encoding takes its place in the instance,
-binding it to the inner proof, and it is accumulated into the result, so that
-its check happens too:
+the whole of `publicInputs` when the instance holds nothing else.  It is
+returned by a witness or passed as an argument of the exported circuit, and
+either way is built in TypeScript with `Accumulator.fromPublicInputs`.  Its
+encoding takes its place in the instance, binding it to the inner proof, and
+it is accumulated into the result, so that its check happens too:
 
 ```compact
 const acc = prepareVerification("ivc.verifier", [steps, disclose(carried())], disclose(ivcProof()));
@@ -1145,7 +1146,7 @@ and the public inputs, final check included, and fails if the proof is
 malformed, was made for another key, or does not hold for those public inputs.
 So a bad inner proof is refused when the circuit is called, before anything is
 sent to a proof server.  The check is skipped when an accumulator among the
-public inputs was computed by the circuit rather than returned by a witness, as
+public inputs was computed by the circuit rather than supplied to it, as
 its value is not known until the circuit is proved; such a proof is still
 refused when the circuit is proved.  Likewise, a carried accumulator's own final
 check happens only when the circuit is proved: the check here confirms that the

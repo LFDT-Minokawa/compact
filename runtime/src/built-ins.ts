@@ -900,8 +900,8 @@ function innerProofFailure(e: unknown, count: number): string {
  * `0x`-prefixed hex. `publicInputs` are the inner proof's public inputs, one element per element
  * of the tuple the circuit passes (or the one value it passes otherwise): an accumulator as is,
  * and anything else encoded by its type's descriptor. An accumulator among them comes from a
- * witness, whose result is checked where it is returned, or from `prepareVerification` or
- * `accumulate`.
+ * witness or an argument of the exported circuit, each checked where it enters the circuit, or
+ * from `prepareVerification` or `accumulate`.
  *
  * A proof that is malformed, made for another key, or false for these public inputs is refused
  * here, before anything reaches a proof server. The check is skipped if an accumulator among the

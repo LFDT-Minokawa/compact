@@ -18644,11 +18644,11 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
-      "export circuit g(a: Accumulator): [] { }"
+      "export circuit g(a: Accumulator): [] { verifyAccumulator(a); }"
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 18" "~a cannot be or contain an Accumulator, but has type ~a" ("argument 'a' of exported circuit g" "Accumulator")))
+      irritants: '("testfile.compact line 2 char 58" "an Accumulator returned by a witness or passed to an exported circuit can only be used among the public inputs of prepareVerification, not ~a" ("passed to verifyAccumulator")))
     )
 
   (test
@@ -18906,7 +18906,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 73" "an Accumulator returned by a witness can only be used among the public inputs of prepareVerification, not ~a" ("passed to verifyAccumulator")))
+      irritants: '("testfile.compact line 3 char 73" "an Accumulator returned by a witness or passed to an exported circuit can only be used among the public inputs of prepareVerification, not ~a" ("passed to verifyAccumulator")))
     )
 
   (test
@@ -52979,6 +52979,40 @@ groups than for single tests.
       "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"%t.2\", \"%t.3\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\"], \"proof\": \"%proof.18\", \"output\": \"%acc.19\" },"
       "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.19\", \"%t.4\"], \"output\": \"%t.20\" },"
       "    { \"op\": \"verify_accumulator\", \"input\": \"%t.20\" }"
+      "  ]"
+      "}"))
+    ))
+
+ ;; a carried accumulator passed to an exported circuit is an Accumulator input
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(acc: Accumulator, x: Field, p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [disclose(acc), disclose(x)], disclose(p)));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 3, \"minor\": 3 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%acc.0\", \"type\": \"Accumulator\" },"
+      "    { \"name\": \"%x.1\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%p.2\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"encode\", \"outputs\": [\"%carried.3\", \"%carried.4\", \"%carried.5\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\"], \"input\": \"%acc.0\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.15\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"%carried.3\", \"%carried.4\", \"%carried.5\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%x.1\"], \"proof\": \"%proof.15\", \"output\": \"%acc.16\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.16\", \"%acc.0\"], \"output\": \"%t.17\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.17\" }"
       "  ]"
       "}"))
     ))

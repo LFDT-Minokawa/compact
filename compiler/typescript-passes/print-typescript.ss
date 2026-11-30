@@ -2001,7 +2001,7 @@
           [(tboolean ,src) "{tag: 'Boolean'}"]
           [(tfield ,src ,ftype)
            (format "{tag: ~a}" (format-javascript-string (format-field-type ftype)))]
-          [(taccumulator ,src) (internal-errorf 'print-typescript "Accumulator has no compact type descriptor")]
+          [(taccumulator ,src) "{tag: 'Accumulator'}"]
           [(tpoint ,src ,ctype)
            (format "{tag: ~a}" (format-javascript-string (format-point-type ctype)))]
           [(tunsigned ,src ,nat)

@@ -357,13 +357,13 @@ export const CompactTypeJubjubScalar: CompactType<bigint> = {
  * proofs verified in a circuit.
  *
  * An accumulator the circuit computes, with `prepareVerification` or `accumulate`, is
- * opaque here: only the circuit knows its value. An accumulator a witness supplies,
+ * opaque here: only the circuit knows its value. An accumulator supplied to the circuit,
  * the one an inner proof carries, is built with {@link Accumulator.fromPublicInputs}
  * from its public-input encoding, which it keeps.
  */
 export class Accumulator {
   /**
-   * The public-input encoding of an accumulator a witness supplied, or `undefined`
+   * The public-input encoding of an accumulator supplied to the circuit, or `undefined`
    * for one the circuit computes.
    */
   readonly publicInputs: readonly bigint[] | undefined;
@@ -402,7 +402,7 @@ export class Accumulator {
 }
 
 /**
- * Runtime type of {@link Accumulator}. Only an accumulator a witness supplies has a
+ * Runtime type of {@link Accumulator}. Only an accumulator supplied to the circuit has a
  * value to convert.
  */
 export const CompactTypeAccumulator: CompactType<Accumulator> = {
