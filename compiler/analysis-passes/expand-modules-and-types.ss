@@ -24,7 +24,6 @@
 ;;; a full description of the pass and how it works is in ../compiler.md.
 
 (define-syntax standard-library-path (identifier-syntax "compiler/standard-library.compact"))
-(define-syntax zkir-v3-library-path (identifier-syntax "compiler/zkir-v3-library.compact"))
 
 (define-pass expand-modules-and-types : Lpreexpand (ir) -> Lexpanded ()
   (definitions
@@ -38,7 +37,7 @@
                  x*))
              (list x)
              passes))]))
-    (module (zkir-v3-library-pelt* standard-library-pelt*)
+    (module (standard-library-pelt*)
       (define standard-library-pelt*
         (let-syntax ([a (nanopass-case (Lpreexpand Program) (run-passes
                                                               frontend-passes
@@ -51,22 +50,8 @@
                                          [sfd (datum->syntax #'* (source-object-sfd src))])
                              (lambda (ignore) #'(begin (register-stdlib-sfd! 'sfd) '(pelt ...))))])])
           a))
-      (define zkir-v3-library-pelt*
-        (let-syntax ([a (nanopass-case (Lpreexpand Program) (run-passes
-                                                              frontend-passes
-                                                              (run-passes
-                                                                parser-passes
-                                                                zkir-v3-library-path))
-                          [(program ,src ,pelt* ...)
-                           (#%$require-include zkir-v3-library-path)
-                           (with-syntax ([(pelt ...) (datum->syntax #'* pelt*)]
-                                         [sfd (datum->syntax #'* (source-object-sfd src))])
-                             (lambda (ignore) #'(begin (register-stdlib-sfd! 'sfd) '(pelt ...))))])])
-          a))
       (unless (member standard-library-path (registered-source-pathnames))
-        (register-source-pathname! standard-library-path))
-      (unless (member zkir-v3-library-path (registered-source-pathnames))
-        (register-source-pathname! zkir-v3-library-path)))
+        (register-source-pathname! standard-library-path)))
     (define program-src)
     (module (make-instance-table instance-table-cell)
       (define (combine hash*)
@@ -710,9 +695,7 @@
                                   (let ([info (Info-module
                                                 '()
                                                 (append standard-library-pelt*
-                                                        zkir-v3-library-pelt*
-                                                        (let-values ([(native* zkir-v3-native*) (native-declarations)])
-                                                          (append native* zkir-v3-native*))
+                                                        (native-declarations)
                                                         (event-declarations)
                                                         (inline-declarations)
                                                         (map (lambda (adt-defn)
@@ -980,7 +963,7 @@
         (let ([adt-op* (fold-right
                          (lambda (adt-op adt-op*)
                            (nanopass-case (Lpreexpand ADT-Op) adt-op
-                             [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,adt-op-cond* ...)
+                             [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok? ,adt-op-cond* ...)
                               (if (andmap (let ([alist (map cons adt-formal* info*)])
                                             (lambda (adt-op-cond)
                                               (nanopass-case (Lpreexpand ADT-Op-Condition) adt-op-cond
@@ -999,7 +982,7 @@
                                           [type (Type type p)]
                                           [op-class (ADT-Op-Class op-class)])
                                       (with-output-language (Lexpanded ADT-Op)
-                                        `(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code)))
+                                        `(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok?)))
                                     adt-op*)
                                   adt-op*)]))
                          '()

@@ -49,11 +49,7 @@ function isDescriptorClass(value: unknown): boolean {
   if (typeof value !== 'function') return false;
   const proto = (value as { prototype?: Record<string, unknown> }).prototype;
   if (proto == null) return false;
-  return (
-    typeof proto.alignment === 'function' &&
-    typeof proto.toValue === 'function' &&
-    typeof proto.fromValue === 'function'
-  );
+  return typeof proto.alignment === 'function' && typeof proto.toValue === 'function' && typeof proto.fromValue === 'function';
 }
 
 /**
@@ -97,9 +93,9 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
     sample('Field (max)', runtime.CompactTypeField, runtime.MAX_FIELD),
   ],
   CompactTypeJubjubScalar: [
-    sample('Field', runtime.CompactTypeJubjubScalar, 12345678901234567890n),
-    sample('Field (zero)', runtime.CompactTypeJubjubScalar, 0n),
-    sample('Field (max)', runtime.CompactTypeJubjubScalar, runtime.MAX_FIELD),
+    sample('JubjubScalar', runtime.CompactTypeJubjubScalar, 12345678901234567890n),
+    sample('JubjubScalar (zero)', runtime.CompactTypeJubjubScalar, 0n),
+    sample('JubjubScalar (max)', runtime.CompactTypeJubjubScalar, runtime.MAX_JUBJUB_SCALAR),
   ],
   CompactTypeBoolean: [
     sample('Boolean (true)', runtime.CompactTypeBoolean, true),
@@ -114,13 +110,12 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
   CompactTypeUnsignedInteger: [
     sample('Uint[<=255]', new runtime.CompactTypeUnsignedInteger(255n, 1), 200n),
     sample('Uint[<=255] (zero)', new runtime.CompactTypeUnsignedInteger(255n, 1), 0n),
-    sample(
-      'Uint[<=2^64-1]',
-      new runtime.CompactTypeUnsignedInteger(18446744073709551615n, 8),
-      18446744073709551615n,
-    ),
+    sample('Uint[<=2^64-1]', new runtime.CompactTypeUnsignedInteger(18446744073709551615n, 8), 18446744073709551615n),
   ],
-  CompactTypeEnum: [sample('Enum[<=7]', new runtime.CompactTypeEnum(7, 1), 5), sample('Enum[<=7] (zero)', new runtime.CompactTypeEnum(7, 1), 0)],
+  CompactTypeEnum: [
+    sample('Enum[<=7]', new runtime.CompactTypeEnum(7, 1), 5),
+    sample('Enum[<=7] (zero)', new runtime.CompactTypeEnum(7, 1), 0),
+  ],
   CompactTypeVector: [
     sample('Vector<3, Field>', new runtime.CompactTypeVector(3, runtime.CompactTypeField), [1n, 2n, 3n]),
     // A Vector of one element passes even when its element does not consume, so n >= 2 is the case that matters.
@@ -203,25 +198,20 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
     }),
     // The leaf is decoded before the path, so a bare curve point still has to chain here.
     // Reached from `MerkleTree<n, Secp256k1Point>.findPathForLeaf`.
-    sample(
-      'MerkleTreePath<2, Secp256k1Point>',
-      new runtime.CompactTypeMerkleTreePath(2, runtime.CompactTypeSecp256k1Point),
-      {
-        leaf: SECP256K1_G,
-        path: [
-          { sibling: { field: 1n }, goes_left: true },
-          { sibling: { field: 2n }, goes_left: false },
-        ],
-      },
-    ),
+    sample('MerkleTreePath<2, Secp256k1Point>', new runtime.CompactTypeMerkleTreePath(2, runtime.CompactTypeSecp256k1Point), {
+      leaf: SECP256K1_G,
+      path: [
+        { sibling: { field: 1n }, goes_left: true },
+        { sibling: { field: 2n }, goes_left: false },
+      ],
+    }),
   ],
   CompactTypeOpaqueString: [
     sample('Opaque<"string">', runtime.CompactTypeOpaqueString, 'hello'),
     sample('Opaque<"string"> (empty)', runtime.CompactTypeOpaqueString, ''),
+    sample('Opaque<"string"> (leading U+FEFF)', runtime.CompactTypeOpaqueString, '\uFEFFhello'),
   ],
-  CompactTypeOpaqueUint8Array: [
-    sample('Opaque<"Uint8Array">', runtime.CompactTypeOpaqueUint8Array, new Uint8Array([7, 8, 9])),
-  ],
+  CompactTypeOpaqueUint8Array: [sample('Opaque<"Uint8Array">', runtime.CompactTypeOpaqueUint8Array, new Uint8Array([7, 8, 9]))],
 };
 
 describe('conformance coverage', () => {
@@ -341,8 +331,35 @@ describe('input validation', () => {
     expect(() => new runtime.CompactTypeEnum(3, 1).fromValue([new Uint8Array([9])])).toThrow(/expected Enum\[<=3\]/);
   });
 
+  test('Enum decodes valid values of 2^32 or more correctly', () => {
+    const e = new runtime.CompactTypeEnum(2 ** 32 + 10, 5);
+    expect(e.fromValue([new Uint8Array([0, 0, 0, 0, 1])])).toBe(2 ** 32);
+    expect(e.fromValue(e.toValue(2 ** 32 + 7))).toBe(2 ** 32 + 7);
+  });
+
+  test('Enum rejects an invalid encoding of a value of 2^32 or more', () => {
+    expect(() => new runtime.CompactTypeEnum(3, 1).fromValue([new Uint8Array([0, 0, 0, 0, 1])])).toThrow(/expected Enum\[<=3\]/);
+  });
+
   test('Enum rejects an out-of-range value on encode', () => {
     expect(() => new runtime.CompactTypeEnum(3, 1).toValue(9)).toThrow(/expected Enum\[<=3\]/);
+  });
+
+  test('JubjubScalar rejects values that are not less than the Jubjub scalar order', () => {
+    const r = runtime.JUBJUB_SCALAR_MODULUS;
+    const le = (n: bigint): Uint8Array => {
+      const a: number[] = [];
+      while (n > 0n) {
+        a.push(Number(n & 0xffn));
+        n >>= 8n;
+      }
+      return new Uint8Array(a);
+    };
+    for (const v of [r, r + 5n, runtime.MAX_FIELD]) {
+      expect(() => runtime.CompactTypeJubjubScalar.fromValue([le(v)])).toThrow(runtime.CompactError);
+      expect(() => runtime.CompactTypeJubjubScalar.toValue(v)).toThrow(runtime.CompactError);
+    }
+    expect(runtime.CompactTypeJubjubScalar.fromValue([le(r - 1n)])).toBe(r - 1n);
   });
 
   test('UnsignedInteger rejects an out-of-range value on encode', () => {
@@ -352,9 +369,7 @@ describe('input validation', () => {
   });
 
   test('Bytes rejects an over-long value on encode', () => {
-    expect(() => new runtime.CompactTypeBytes(4).toValue(new Uint8Array([1, 2, 3, 4, 5]))).toThrow(
-      /expected Bytes\[4\]/,
-    );
+    expect(() => new runtime.CompactTypeBytes(4).toValue(new Uint8Array([1, 2, 3, 4, 5]))).toThrow(/expected Bytes\[4\]/);
   });
 
   test('Bytes.fromValue does not alias the atom it decoded', () => {
@@ -372,9 +387,7 @@ describe('input validation', () => {
   });
 
   test('Secp256k1Base rejects an out-of-range value on encode', () => {
-    expect(() => runtime.CompactTypeSecp256k1Base.toValue(runtime.SECP256K1_BASE_MODULUS)).toThrow(
-      /expected Secp256k1Base/,
-    );
+    expect(() => runtime.CompactTypeSecp256k1Base.toValue(runtime.SECP256K1_BASE_MODULUS)).toThrow(/expected Secp256k1Base/);
   });
 
   test('Secp256k1Scalar rejects an out-of-range value on encode', () => {
@@ -397,5 +410,17 @@ describe('identity points', () => {
     const other = { ...SECP256R1_G, identity: true };
     expect(point.toValue(other)).toStrictEqual(point.toValue(SECP256R1_IDENTITY));
     expect(point.fromValue(point.toValue(other))).toStrictEqual(SECP256R1_IDENTITY);
+  });
+});
+
+describe('opaque strings', () => {
+  test.each([
+    ['a leading U+FEFF', [0xef, 0xbb, 0xbf, 0x68, 0x69]],
+    ['two leading U+FEFFs', [0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, 0x68, 0x69]],
+    ['nothing but U+FEFF', [0xef, 0xbb, 0xbf]],
+  ])('Opaque<"string"> decoded from bytes with %s encodes back to those bytes', (_label, bytes) => {
+    const stored = new Uint8Array(bytes);
+    const decoded = runtime.CompactTypeOpaqueString.fromValue([stored]);
+    expect(runtime.CompactTypeOpaqueString.toValue(decoded)).toStrictEqual([stored]);
   });
 });
