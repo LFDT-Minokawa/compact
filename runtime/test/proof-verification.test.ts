@@ -16,9 +16,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import * as compactRuntime from '../src/index.js';
 
-// These tests use placeholder proofs, so the inner-proof check is stubbed out. Real proofs are
-// checked only by Midnight's separate end-to-end test repository for now; tests here with real
-// proofs are to follow.
+// These tests use placeholder proofs, so the inner-proof check is stubbed out;
+// inner-proof-check.test.ts runs it on real proofs.
 const checkInnerProof = vi.hoisted(() => vi.fn());
 vi.mock('@midnightntwrk/zkir-v3', () => ({ checkInnerProof }));
 beforeEach(() => {
@@ -63,22 +62,8 @@ describe('prepareVerification', () => {
       compactRuntime.CompactError,
     );
   });
-});
 
-describe('the call-time check', () => {
-  test('receives the key, the instance the public inputs encode, and the proof', async () => {
-    const p = new Uint8Array([1, 2, 3]);
-    await compactRuntime.prepareVerification(emptyProofData(), VK, [field(2n), field(3n)], p);
-    const carried = compactRuntime.Accumulator.fromPublicInputs(ENCODING);
-    await compactRuntime.prepareVerification(emptyProofData(), VK, [field(1n), carried], p);
-    // the key may arrive as a Buffer, a Uint8Array subclass
-    expect(checkInnerProof.mock.calls.map(([vk, ...rest]) => [new Uint8Array(vk), ...rest])).toEqual([
-      [new Uint8Array([1, 255]), [2n, 3n], p],
-      [new Uint8Array([1, 255]), [1n, ...ENCODING], p],
-    ]);
-  });
-
-  test('is skipped when a computed accumulator is among the public inputs', async () => {
+  test('skips the check when a computed accumulator is among the public inputs', async () => {
     const proofData = emptyProofData();
     const a = await compactRuntime.prepareVerification(proofData, VK, [], new Uint8Array([1]));
     checkInnerProof.mockClear();
@@ -86,17 +71,6 @@ describe('the call-time check', () => {
     await compactRuntime.prepareVerification(proofData, VK, [field(1n), a], p);
     expect(checkInnerProof).not.toHaveBeenCalled();
     expect(proofData.innerProofs).toEqual([new Uint8Array([1]), p]);
-  });
-
-  test('wraps a refusal in a CompactError and records nothing', async () => {
-    checkInnerProof.mockImplementation(() => {
-      throw new Error('inner proof does not hold');
-    });
-    const proofData = emptyProofData();
-    const call = compactRuntime.prepareVerification(proofData, VK, [field(1n)], new Uint8Array([1]));
-    await expect(call).rejects.toThrow(compactRuntime.CompactError);
-    await expect(call).rejects.toThrow('the public inputs are wrong, the key is for another circuit, or the proof is false');
-    expect(proofData.innerProofs).toEqual([]);
   });
 });
 

@@ -14,8 +14,8 @@
 // limitations under the License.
 
 // vitest.config.ts loads this for every test-center test, so the runtime's inner-proof check is a
-// no-op suite-wide: the staged JavaScript tests use placeholder proofs. Real proofs are checked
-// only by Midnight's separate end-to-end test repository for now; a test here with real proofs
+// no-op suite-wide: the staged JavaScript tests use placeholder proofs. The runtime's
+// inner-proof-check.test.ts runs the check on real proofs; a test here with real proofs
 // must undo this mock, e.g. with vi.unmock. vitest.config.ts routes every import of zkir-v3,
 // including compact-runtime's, to the one module mocked here.
 
