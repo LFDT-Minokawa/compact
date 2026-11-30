@@ -342,9 +342,6 @@ right version on the branch, run the workflow, promote, verify.
 
 Two rules before anything else:
 
-- **Never publish an internal version publicly.** The runtime follows the two-track
-  versioning in §6, so a version shaped `0.x.10y` is a development version and must not
-  reach the public registry.
 - Every release, internal or public, needs an entry in the dependency compatibility
   matrix, recording which ledger and onchain-runtime versions this runtime was built
   against. Ask in the internal release-coordination channel where the current
