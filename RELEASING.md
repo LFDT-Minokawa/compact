@@ -368,9 +368,8 @@ Two rules before anything else:
 4. Promote it: run the
    [push-npm-package](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml)
    workflow in `midnight-ntwrk/artifacts`. Give the version **without** a leading `v` —
-   `1.2.3-rc.0`, not `v1.2.3-rc.0`.
-5. Check it landed on
-   [npm](https://www.npmjs.com/package/@midnight-ntwrk/compact-runtime?activeTab=versions).
+   `1.2.3-rc.0`, not `v1.2.3-rc.0`, and `use_legacy_behavior = false`. It publishes `@midnight-ntwrk/compact-runtime` and then `@midnightntwrk/compact-runtime`. If only the second job fails, use `Re-run failed jobs`.
+5. Check both [@midnight-ntwrk/compact-runtime@<version>](https://www.npmjs.com/package/@midnight-ntwrk/compact-runtime?activeTab=versions) and [@midnightntwrk/compact-runtime@<version>](https://www.npmjs.com/package/@midnightntwrk/compact-runtime?activeTab=versions) to verify they have landed on npm.
 
 Releases come from `release/midnight`, because that is the only branch that carries
 release-shaped versions — `main` holds the `x.y.10z` development shapes (§6). The one
