@@ -7,7 +7,7 @@
 
 ## High-level summary
 
-Version 0.37.0 of the Compact toolchain is a major release.  It contains a number of bug fixes, two new features, and some breaking changes; see "Breaking changes" and the fixes marked breaking in the "Fixed defect" list.  If you are using an earlier ledger 9 compiler, you should update to 0.37.
+Version 0.37.0 of the Compact toolchain is a major release.  It contains a number of bug fixes, two new features, and some breaking changes.  Not all of the fixes are described in the "Fixed defect" list, and we strongly recommend that all users update to 0.37.0.
 
 You can update to version 0.37.0 using the Compact devtools.  `compact update` will update to the latest released version, and `compact update 0.37` will specifically update to the latest patch release of toolchain 0.37.
 
@@ -58,6 +58,8 @@ The following defects are fixed by updating to Compact toolchain 0.37.
 - The Compact runtime's ledger decoding of `enum` types has been hardened to avoid a bug involving JavaScript's left-shift operation.  This could cause encoded values to be decoded incorrectly.  Such encodings were impractical to create in Compact, so this can only affect a DApp that used the runtime to decode `enum` types with more than `2^32` values.
 
 - Fixed the Compact runtime's descriptor for `JubjubScalar`, which previously accepted values outside the `JubjubScalar` range.  Out-of-range values are now rejected on both encoding and decoding.  Compact code never wrote such values to the ledger, so this can only affect a DApp that used the runtime to encode or decode out-of-range `JubjubScalar` values.
+
+- Additional fixes for issues not listed here.  Thanks to [@0xSHKWON](https://github.com/0xSHKWON) for reporting several of them.
 
 ## Links and references
 
