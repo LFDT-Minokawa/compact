@@ -93,8 +93,10 @@
        (let ([adt-op* (map (lambda (adt-op) (ADT-Op adt-op adt-name adt-formal* adt-arg*)) adt-op*)])
          `(tadt ,src ,adt-name ((,adt-formal* ,adt-arg*) ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))))])
   (ADT-Op : ADT-Op (ir adt-name adt-formal* adt-arg*) -> ADT-Op ()
-    [(,ledger-op ,[op-class] ((,var-name* ,[type*] ,discloses?*) ...) ,[type] ,vm-code)
-     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code)])
+    [(,ledger-op ,[op-class] ((,var-name* ,[type*] ,discloses?*) ...) ,[type]
+       ((,popeq-name* ,[popeq-type*]) ...),vm-code)
+     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type* ,discloses?*) ...)
+        ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)])
   (ADT-Op-Class : ADT-Op-Class (ir) -> ADT-Op-Class ())
   (Expr : Expression (ir) -> Expression ()
     (definitions
@@ -141,7 +143,9 @@
                    (assert (not (null? adt-op*)))
                    (let ([adt-op (car adt-op*)] [adt-op* (cdr adt-op*)])
                      (nanopass-case (Lwithpaths ADT-Op) adt-op
-                       [(,ledger-op^ ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code)
+                       [(,ledger-op^ ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                          ((,var-name* ,type* ,discloses?*) ...) ,type
+                          ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                         (if (eq? ledger-op^ ledger-op)
                             (begin
                               (assert (fx= (length type*) (length expr*)))
