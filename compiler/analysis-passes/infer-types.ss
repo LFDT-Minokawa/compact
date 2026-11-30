@@ -1868,14 +1868,16 @@
                            [(field-representable? type1)
                             (with-output-language (Ltypes Public-Input) `(pi-fields ,expr1 ,type1))]
                            [else
-                            (source-errorf src "expected each public input of prepareVerification to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a"
+                            (source-errorf src "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a"
+                                           (verifying-key-keyword vk)
                                            (format-type type1))])))
                      expr1*)])
        (let-values ([(expr2 type2) (Care expr2)])
          (unless (nanopass-case (Ltypes Type) (de-alias type2 #t)
                    [(topaque ,src^ ,opaque-type) (string=? opaque-type "Uint8Array")]
                    [else #f])
-           (source-errorf src "expected the proof of prepareVerification to have type Opaque<'Uint8Array'>, received ~a"
+           (source-errorf src "expected the proof of ~a to have type Opaque<'Uint8Array'>, received ~a"
+                          (verifying-key-keyword vk)
                           (format-type type2)))
          (values
            `(prepare-verification ,src ,vk (,pubin* ...) ,expr2)

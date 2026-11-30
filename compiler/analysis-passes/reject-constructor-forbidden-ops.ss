@@ -185,7 +185,7 @@
        [else (assert cannot-happen)])]
     [(prepare-verification ,src ,vk (,[pubin*] ...) ,[expr])
      (let ([what (format "verify a proof against ~s" (verifying-key-pathname vk))])
-       (raise (make-forbidden-condition what 'prepareVerification src '())))]
+       (raise (make-forbidden-condition what (verifying-key-keyword vk) src '())))]
     [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
      (let ([what (format "call circuit ~a from external contract ~a" elt-name (name-of-contract type))])
        (raise (make-forbidden-condition what elt-name src '())))])

@@ -104,6 +104,7 @@ Key parts of the API are:
   - [`ed25519Verify`](exports.md#ed25519verify)
 - In-circuit proof verification type and functions:
   - [`Accumulator`](exports.md#accumulator)
+  - [`verifyProof`](exports.md#verifyproof)
   - [`prepareVerification`](exports.md#prepareverification)
   - [`accumulate`](exports.md#accumulate)
   - [`verifyAccumulator`](exports.md#verifyaccumulator)

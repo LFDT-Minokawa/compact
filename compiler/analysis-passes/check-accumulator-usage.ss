@@ -268,11 +268,11 @@
            (let* ([env (fold-left
                          (lambda (env pubin)
                            (nanopass-case (Ltypes Public-Input) pubin
-                             [(pi-fields ,expr ,type) (No-Accumulator expr env "a public input of prepareVerification")]
+                             [(pi-fields ,expr ,type) (No-Accumulator expr env (format "a public input of ~a" (verifying-key-keyword vk)))]
                              [(pi-accumulator ,expr) (let-values ([(env p) (Expr expr env)]) env)]))
                          env
                          pubin*)]
-                  [env (No-Accumulator expr env "the proof of prepareVerification")])
+                  [env (No-Accumulator expr env (format "the proof of ~a" (verifying-key-keyword vk)))])
              (values env (and (not (dead? env)) (make-produced src #f))))]
           [(return ,src ,expr)
            (let-values ([(env p) (Expr expr env)])

@@ -1080,6 +1080,25 @@ be compared, serialized, or deserialized, and it has no default value.
 `disclose` passes an accumulator through unchanged.  An accumulator bound
 outside a `for` loop, `map`, or `fold` cannot be used inside it.
 
+### `verifyProof`
+
+This is a native circuit.
+
+Verifies one inner proof.  It is called as `verifyProof(vk, publicInputs, proof)`
+and returns nothing:
+
+```compact
+verifyProof("inner.verifier", [x, y], disclose(innerProof()));
+```
+
+It is short for
+`verifyAccumulator(prepareVerification(vk, publicInputs, proof))`, so it takes
+the arguments of [`prepareVerification`](#prepareverification) and follows all
+of its rules, and the proof is checked when the transaction's own proof is
+verified.  Use `prepareVerification` and [`accumulate`](#accumulate) instead
+to verify several proofs with one accumulator, which is cheaper than verifying
+each separately.
+
 ### `prepareVerification`
 
 This is a native circuit.

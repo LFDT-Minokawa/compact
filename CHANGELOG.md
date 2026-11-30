@@ -10,10 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Circuits can verify other proofs.  The standard library has a new type
-  `Accumulator` and new circuits `prepareVerification`, `accumulate`, and
-  `verifyAccumulator`.  `prepareVerification(vk, publicInputs, proof)`
-  partially verifies an inner proof against a verifying key read from a file
-  at compile time and returns an `Accumulator` holding its final check;
+  `Accumulator` and new circuits `verifyProof`, `prepareVerification`,
+  `accumulate`, and `verifyAccumulator`.  `verifyProof(vk, publicInputs, proof)`
+  verifies one inner proof.  To verify several with one accumulator,
+  `prepareVerification(vk, publicInputs, proof)` partially verifies an inner
+  proof against a verifying key read from a file at compile time and returns
+  an `Accumulator` holding its final check;
   `accumulate` combines accumulators, and `verifyAccumulator` exposes one to be
   checked with the transaction's own proof.  An inner proof that carries an
   accumulator is verified by passing that accumulator, from a witness or an
@@ -41,10 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The standard library now exports `Accumulator`, `prepareVerification`,
-  `accumulate`, and `verifyAccumulator`.  A contract that imports
-  `CompactStandardLibrary` and also defines one of these names at its top level
-  no longer compiles; rename its own definition.
+- The standard library now exports `Accumulator`, `verifyProof`,
+  `prepareVerification`, `accumulate`, and `verifyAccumulator`.  A contract that
+  imports `CompactStandardLibrary` and also defines one of these names at its
+  top level no longer compiles; rename its own definition.
 
 - The runtime pulls in `@midnightntwrk/onchain-runtime-v5`, so the ledger
   types it re-exports, such as `StateValue` and `ContractState`, must be built

@@ -30,7 +30,7 @@
           Lnoandornot unparse-Lnoandornot Lnoandornot-pretty-formats
           native-entry? make-native-entry native-entry-function native-entry-class native-entry-disclosure* native-entry-maybe-type-param* native-entry-constructor-ok?
           Lpreexpand unparse-Lpreexpand Lpreexpand-pretty-formats
-          make-verifying-key verifying-key? verifying-key-pathname verifying-key-content
+          make-verifying-key verifying-key? verifying-key-keyword verifying-key-pathname verifying-key-content
           id-counter make-source-id make-temp-id id? id-src id-sym id-uniq id-refcount id-refcount-set! id-temp? id-exported? id-exported?-set! id-pure? id-pure?-set! id-sealed? id-sealed?-set! id-prefix
           Lexpanded unparse-Lexpanded Lexpanded-pretty-formats
           Ltypes unparse-Ltypes Ltypes-pretty-formats
@@ -407,11 +407,12 @@
     (nongenerative)
     (fields function class disclosure* maybe-type-param* constructor-ok?))
 
-  ;; an inner verifying key: pathname as written, and its bytes
-  (module (make-verifying-key verifying-key? verifying-key-pathname verifying-key-content)
+  ;; an inner verifying key: the keyword of the call naming it (prepareVerification or
+  ;; verifyProof), for messages; its pathname as written; and its bytes
+  (module (make-verifying-key verifying-key? verifying-key-keyword verifying-key-pathname verifying-key-content)
     (define-record-type verifying-key
       (nongenerative)
-      (fields pathname content))
+      (fields keyword pathname content))
     (record-writer (record-type-descriptor verifying-key)
       (lambda (x p wr)
         (fprintf p "#<verifying-key ~a>" (verifying-key-pathname x)))))

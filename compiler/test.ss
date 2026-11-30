@@ -14971,7 +14971,19 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 58" "prepareVerification expects three arguments, received ~d" (2)))
+      irritants: '("testfile.compact line 2 char 58" "~a expects three arguments, received ~d" (prepareVerification 2)))
+    ))
+
+ ;; verifyProof takes prepareVerification's arguments, and its errors name it
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] { verifyProof(\"testfile.verifier\", disclose(p)); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 52" "~a expects three arguments, received ~d" (verifyProof 2)))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -14983,7 +14995,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 74" "prepareVerification expects three arguments, received ~d" (4)))
+      irritants: '("testfile.compact line 2 char 74" "~a expects three arguments, received ~d" (prepareVerification 4)))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -14995,7 +15007,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 58" "prepareVerification expects no generic arguments, received ~d" (1)))
+      irritants: '("testfile.compact line 2 char 58" "~a expects no generic arguments, received ~d" (prepareVerification 1)))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -15007,7 +15019,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 72" "prepareVerification expects its first argument to be a string literal naming a verifying key file" ()))
+      irritants: '("testfile.compact line 2 char 72" "~a expects its first argument to be a string literal naming a verifying key file" (prepareVerification)))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -18641,6 +18653,32 @@ groups than for single tests.
       )
     (succeeds))
 
+ ;; a later error about a verifyProof call names verifyProof
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(): [] { verifyProof(\"testfile.verifier\", [1 as Field], true); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 29" "expected the proof of ~a to have type Opaque<'Uint8Array'>, received ~a" (verifyProof "Boolean")))
+    ))
+
+ ;; verifyProof returns nothing
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(verifyProof(\"testfile.verifier\", [1 as Field], disclose(p)));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 3" "no compatible function named ~a is in scope at this call~@[~a~]~@[~a~]~@[~a~]" (verifyAccumulator #f "\n    one function is incompatible with the supplied argument types\n      supplied argument types:\n        ([])\n      declared argument types for function at <standard library>:\n        (Accumulator)" #f)))
+    ))
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -19085,7 +19123,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 64" "expected each public input of prepareVerification to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" ("struct S<x: Field, b: Bytes<32>>")))
+      irritants: '("testfile.compact line 3 char 64" "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" (prepareVerification "struct S<x: Field, b: Bytes<32>>")))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -19097,7 +19135,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 72" "expected each public input of prepareVerification to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" ("Bytes<32>")))
+      irritants: '("testfile.compact line 2 char 72" "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" (prepareVerification "Bytes<32>")))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -19121,7 +19159,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 43" "expected the proof of prepareVerification to have type Opaque<'Uint8Array'>, received ~a" ("Field")))
+      irritants: '("testfile.compact line 2 char 43" "expected the proof of ~a to have type Opaque<'Uint8Array'>, received ~a" (prepareVerification "Field")))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -19215,7 +19253,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 74" "expected each public input of prepareVerification to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" ("JubjubPoint")))
+      irritants: '("testfile.compact line 2 char 74" "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" (prepareVerification "JubjubPoint")))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -19227,7 +19265,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 74" "expected each public input of prepareVerification to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" ("[Accumulator]")))
+      irritants: '("testfile.compact line 2 char 74" "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" (prepareVerification "[Accumulator]")))
     ))
 
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
@@ -32507,6 +32545,19 @@ groups than for single tests.
     (oops
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("verify a proof against \"testfile.verifier\"" "line 3 char 41" (constructor check prepareVerification))))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "circuit check(): [] { verifyProof(\"testfile.verifier\", [1 as Field], p()); }"
+      "constructor() { check(); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("verify a proof against \"testfile.verifier\"" "line 3 char 23" (constructor check verifyProof))))
     ))
   )
 
@@ -52979,6 +53030,37 @@ groups than for single tests.
       "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"%t.2\", \"%t.3\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\"], \"proof\": \"%proof.18\", \"output\": \"%acc.19\" },"
       "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.19\", \"%t.4\"], \"output\": \"%t.20\" },"
       "    { \"op\": \"verify_accumulator\", \"input\": \"%t.20\" }"
+      "  ]"
+      "}"))
+    ))
+
+ ;; verifyProof is verifyAccumulator of prepareVerification
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(x: Field, p: Opaque<'Uint8Array'>): [] {"
+      "  verifyProof(\"testfile.verifier\", [disclose(x)], disclose(p));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 3, \"minor\": 3 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%x.0\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%p.1\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.2\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"%x.0\"], \"proof\": \"%proof.2\", \"output\": \"%t.3\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.3\" }"
       "  ]"
       "}"))
     ))

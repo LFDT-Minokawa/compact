@@ -692,14 +692,14 @@
     ;; prepareVerification's key is a string literal naming a regular .verifier file,
     ;; resolved from the file holding the call, then along the compact path; its bytes
     ;; are embedded in the circuit.  The elements of a tuple-literal publicInputs are
-    ;; kept apart so that one may be a carried Accumulator.  p^ is unused, but every
-    ;; native-keyword handler takes it.
-    (define (expand-prepare-verification src p p^ info* expr*)
+    ;; kept apart so that one may be a carried Accumulator.  who is the keyword called,
+    ;; kept with the key for later messages.
+    (define (prepare-verification-expression who src p info* expr*)
       (unless (null? info*)
-        (source-errorf src "prepareVerification expects no generic arguments, received ~d" (length info*)))
+        (source-errorf src "~a expects no generic arguments, received ~d" who (length info*)))
       (let ([n (length expr*)])
         (unless (fx= n 3)
-          (source-errorf src "prepareVerification expects three arguments, received ~d" n)))
+          (source-errorf src "~a expects three arguments, received ~d" who n)))
       (let* ([vk-expr (car expr*)]
              [pi-expr (cadr expr*)]
              [proof-expr (caddr expr*)]
@@ -707,7 +707,7 @@
                              ; the parser has already turned a string literal into its UTF-8 bytes
                              [(quote ,src^ ,datum) (guard (bytevector? datum)) (utf8->string datum)]
                              [else #f])
-                           (source-errorf src "prepareVerification expects its first argument to be a string literal naming a verifying key file"))]
+                           (source-errorf src "~a expects its first argument to be a string literal naming a verifying key file" who))]
              [resolved-pathname
               (begin
                 (unless (string=? (path-extension pathname) "verifier")
@@ -741,9 +741,20 @@
                           [else (list pi-expr)])])
           (with-output-language (Lexpanded Expression)
             `(prepare-verification ,src
-               ,(make-verifying-key pathname content)
+               ,(make-verifying-key who pathname content)
                (,(maplr (lambda (expr) (Expression expr p)) pi-expr*) ...)
                ,(Expression proof-expr p))))))
+    ;; p^ is unused, but every native-keyword handler takes it
+    (define (expand-prepare-verification src p p^ info* expr*)
+      (prepare-verification-expression 'prepareVerification src p info* expr*))
+    ;; verifyProof(vk, publicInputs, proof) expands to
+    ;; verifyAccumulator(prepareVerification(vk, publicInputs, proof)), with
+    ;; verifyAccumulator resolved in p^
+    (define (expand-verify-proof src p p^ info* expr*)
+      (let ([acc (prepare-verification-expression 'verifyProof src p info* expr*)]
+            [fun (Function (with-output-language (Lpreexpand Function) `(fref ,src verifyAccumulator)) p^)])
+        (with-output-language (Lexpanded Expression)
+          `(call ,src ,fun ,acc))))
     ;; accumulate(a, b, c, ...) expands to nested calls of the private binary native
     ;; __compact_accumulate, resolved in p^, which the ZKIR backend flattens again.
     (define (expand-accumulate src p p^ info* expr*)
@@ -770,6 +781,8 @@
         (list
           (with-output-language (Lpreexpand Program-Element)
             `(native-keyword ,src #t prepareVerification ,expand-prepare-verification))
+          (with-output-language (Lpreexpand Program-Element)
+            `(native-keyword ,src #t verifyProof ,expand-verify-proof))
           (with-output-language (Lpreexpand Program-Element)
             `(native-keyword ,src #t accumulate ,expand-accumulate)))))
     (define (do-import src import-name info* prefix maybe-ielt* p)
