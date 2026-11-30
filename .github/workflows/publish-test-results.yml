@@ -135,5 +135,9 @@ jobs:
           title: E2E test results
           summary: 'true'
           issue: ${{ steps.pr.outputs.number }}
+          # Replace this workflow's earlier comment instead of adding one per
+          # run. The tag keeps one comment per triggering workflow.
+          overwrite-comment: 'true'
+          comment-tag: ${{ github.event.workflow_run.name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
