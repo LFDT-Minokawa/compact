@@ -998,9 +998,8 @@
      (popeq [cached #t] [result (void)])
      ;; [context, effects, state, head_or_default]
      (popeq [cached #t] [result (void)])
-     ;; [context, effects, satte]
-     ))
      ;; [context, effects, state]
+     ))
   (function remove popFront (allowed-in-constructor #t) () Void
     "Removes the first element from the front of this list."
     ((idx [cached f-cached] [pushPath #t] [path f])
