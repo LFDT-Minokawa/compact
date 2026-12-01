@@ -125,6 +125,14 @@
      (values
        `(elt-ref ,src ,expr ,elt-name)
        idset)]
+    [(serialize ,src ,len ,type ,[Value : expr idset])
+     (values
+       `(serialize ,src ,len ,type ,expr)
+       idset)]
+    [(deserialize ,src ,len ,type ,[Value : expr idset])
+     (values
+       `(deserialize ,src ,len ,type ,expr)
+       idset)]
     [(emit ,src ,event-version ,event-tag ,len ,[Value : expr idset] ,vm-code)
      (values
        `(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
@@ -203,7 +211,7 @@
      (values
        `(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
        (idset-union-all (cons idset idset*)))]
-    [else (internal-errorf 'discard-useless-code "unhandled Value form ~s" ir)])
+    [else (internal-errorf 'discard-useless-code "unhandled Value form ~s" (unparse-Lnovectorref ir))])
   (Tuple-Argument-Value : Tuple-Argument (ir) -> Tuple-Argument (idset)
     [(single ,src ,[Value : expr idset])
      (values `(single ,src ,expr) idset)]
@@ -239,6 +247,9 @@
        (make-seq #t src expr* `(tuple ,src))
        (idset-union-all idset*))]
     [(elt-ref ,src ,expr ,elt-name)
+     (Effect expr)]
+    [(serialize ,src ,len ,type ,expr)
+     ;; deserialize has no Effect clause, it can fail so it's always kept.
      (Effect expr)]
     [(+ ,src ,type ,[Effect : expr1 idset1] ,[Effect : expr2 idset2])
      (values

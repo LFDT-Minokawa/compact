@@ -831,6 +831,10 @@
        [else
         (internal-errorf 'reduce-to-zkir
           "contract-call primitive-type is not a tcontract")])]
+    [(= ,test (,var-name* ...) (serialize ,src ,len ,type ,triv* ...))
+     (assert not-implemented)]
+    [(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,triv* ...))
+     (assert not-implemented)]
     [(= ,test () (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code))
      (let* ([payload-primitive-type*
               (map (lambda (_)
@@ -973,7 +977,7 @@
      (with-output-language (Lzkir Instruction)
        (cons `(assert ,test) instr*))]
     [else
-      (fprintf (current-error-port) "unimplemented: ~s\n" ir)
+      (fprintf (current-error-port) "unimplemented: ~s\n" (unparse-Lflattened ir))
       (assert cannot-happen)])
 
   (Single : Single (ir var-name instr*) -> * (instr*)
@@ -1105,7 +1109,7 @@
                (with-output-language (Lflattened Primitive-Type) `(tunsigned ,nat1))
                instr*))))]
     [else
-      (fprintf (current-error-port) "unimplemented: ~s\n" ir)
+      (fprintf (current-error-port) "unimplemented: ~s\n" (unparse-Lflattened ir))
       (assert cannot-happen)])
 
   ;; Path elements are either literals or Lflattened typed sequences of triv values.  Represent

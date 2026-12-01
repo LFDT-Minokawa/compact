@@ -252,6 +252,11 @@
           (source-errorf src
                          "expected test to have type Boolean, received ~a"
                          (format-primitive-type type)))))
+    (define (bytes->primitive-types len)
+      (with-output-language (Lflattened Primitive-Type)
+        (let-values ([(q r) (div-and-mod len (field-bytes))])
+          (let ([ls (make-list q `(tunsigned ,(- (expt 2 (* (field-bytes) 8)) 1)))])
+            (if (fx= r 0) ls (cons `(tunsigned ,(- (expt 2 (* r 8)) 1)) ls))))))
     )
   (Program : Program (ir) -> Program ()
     [(program ,src ((,export-name* ,name*) ...) ,pelt* ...)
@@ -460,11 +465,40 @@
               (set-idtype! var-name (Idtype-Base type)))
             var-name*
             type*))])]
+    [(= ,test (,var-name* ...) (serialize ,src ,len ,type ,[* actual-type*] ...))
+     (verify-test src test)
+     (let ([declared-type* (type->primitive-types type)])
+       (unless (and (= (length actual-type*) (length declared-type*))
+                    (andmap sub-primitive-type? actual-type* declared-type*))
+         (source-errorf src "incompatible arguments for serialize: supplied (~{~a~^, ~}), declared (~{~a~^, ~})"
+           (map format-primitive-type actual-type*)
+           (map format-primitive-type declared-type*))))
+     (let ([chunk-type* (bytes->primitive-types len)])
+       (unless (= (length var-name*) (length chunk-type*))
+         (source-errorf src "expected ~d outputs for serialize to Bytes<~d>, found ~d"
+           (length chunk-type*) len (length var-name*)))
+       (for-each (lambda (var-name type) (set-idtype! var-name (Idtype-Base type)))
+         var-name* chunk-type*))]
+    [(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,[* actual-type*] ...))
+     (verify-test src test)
+     (let ([chunk-type* (bytes->primitive-types len)])
+       (unless (and (= (length actual-type*) (length chunk-type*))
+                    (andmap sub-primitive-type? actual-type* chunk-type*))
+         (source-errorf src "incompatible arguments for deserialize: supplied (~{~a~^, ~}), expected Bytes<~d> (~{~a~^, ~})"
+           (map format-primitive-type actual-type*)
+           len
+           (map format-primitive-type chunk-type*))))
+     (let ([result-type* (type->primitive-types type)])
+       (unless (= (length var-name*) (length result-type*))
+         (source-errorf src "expected ~d outputs for deserialize, found ~d"
+           (length result-type*) (length var-name*)))
+       (for-each (lambda (var-name type) (set-idtype! var-name (Idtype-Base type)))
+         var-name* result-type*))]
     [(= ,test (,var-name* ...) (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code))
      (verify-test src test)]
     [(assert ,src ,test ,mesg)
      (verify-test src test)]
-    [else (internal-errorf 'Statement "unhandled form ~s" ir)])
+    [else (internal-errorf 'Statement "unhandled form ~s" (unparse-Lflattened ir))])
   (Single : Single (ir) -> * (type)
     [,triv (Triv triv)]
     [(+ ,primitive-type ,triv1 ,triv2)

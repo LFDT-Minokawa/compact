@@ -1642,14 +1642,7 @@ to get the analysis to iterate many times over the same circuit.
 
 This pass drops `disclose`.
 
-### expand-serialize (Lnodisclose -> Lnoserialize)
-
-This pass serializes the payload of a `emit` expression and
-drops the `serialize` and `deserialize` forms and inlines the
-body of instantiated circuits for `serialize` and `deserialize`.
-
-
-### lower-emit (Lnoserialize -> Lloweredemit)
+### lower-emit (Lnodisclose -> Lloweredemit)
 
 This pass generates the vm-code instructions for emitting an event.
 
