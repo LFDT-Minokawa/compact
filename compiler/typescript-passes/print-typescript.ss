@@ -506,7 +506,7 @@
     ;; field is exposed as an object with read() among its methods instead.
     ;; Mirrored by read-getter? in ledger.ss for the generated documentation.
     (define (has-read? adt-op*)
-      (and (not (ormap (lambda (adt-op) (not (Ltypescript-ADT-Op? adt-op))) adt-op*))
+      (and (andmap Ltypescript-ADT-Op? adt-op*)
            (ormap (lambda (adt-op)
                     (and (eq? (op-name adt-op) 'read)
                          (is-runtime-op? adt-op)

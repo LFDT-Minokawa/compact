@@ -139,7 +139,8 @@ test('NumberedSet: size, isEmpty and the TypeScript iterator', async () => {
 // that was proved in `proved` to the state left by `base`.
 const replayOnto = (base: any, proved: any) => {
   const at = base.callContext.currentQueryContext;
-  const gas = { readTime: 10n ** 15n, computeTime: 10n ** 15n, bytesWritten: 10n ** 12n, bytesDeleted: 10n ** 12n } as any;
+  // A declared bytesDeleted is a floor on what the transcript deletes; the other three are ceilings.
+  const gas = { readTime: 10n ** 15n, computeTime: 10n ** 15n, bytesWritten: 10n ** 12n, bytesDeleted: 0n } as any;
   return new runtime.QueryContext(at.state, at.address).runTranscript(
     {
       gas,
@@ -214,6 +215,17 @@ test('NumberedSet: concurrent inserts of the same key keep the first number and 
   expect(L.nonces.lookup(5n)).toEqual(1n); // the second insert found 5 present
   expect(L.nonces.read()).toEqual(2n); // and so did not advance the counter
   expect(L.nonces.size()).toEqual(2n);
+});
+
+test('NumberedSet: an insert proved with the key present numbers it if it was removed first', async () => {
+  const [c, s] = await startContract(contractCode, {}, 0);
+  const base = (await c.circuits.call(s, 5n)).context; // 5 -> 0, counter at 1
+  const again = (await c.circuits.call(base, 5n)).context; // proved with 5 present
+  const removed = (await c.circuits.respond(base, 5n, 0n)).context; // lands first
+  const L = contractCode.ledger(replayOnto(removed, again).state.state);
+  expect(L.nonces.lookup(5n)).toEqual(1n); // the insert found 5 absent
+  expect(L.nonces.read()).toEqual(2n); // and so advanced the counter
+  expect(L.nonces.size()).toEqual(1n);
 });
 
 test('NumberedSet: the TypeScript accessor offers read() and lessThan()', async () => {

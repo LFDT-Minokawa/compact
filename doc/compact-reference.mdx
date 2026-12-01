@@ -1649,6 +1649,12 @@ export circuit getF(): Uint<64> {
 }
 ```
 
+The same abbreviations apply to a field of type `NumberedSet<`*T*`>`, where they
+operate on the embedded counter: a reference to the field name reads the
+counter, and *F* `+=` *e* and *F* `-=` *e* increment and decrement it.
+In particular, *F* `+=` *e* does not insert *e* into the set; use `insert` to
+add an element.
+
 The selection of an appropriate ledger-state type can reduce a transaction's
 dependency on the exact contents of the ledger state and thus reduce the chance
 of a transaction being rejected when the proof is checked on chain.
@@ -1746,12 +1752,12 @@ Notes:
     fld.lookup(b); // ERROR: incomplete chain of indirects
   }
   ```
-- When the last operation is a write of a base type, increment of a Counter type,
-  or decrement of a Counter type, one can replace the `write`, `increment`, or
+- When the last operation is a write of a base type, or an increment or
+  decrement of a Counter or NumberedSet type, one can replace the `write`, `increment`, or
   `decrement` operation with the `=`, `+=`, or `-=` assignment syntax, as
   illustrated by `incrementNestedCounter1` and `incrementNestedCounter2`,
   which have the same behavior.
-- When the last operation is a read of a Counter or base type one can omit the
+- When the last operation is a read of a Counter, NumberedSet, or base type one can omit the
   explicit `read()` indirect, as illustrated by
   `readNestedCounter1` and `readNestedCounter2`, which have the
   same behavior.

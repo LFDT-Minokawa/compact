@@ -731,39 +731,33 @@
      (ins [cached #t] [n (length f)])))
   (function update raiseTo (allowed-in-constructor #t) ([threshold Uint64]) Void
     "Sets the counter to the larger of its current value and the given threshold."
-    ;; [context, effects, path, counter]
     ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, counter]
      (push [storage #t] [value (state-value 'cell threshold)])
-     (dup [n 1])
-     (dup [n 1])
-     ;; [context, effects, path, counter, threshold, counter, threshold]
+     (dup [n 0])
+     (dup [n 2])
+     ;; [context, effects, path, counter, threshold, threshold, counter]
      (lt)
-     (branch [skip 2])
-     ;; counter >= threshold: keep the counter
-     (pop)
-     (jmp [skip 2])
-     ;; counter < threshold: keep the threshold
+     (branch [skip 1])
+     ;; threshold >= counter: bring the counter to the top
      (swap [n 0])
+     ;; [context, effects, path, max(counter, threshold), min(counter, threshold)]
      (pop)
-     ;; [context, effects, path, max(counter, threshold)]
      (ins [cached #t] [n (length f)])))
   (function update lowerTo (allowed-in-constructor #t) ([threshold Uint64]) Void
     "Sets the counter to the smaller of its current value and the given threshold."
-    ;; [context, effects, path, counter]
     ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, counter]
      (push [storage #t] [value (state-value 'cell threshold)])
      (dup [n 1])
      (dup [n 1])
      ;; [context, effects, path, counter, threshold, counter, threshold]
      (lt)
-     (branch [skip 3])
-     ;; counter >= threshold: keep the threshold
+     (branch [skip 1])
+     ;; counter >= threshold: bring the counter to the top
      (swap [n 0])
+     ;; [context, effects, path, min(counter, threshold), max(counter, threshold)]
      (pop)
-     (jmp [skip 1])
-     ;; counter < threshold: keep the counter
-     (pop)
-     ;; [context, effects, path, min(counter, threshold)]
      (ins [cached #t] [n (length f)])))
   ;; Also used to setup initial Counter
   (function remove resetToDefault (allowed-in-constructor #t) () Void
@@ -879,8 +873,7 @@
     element is not in the set."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
-     (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
-     (idx [cached #f] [pushPath #f] [path (list key)])
+     (idx [cached #f] [pushPath #f] [path (list (align 1 1) key)])
      (popeq [cached #f] [result (void)])))
   (function read member (allowed-in-constructor #t) ([key key_type]) Boolean
     "Returns `true` if an element is in the set, otherwise `false`."
@@ -908,15 +901,19 @@
      (popeq [cached #t] [result (void)])))
   (function js-only iter () "Iterator<[${key_type}, bigint]>"
     "Iterates over the elements of the set and their numbers, in no particular order."
-    ("${this}.asArray()[1].asMap().keys().map("
-     "  (key) => {"
-     "    const num = ${this}.asArray()[1].asMap().get(key).asCell();"
-     "    return ["
-     "      ${key_type}.fromValue(key.value),"
-     "      new ${rtlib}CompactTypeUnsignedInteger(18446744073709551615n, 8).fromValue(num.value)"
-     "    ];"
-     "  }"
-     ")[Symbol.iterator]()"))
+    ("(() => {"
+     "  const map = ${this}.asArray()[1].asMap();"
+     "  const u64Type = new ${rtlib}CompactTypeUnsignedInteger(18446744073709551615n, 8);"
+     "  return map.keys().map("
+     "    (key) => {"
+     "      const num = map.get(key).asCell();"
+     "      return ["
+     "        ${key_type}.fromValue(key.value),"
+     "        u64Type.fromValue(num.value)"
+     "      ];"
+     "    }"
+     "  )[Symbol.iterator]();"
+     "})()"))
   (function update insert (allowed-in-constructor #t) ([key key_type]) Void
     "Inserts the specified element if it is not already present, numbering it with the embedded counter's \
     current value and then incrementing the embedded counter by one.  If the element is already present, \
@@ -924,41 +921,30 @@
     ;; [context, effects, state]
     ((idx [cached f-cached] [pushPath #t] [path f])
      ;; [context, effects, path, [counter, map]]
-     (dup [n 0])
-     (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
-     ;; [context, effects, path, [counter, map], map]
+     (idx [cached #f] [pushPath #t] [path (list (align 1 1))])
      (push [storage #f] [value (state-value 'cell key)])
-     ;; [context, effects, path, [counter, map], map, key]
+     ;; [context, effects, path, [counter, map], 1, map, key]
      (dup [n 1])
      (dup [n 1])
      (member)
-     ;; [context, effects, path, [counter, map], map, key, present]
-     (branch [skip 13])
+     ;; [context, effects, path, [counter, map], 1, map, key, present]
+     (branch [skip 7])
      ;; absent: number the key with the counter
-     (dup [n 2])
+     (dup [n 3])
      (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-     ;; [context, effects, path, [counter, map], map, key, counter]
+     ;; [context, effects, path, [counter, map], 1, map, key, counter]
      (ins [cached #f] [n 1])
-     ;; [context, effects, path, [counter, map], map']
-     (push [storage #f] [value (state-value 'cell (align 1 1))])
-     (swap [n 0])
-     ;; [context, effects, path, [counter, map], 1, map']
      (ins [cached #t] [n 1])
      ;; [context, effects, path, [counter, map']]
      ;; then advance the counter, so that the next new key gets the next number
-     (dup [n 0])
-     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-     ;; [context, effects, path, [counter, map'], counter]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
      (addi [immediate 1])
-     (push [storage #f] [value (state-value 'cell (align 0 1))])
-     (swap [n 0])
      ;; [context, effects, path, [counter, map'], 0, counter + 1]
+     ;; The copy stands in for the key that the present case discards below.
+     (dup [n 0])
+     ;; present: [context, effects, path, [counter, map], 1, map, key]
+     (pop)
      (ins [cached #t] [n 1])
-     ;; [context, effects, path, [counter + 1, map']]
-     (jmp [skip 2])
-     ;; present: leave the set and the counter as they are
-     (pop)
-     (pop)
      ;; [context, effects, path, [counter, map]] or [counter + 1, map']
      (ins [cached #t] [n (length f)])))
      ;; [context, effects, state]
@@ -968,12 +954,9 @@
     ;; [context, effects, state]
     ((idx [cached f-cached] [pushPath #t] [path f])
      ;; [context, effects, path, [counter, map]]
-     (dup [n 0])
-     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-     ;; [context, effects, path, [counter, map], counter]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
      (addi [immediate (rt-value->int amount)])
-     (push [storage #f] [value (state-value 'cell (align 0 1))])
-     (swap [n 0])
      ;; [context, effects, path, [counter, map], 0, counter + amount]
      (ins [cached #t] [n 1])
      ;; [context, effects, path, [counter + amount, map]]
@@ -984,12 +967,9 @@
     ;; [context, effects, state]
     ((idx [cached f-cached] [pushPath #t] [path f])
      ;; [context, effects, path, [counter, map]]
-     (dup [n 0])
-     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-     ;; [context, effects, path, [counter, map], counter]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
      (subi [immediate (rt-value->int amount)])
-     (push [storage #f] [value (state-value 'cell (align 0 1))])
-     (swap [n 0])
      ;; [context, effects, path, [counter, map], 0, counter - amount]
      (ins [cached #t] [n 1])
      (ins [cached #t] [n (length f)])))
@@ -998,24 +978,18 @@
     ;; [context, effects, state]
     ((idx [cached f-cached] [pushPath #t] [path f])
      ;; [context, effects, path, [counter, map]]
-     (dup [n 0])
-     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-     ;; [context, effects, path, [counter, map], counter]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
      (push [storage #t] [value (state-value 'cell threshold)])
-     (dup [n 1])
-     (dup [n 1])
-     ;; [context, effects, path, [counter, map], counter, threshold, counter, threshold]
+     (dup [n 0])
+     (dup [n 2])
+     ;; [context, effects, path, [counter, map], 0, counter, threshold, threshold, counter]
      (lt)
-     (branch [skip 2])
-     ;; counter >= threshold: keep the counter
-     (pop)
-     (jmp [skip 2])
-     ;; counter < threshold: keep the threshold
+     (branch [skip 1])
+     ;; threshold >= counter: bring the counter to the top
      (swap [n 0])
+     ;; [context, effects, path, [counter, map], 0, max(counter, threshold), min(counter, threshold)]
      (pop)
-     ;; [context, effects, path, [counter, map], max(counter, threshold)]
-     (push [storage #f] [value (state-value 'cell (align 0 1))])
-     (swap [n 0])
      (ins [cached #t] [n 1])
      (ins [cached #t] [n (length f)])))
   (function update lowerTo (allowed-in-constructor #t) ([threshold Uint64]) Void
@@ -1024,38 +998,29 @@
     ;; [context, effects, state]
     ((idx [cached f-cached] [pushPath #t] [path f])
      ;; [context, effects, path, [counter, map]]
-     (dup [n 0])
-     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-     ;; [context, effects, path, [counter, map], counter]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
      (push [storage #t] [value (state-value 'cell threshold)])
      (dup [n 1])
      (dup [n 1])
-     ;; [context, effects, path, [counter, map], counter, threshold, counter, threshold]
+     ;; [context, effects, path, [counter, map], 0, counter, threshold, counter, threshold]
      (lt)
-     (branch [skip 3])
-     ;; counter >= threshold: keep the threshold
+     (branch [skip 1])
+     ;; counter >= threshold: bring the counter to the top
      (swap [n 0])
+     ;; [context, effects, path, [counter, map], 0, min(counter, threshold), max(counter, threshold)]
      (pop)
-     (jmp [skip 1])
-     ;; counter < threshold: keep the counter
-     (pop)
-     ;; [context, effects, path, [counter, map], min(counter, threshold)]
-     (push [storage #f] [value (state-value 'cell (align 0 1))])
-     (swap [n 0])
      (ins [cached #t] [n 1])
      (ins [cached #t] [n (length f)])))
   (function remove remove (allowed-in-constructor #t) ([key key_type]) Void
     "Removes the specified element from the set."
     ((idx [cached f-cached] [pushPath #t] [path f])
      ;; [context, effects, path, [counter, map]]
-     (dup [n 0])
-     (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
+     (idx [cached #f] [pushPath #t] [path (list (align 1 1))])
      (push [storage #f] [value (state-value 'cell key)])
-     ;; [context, effects, path, [counter, map], map, key]
+     ;; [context, effects, path, [counter, map], 1, map, key]
      (rem [cached #f])
-     ;; [context, effects, path, [counter, map], map']
-     (push [storage #f] [value (state-value 'cell (align 1 1))])
-     (swap [n 0])
+     ;; [context, effects, path, [counter, map], 1, map']
      (ins [cached #t] [n 1])
      (ins [cached #t] [n (length f)])))
   (function remove resetToDefault (allowed-in-constructor #t) () Void
@@ -1092,41 +1057,34 @@
        ;; [context, effects, path, [counter, map], coin, coin_idx]
        (concat [cached #t] [n 91])
        ;; [context, effects, path, [counter, map], key]
-       (dup [n 1])
+       (push [storage #f] [value (state-value 'cell (align 1 1))])
+       (swap [n 0])
+       (dup [n 2])
        (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
        (swap [n 0])
-       ;; [context, effects, path, [counter, map], map, key]
+       ;; [context, effects, path, [counter, map], 1, map, key]
        ;; From here on, as for insert
        (dup [n 1])
        (dup [n 1])
        (member)
-       ;; [context, effects, path, [counter, map], map, key, present]
-       (branch [skip 13])
+       ;; [context, effects, path, [counter, map], 1, map, key, present]
+       (branch [skip 7])
        ;; absent: number the key with the counter
-       (dup [n 2])
+       (dup [n 3])
        (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-       ;; [context, effects, path, [counter, map], map, key, counter]
+       ;; [context, effects, path, [counter, map], 1, map, key, counter]
        (ins [cached #f] [n 1])
-       ;; [context, effects, path, [counter, map], map']
-       (push [storage #f] [value (state-value 'cell (align 1 1))])
-       (swap [n 0])
-       ;; [context, effects, path, [counter, map], 1, map']
        (ins [cached #t] [n 1])
        ;; [context, effects, path, [counter, map']]
        ;; then advance the counter, so that the next new key gets the next number
-       (dup [n 0])
-       (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-       ;; [context, effects, path, [counter, map'], counter]
+       (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
        (addi [immediate 1])
-       (push [storage #f] [value (state-value 'cell (align 0 1))])
-       (swap [n 0])
        ;; [context, effects, path, [counter, map'], 0, counter + 1]
+       ;; The copy stands in for the key that the present case discards below.
+       (dup [n 0])
+       ;; present: [context, effects, path, [counter, map], 1, map, key]
+       (pop)
        (ins [cached #t] [n 1])
-       ;; [context, effects, path, [counter + 1, map']]
-       (jmp [skip 2])
-       ;; present: leave the set and the counter as they are
-       (pop)
-       (pop)
        ;; [context, effects, path, [counter, map]] or [counter + 1, map']
        (ins [cached #t] [n (length f)])))))
 
