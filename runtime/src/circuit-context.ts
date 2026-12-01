@@ -505,17 +505,26 @@ export const queryLedgerState = (
       }
     }
 
-    const reads = res.events.filter((e) => e.tag === 'read');
+    // Collect `read` events in order, concatenate them as the result.
+    const reads: ocrt.AlignedValue[] = [];
+    const result: ocrt.AlignedValue = { alignment: [], value: [] };
+    for (const event of res.events) {
+      if (event.tag === 'read') {
+        reads.push(event.content);
+        result.alignment.push(...event.content.alignment);
+        result.value.push(...event.content.value);
+      }
+    }
+
+    // Patch the `popeq` instructions in order with the gathered reads.
     let i = 0;
     partialProofData.publicTranscript = partialProofData.publicTranscript.concat(
       program.map((op) =>
-        typeof op === 'object' && 'popeq' in op ? { popeq: { ...op.popeq, result: reads[i++].content } } : op,
+        typeof op === 'object' && 'popeq' in op ? { popeq: { ...op.popeq, result: reads[i++] } } : op,
       ) as ocrt.Op<ocrt.AlignedValue>[],
     );
-    if (res.events.length === 1 && res.events[0].tag === 'read') {
-      return res.events[0].content;
-    }
-    return undefined;
+    return reads.length === 0 ? undefined : result;
+
   } catch (err) {
     if (err instanceof Error) {
       throw new CompactError(err.toString());

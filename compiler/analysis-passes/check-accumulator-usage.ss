@@ -86,6 +86,9 @@
   (define (accumulator-arg-names arg*)
     (map arg-name (filter (lambda (arg) (accumulator-type? (arg-type arg))) arg*)))
 
+  ;; rename-block-locals renames block locals to gensyms named after the source name
+  (define (source-name id) (string->symbol (symbol->string (id-sym id))))
+
   (define (env-state env id) (cond [(assq id env) => cdr] [else #f]))
   ;; ids are unique, so entries are replaced rather than shadowed
   (define (env-extend env id state)
@@ -117,16 +120,16 @@
     (let ([state (env-state env id)])
       (cond
         [(eq? state 'live) (env-extend env id 'used)]
-        [(eq? state 'used) (source-errorf src "Accumulator ~s is used more than once" (id-sym id))]
+        [(eq? state 'used) (source-errorf src "Accumulator ~s is used more than once" (source-name id))]
         [(and (pair? state) (eq? (car state) 'branch))
          (let ([if-src (cdr state)])
            ;; a use past the end of the if follows an early return
            (if (> (source-object-bfp src) (source-object-efp if-src))
                (source-errorf src "Accumulator ~s is bound before the if at ~a, which can return early, so the code after that if cannot use it"
-                 (id-sym id) (format-source-object if-src))
+                 (source-name id) (format-source-object if-src))
                (source-errorf src "Accumulator ~s is bound outside the if at ~a, so neither of its branches can use it"
-                 (id-sym id) (format-source-object if-src))))]
-        [(eq? state 'loop) (source-errorf src "Accumulator ~s cannot be used inside a for loop, map, or fold" (id-sym id))]
+                 (source-name id) (format-source-object if-src))))]
+        [(eq? state 'loop) (source-errorf src "Accumulator ~s cannot be used inside a for loop, map, or fold" (source-name id))]
         [else (internal-errorf 'check-accumulator-usage "unrecognized Accumulator ~s" id)])))
 
   (define (verify-used! env id*)
@@ -134,7 +137,7 @@
       (for-each
         (lambda (id)
           (when (eq? (env-state env id) 'live)
-            (source-errorf (id-src id) "Accumulator ~s is never used" (id-sym id))))
+            (source-errorf (id-src id) "Accumulator ~s is never used" (source-name id))))
         id*)))
 
   ;; checks the Accumulators bound within the current target are used by src
@@ -143,7 +146,7 @@
       (for-each
         (lambda (id)
           (when (and (eq? (env-state env id) 'live) (not (memq id base-ids)))
-            (source-errorf (id-src id) mesg (id-sym id) (format-source-object src))))
+            (source-errorf (id-src id) mesg (source-name id) (format-source-object src))))
         (env-ids env))))
 
   ;; walks a target's body, returning the env after it, its fall-through value,

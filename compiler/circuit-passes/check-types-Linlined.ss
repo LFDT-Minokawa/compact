@@ -746,7 +746,8 @@
      type]
     [(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,[Care : expr* -> * type^*] ...)
      (nanopass-case (Linlined ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+          ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         (for-each
           (lambda (type type^ i)
             (unless (same-type? type^ type)

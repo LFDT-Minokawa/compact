@@ -436,7 +436,8 @@
     [(= ,test (,var-name* ...) (public-ledger ,src ,ledger-field-name ,sugar? (,[path-elt*] ...) ,src^ ,adt-op ,[* type^*] ...))
      (verify-test src test)
      (nanopass-case (Lflattened ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,ledger-op-formal* ...) (,type* ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,ledger-op-formal* ...)
+          (,type* ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         (let ([arg-type* (apply append (map type->primitive-types type*))]
               [actual-type* type^*]
               [type* (type->primitive-types type)])
