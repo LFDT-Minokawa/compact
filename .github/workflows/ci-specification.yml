@@ -12,6 +12,7 @@ concurrency:
 jobs:
   verify:
     name: Verify Agda Specifications
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
