@@ -51,7 +51,8 @@
                  (lambda (adt-op)
                    (nanopass-case (Lflattened ADT-Op) adt-op
                      [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
-                                  (,ledger-op-formal* ...) (,type* ...) ,type ,vm-code)
+                        (,ledger-op-formal* ...) (,type* ...) ,type ((,popeq-name* ,popeq-type*) ...)
+                        ,vm-code)
                       (when (eq? ledger-op 'claimContractCall)
                         (set! kernel-claim-adt-op adt-op))]))
                  adt-op*)]
@@ -78,7 +79,7 @@
                     (with-output-language (Lflattened Native-Declaration)
                       `(native ,src ,nm
                          ,(make-native-entry "__compactRuntime.transientCommit"
-                                             'circuit '(#f #f) '(#f #f #f))
+                                             'circuit '(#f #f) '(#f #f #f) #f)
                          ((argument (,value-vars ...) (ty (,aligns ...) (,prims ...)))
                           (argument (,(make-temp-id src 'rand))
                                     (ty ((afield)) ((tfield (field-native))))))

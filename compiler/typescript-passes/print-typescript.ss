@@ -340,13 +340,6 @@
                    (Expr (with-output-language (Ltypescript Expression) `(default ,src ,type))
                          (precedence add1 comma)
                          #f))])]
-             [(VMmax-sizeof type)
-              (assert (not (public-adt? type)))
-              (make-Qconcat
-                "Number(__compactRuntime.maxAlignedSize("
-                2 (type->descriptor-name type)
-                2 ".alignment()"
-                0 "))")]
              [(VMstate-value-cell val)
               (make-Qconcat
                 "__compactRuntime.StateValue.newCell("
@@ -442,7 +435,8 @@
           [else (internal-errorf 'construct-query-value src "unhandled case ~s" v)]))
       (define (construct-vm-instructions src path-elt* adt-formal* adt-arg* adt-op expr*)
         (nanopass-case (Ltypescript ADT-Op) adt-op
-          [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+          [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+             ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
            (assert (fx= (length expr*) (length var-name*)))
            (let ([vminstr* (expand-vm-code
                              src
@@ -453,7 +447,8 @@
                                   path-elt*)
                              #f
                              (cons (cons 'result_type type)
-                               (append (map cons adt-formal* adt-arg*)
+                               (append (map cons popeq-name* popeq-type*)
+                                       (map cons adt-formal* adt-arg*)
                                        (map (lambda (var-name type expr)
                                               (let ([sym (id-sym var-name)])
                                                 (cons sym (make-vmref type expr))))
@@ -465,12 +460,14 @@
 
       (define (coin-recipient-indices adt-op)
         (nanopass-case (Ltypescript ADT-Op) adt-op
-          [(,ledger-op (,ledger-op-class ,nat ,nat^) (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+          [(,ledger-op (,ledger-op-class ,nat ,nat^) (,adt-name (,adt-formal* ,adt-arg*) ...)
+             ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
            (list nat nat^)]))
 
       (define (should-check-coin-commitment? adt-op)
         (nanopass-case (Ltypescript ADT-Op) adt-op
-          [(,ledger-op (,ledger-op-class ,nat ,nat^) (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+          [(,ledger-op (,ledger-op-class ,nat ,nat^) (,adt-name (,adt-formal* ,adt-arg*) ...)
+             ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
            (eq? ledger-op-class 'update-with-coin-check)]
           [else #f]))
 
@@ -518,7 +515,8 @@
     (define (op-name adt-op)
       (if (Ltypescript-ADT-Op? adt-op)
           (nanopass-case (Ltypescript ADT-Op) adt-op
-            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+               ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
              ledger-op])
           (nanopass-case (Ltypescript ADT-Runtime-Op) adt-op
             [(,ledger-op (,arg* ...) ,result-type ,runtime-code)
@@ -526,7 +524,8 @@
     (define (is-runtime-op? adt-op)
       (or (not (Ltypescript-ADT-Op? adt-op))
           (nanopass-case (Ltypescript ADT-Op) adt-op
-            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+               ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
              (eq? op-class 'read)])))
     (define (maybe-iterator op-name)
       (if (eq? op-name 'iter)
@@ -639,7 +638,8 @@
       (module (print-ledger-declaration)
         (define (op-signature-Q adt-op)
           (nanopass-case (Ltypescript ADT-Op) adt-op
-            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+               ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
              (with-local-unique-names
                (let ([formal* (map (lambda (var-name) (format-internal-binding unique-local-name var-name))
                                    var-name*)])
@@ -727,7 +727,9 @@
                               ": "
                               (if (Ltypescript-ADT-Op? maybe-read)
                                   (nanopass-case (Ltypescript ADT-Op) maybe-read
-                                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                                       ((,var-name* ,type*) ...) ,type
+                                       ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                                      (assert (not (public-adt? type)))
                                      (Type type)])
                                   ; at present, no adt-rt-ops qualify (i.e., none are named "read")
@@ -1075,7 +1077,9 @@
           (define (find-adt-op ledger-op adt-op*)
             (assert (find (lambda (adt-op)
                             (nanopass-case (Ltypescript ADT-Op) adt-op
-                              [(,ledger-op^ ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                              [(,ledger-op^ ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                                 ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...)
+                                 ,vm-code)
                                (eq? ledger-op^ ledger-op)]))
                           adt-op*)))
           (fold-right
@@ -1563,7 +1567,8 @@
                             path-elt*)))
               (if (Ltypescript-ADT-Op? adt-op)
                   (nanopass-case (Ltypescript ADT-Op) adt-op
-                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                       ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                      (if (public-adt? type)
                          (begin
                            (assert (and (eq? ledger-op 'lookup)
@@ -1626,7 +1631,8 @@
             (define (op-args adt-op)
               (if (Ltypescript-ADT-Op? adt-op)
                   (nanopass-case (Ltypescript ADT-Op) adt-op
-                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                       ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                      (values var-name* type*)])
                   (nanopass-case (Ltypescript ADT-Runtime-Op) adt-op
                     [(,ledger-op ((,var-name* ,type*) ...) ,result-type ,runtime-code)
@@ -3085,7 +3091,8 @@
      (Expr expr level outer-pure?)]
     [(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,[Expr : expr* (precedence add1 comma) outer-pure? -> * expr*] ...)
      (nanopass-case (Ltypescript ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+          ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         ; this should be caught by ledger meta-type checks or by propagate-ledger-paths
         (when (public-adt? type) (source-errorf src "incomplete reference to nested ADT"))
         ;; For a tcontract result look up the ContractAddress descriptor that

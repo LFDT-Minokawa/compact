@@ -5,7 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Toolchain 0.36.111, language 0.28.101, runtime 0.21.103]
+
+## [Toolchain 0.37.100, language 0.29.100, runtime 0.22.0]
 
 ### Added
 
@@ -32,6 +33,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   In TypeScript, a `NumberedSet` field is an object with a `read()` method,
   rather than a getter as for `Counter`, and iterating over a `NumberedSet` value
   yields `[element, number]` pairs, rather than just elements as for `Set`.
+
+## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
+
+This release includes all changes for compiler versions in the range between
+0.36.100 and 0.37.0; language versions in the range between 0.28.100 and 0.29.0;
+and Compact runtime versions in the range between 0.21.100 and 0.22.0.
+
+## [Toolchain 0.36.113, language 0.28.102, runtime 0.21.105]
+
+### Fixed
+
+- A cast of a constant `Field` or `Bytes` value to a `Uint` or enum type are
+  preserved when the constant is out-of-range.
+
+### Changed
+
+- Reporting of duplicate parameter names has been improved, specifically when
+  a pattern name conflicts with one of the non-pattern formal parameters.
+- Tracking of witness data through ledger calls involving ADTs is stricter
+  with nested Map accesses.  This is a breaking change because it can identify
+  additional undeclared disclosures.
+- Checking of shielded coin claims is now stricter.  This is a breaking change
+  because some calls that previously succeeded can now fail.
+- The arguments to a structure construction form were previously evaluated
+  in field order and are now evaluated in lexical order.  This is technically
+  a breaking change but unlikely to affect any contracts in practice.
+
+### Internal notes
+
+- Simplified the cast of `Uint` to `Boolean`.
+- Improved handling of certain constants in resolve-indices/simplify.
+- The frontend renames block locals to avoid conflicts in future passes.
+- Fixed a fab size computation error.
+
+## [Toolchain 0.36.112, language 0.28.101, runtime 0.21.104]
+
+### Changed
+
+- Pulls in onchain-runtime 4.0.2 and updates `zkir-v3-wasm` input to match
+  `zkir-v3`.
+
+## [Toolchain 0.36.111, language 0.28.101, runtime 0.21.103]
+
+### Changed
+
+- The compiler now complains if the constructor attempts to call an operation
+  that requires the contract's state to be already initialized. This includes some
+  natives and some ledger operations as listed in Compact language reference.
+  
+### Internal notes
+
+- There is now a single pass (`reject-constructor-forbidden-ops`) that
+  rejects some operations in the constructor, including contract calls, event emits,
+  and calls to forbidden ledger operations or natives.
+- To determine if an operation is forbidden in the constructor,
+  natives and ledgger operation now use
+  `(allowed-in-constructor b)` where `b` is a boolean literal in
+  `midnight-natives.ss` and `midnight-ledger.ss`, respectively
+- The `ledger-adt.mdx` spells out which operations cannot be called in a constructor
+  and is directly generated from `midnight-ledger.ss` upon running `./compiler/go`.
+  However, for the natives, this is documented manually in
+  `CompactStandardLibrary/exports.md`.
 
 ## [Toolchain 0.36.110, language 0.28.100, runtime 0.21.103]
 

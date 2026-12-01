@@ -1090,6 +1090,8 @@ recipient. Returns the corresponding [`ShieldedCoinInfo`](#shieldedcoininfo). Th
 inputting a unique nonce to function securely, it is left to the user how to
 produce this. To mint a shielded token to the current contract, pass
 `right<ZswapCoinPublicKey, ContractAddress>(kernel.self())` as the `recipient`.
+A coin minted to the current contract is received by this circuit, so
+[`receiveShielded`](#receiveshielded) must not be called on it.
 
 ```compact
 circuit mintShieldedToken(
@@ -1124,7 +1126,11 @@ circuit shieldedBurnAddress(): Either<ZswapCoinPublicKey, ContractAddress>;
 
 Receives a shielded coin, adding a validation condition requiring this coin to be
 present as an output addressed to this contract, and not received by another
-call
+call.  A call can receive a given coin once: receiving it a second time fails.
+A coin that [`sendShielded`](#sendshielded),
+[`sendImmediateShielded`](#sendimmediateshielded) or
+[`mintShieldedToken`](#mintshieldedtoken) sends to this contract is already
+received.
 
 ```compact
 circuit receiveShielded(coin: ShieldedCoinInfo): [];
@@ -1139,6 +1145,9 @@ Note that this does not currently create coin ciphertexts, so sending to a user
 public key except for the current user will not lead to this user being
 informed of the coin they've been sent. To send a shielded token to the current contract, pass
 `right<ZswapCoinPublicKey, ContractAddress>(kernel.self())` as the `recipient`.
+The coin sent to the current contract, and any change, are received by this
+circuit, so [`receiveShielded`](#receiveshielded) must not be called on them.
+A call can spend a given coin once: spending it a second time fails.
 
 ```compact
 circuit sendShielded(input: QualifiedShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>, value: Uint<128>): ShieldedSendResult;
@@ -1154,7 +1163,8 @@ circuit sendImmediateShielded(input: ShieldedCoinInfo, target: Either<ZswapCoinP
 
 ### `mergeCoin`
 
-Takes two coins stored on the ledger, and combines them into one
+Takes two coins stored on the ledger, and combines them into one.  The two
+coins must be different: merging a coin with itself fails.
 
 ```compact
 circuit mergeCoin(
@@ -1188,7 +1198,7 @@ witness ownPublicKey(): ZswapCoinPublicKey;
 
 ### `createZswapInput`
 
-This is a native witness.
+This is a native witness. It cannot be called in a contract's constructor.
 
 Notifies the context to create a new Zswap input originating from this call.
 Should typically not be called manually, prefer [`sendShielded`](#sendshielded) and
@@ -1203,7 +1213,7 @@ witness createZswapInput(coin: QualifiedShieldedCoinInfo): [];
 
 ### `createZswapOutput`
 
-This is a native witness.
+This is a native witness. It cannot be called in a contract's constructor.
 
 Notifies the context to create a new Zswap output originating from this call.
 Should typically not be called manually, prefer [`sendShielded`](#sendshielded) and
