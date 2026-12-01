@@ -42,7 +42,7 @@
     "eslint-plugin-prettier": "^5.5.3",
     "eslint-plugin-promise": "^7.2.1",
     "execa": "^10.2.1",
-    "glob": "14.0.6",
+    "glob": "15.0.0",
     "globals": "^17.4.0",
     "pino": "^10.4.0",
     "pino-pretty": "^13.1.1",
