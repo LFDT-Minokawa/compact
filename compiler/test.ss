@@ -26343,6 +26343,161 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 3 char 3" "mismatch between actual return type ~a and declared return type ~a of ~a" ("[]" "struct ShieldedSpend<nullifier: Bytes<32>>" "circuit foo")))
     )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit serialize_opaque (x: Opaque<'string'>) : Bytes<32> {"
+      "  return serialize<Opaque<'string'>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit deserialize_opaque (x: Bytes<32>) : Opaque<'string'> {"
+      "  return deserialize<Opaque<'string'>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export circuit f(x: S): Bytes<32> {"
+      "  return serialize<S, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("S" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export circuit f(x: Bytes<32>): S {"
+      "  return deserialize<S, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("S" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit f(x: [Field, Opaque<'Uint8Array'>]): Bytes<32> {"
+      "  return serialize<[Field, Opaque<'Uint8Array'>], 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a"
+                   ("[Field, Opaque<\"Uint8Array\">]" "Opaque<\"Uint8Array\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit f(x: Vector<2, Opaque<'string'>>): Bytes<32> {"
+      "  return serialize<Vector<2, Opaque<'string'>>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a"
+                   ("Vector<2, Opaque<\"string\">>" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export struct T { s: S }"
+      "export circuit f(x: T): Bytes<32> {"
+      "  return serialize<T, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("T" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type Secret = Opaque<'string'>;"
+      "export circuit f(x: Secret): Bytes<32> {"
+      "  return serialize<Secret, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Secret")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type Secret = Opaque<'string'>;"
+      "export struct U { x: Secret }"
+      "export circuit f(x: U): Bytes<32> {"
+      "  return serialize<U, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("U" "Secret")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "type Plain = Opaque<'string'>;"
+      "export circuit f(x: Plain): Bytes<32> {"
+      "  return serialize<Plain, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct P { a: Field, p: JubjubPoint }"
+      "export circuit f(x: P): Bytes<96> {"
+      "  return serialize<P, 96>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("P" "JubjubPoint")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit deserialize_ShieldedSpend (x: Bytes<30>) : ShieldedSpend {"
+      "  return deserialize<ShieldedSpend, 30>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "actual serialized size ~d exceeds specified length ~d for type ~a" (32 30 "ShieldedSpend")))
+    )
 )
 
 ; tests limits for vectors, bytes, and tuples.
@@ -35748,42 +35903,6 @@ groups than for single tests.
   )
 
 (run-tests expand-serialize
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit serialize_opaque (x: Opaque<'string'>) : Bytes<32> {"
-      "  return serialize<Opaque<'string'>, 32>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_opaque (x: Bytes<32>) : Opaque<'string'> {"
-      "  return deserialize<Opaque<'string'>, 32>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedSpend (x: Bytes<30>) : ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 30>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "actual serialized size ~d exceeds specified length ~d for type ~a" (32 30 "struct ShieldedSpend<nullifier: Bytes<32>>")))
-    )
-
   (test
     '(
       "import CompactStandardLibrary;"
@@ -87108,7 +87227,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("<standard library>" "serialization is not yet supported for curve type ~a" ("Curve25519Point")))
+      irritants: '("<standard library>" "~a is not a serializable type" ("Curve25519Point")))
     )
 
   (test
@@ -87132,7 +87251,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("<standard library>" "deserialization is not yet supported for curve type ~a" ("Curve25519Point")))
+      irritants: '("<standard library>" "~a is not a serializable type" ("Curve25519Point")))
     )
 
   (test

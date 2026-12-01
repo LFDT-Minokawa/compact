@@ -123,6 +123,19 @@
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
          (format-public-adt adt-name adt-arg*)]
         [else (internal-errorf 'format-type "unrecognized type ~a" type)]))
+    (define (format-compact-type type)
+      (nanopass-case (Ltypes Type) type
+        [(tvector ,src ,len ,type) (format "Vector<~d, ~a>" len (format-compact-type type))]
+        [(ttuple ,src ,type* ...) (format "[~{~a~^, ~}]" (map format-compact-type type*))]
+        [(tstruct ,src ,struct-name (,elt-name* ,type*) ...) (symbol->string struct-name)]
+        [(tenum ,src ,enum-name ,elt-name ,elt-name* ...) (symbol->string enum-name)]
+        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+         (symbol->string contract-name)]
+        [(talias ,src ,nominal? ,type-name ,type)
+         (if nominal?
+             (symbol->string type-name)
+             (format-compact-type type))]
+        [else (format-type type)]))
     (define (de-alias type nominal-too?)
       (nanopass-case (Ltypes Type) type
         [(talias ,src ,nominal? ,type-name ,type)
@@ -328,7 +341,7 @@
       (nanopass-case (Ltypes Type) (de-alias type #t)
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #t]
         [else #f]))
-    (define (verify-non-adt-type! src type fmt . arg*)
+    (define (check-non-adt-type! src type fmt . arg*)
       (when (public-adt? type)
         (source-errorf src
                         "expected ~a type to be an ordinary Compact type but received ADT type ~a"
@@ -338,7 +351,7 @@
       (syntax-rules ()
         [(_ ?type ?src ?fmt ?arg ...)
          (let ([type (Type ?type)])
-           (verify-non-adt-type! ?src type ?fmt ?arg ...)
+           (check-non-adt-type! ?src type ?fmt ?arg ...)
            type)]))
     (define (type-contains? type base-predicate)
       (let recur ([type type])
@@ -786,8 +799,8 @@
         (with-output-language (Ltypes Type) `(tboolean ,src))))
     (define (equality-operator src expr1 expr2 k)
       (let*-values ([(expr1 type1) (Care expr1)] [(expr2 type2) (Care expr2)])
-        (verify-non-adt-type! src type1 "equality-operator left operand")
-        (verify-non-adt-type! src type2 "equality-operator right operand")
+        (check-non-adt-type! src type1 "equality-operator left operand")
+        (check-non-adt-type! src type2 "equality-operator right operand")
         (let ([type (cond
                       [(subtype? type1 type2) type2]
                       [(subtype? type2 type1) type1]
@@ -944,13 +957,56 @@
                   type*)]
                [else (source-errorf src "non-contract type ~a in contract implements form"
                                     (format-type type))])]))))
-    (define (serializable? type)
-      (nanopass-case (Ltypes Type) (de-alias type #t)
-        [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #f]
-        [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...) #f]
-        [(topaque ,src^ ,opaque-type) #f]
-        [else #t]))
-    (define (validate-event-type! src type)
+    (define (check-serializable! src type)
+      (define (contains component)
+        (source-errorf src "~a is not a serializable type because it contains ~a"
+          (format-compact-type type) (format-compact-type component)))
+      (let check ([type type]
+                  [fail (lambda (t)
+                          (source-errorf src "~a is not a serializable type" (format-compact-type t)))])
+        (nanopass-case (Ltypes Type) type
+          [(tvector ,src^ ,len ,type^) (check type^ contains)]
+          [(ttuple ,src^ ,type* ...) (for-each (lambda (t) (check t contains)) type*)]
+          [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...) (for-each (lambda (t) (check t contains)) type*)]
+          [(talias ,src^ ,nominal? ,type-name ,type^) (check type^ (if nominal? (lambda (t) (fail type)) fail))]
+          [(tpoint ,src^ ,ctype)
+           ;; Intended but not implemented yet.
+           (fail type)]
+          [(topaque ,src^ ,opaque-type) (fail type)]
+          [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...) (fail type)]
+          [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) (fail type)]
+          [else (void)])))
+    (define (serialized-size type)
+      ;; Uint<0..1> and single-element enumerations take no bytes.
+      (define (unsigned-size nat)
+        (quotient (+ (integer-length nat) 7) 8))
+      (let size ([type type])
+        (nanopass-case (Ltypes Type) type
+          [(tboolean ,src) 1]
+          [(tfield ,src ,ftype)
+           (strict-nanopass-case (Ltypes Field-Type) ftype
+             [(field-native) (1+ (field-bytes))]
+             [(field-base ,ctype)
+              (strict-nanopass-case (Ltypes Curve-Type) ctype
+                [(curve-curve25519) 32]
+                [(curve-jubjub) (assert cannot-happen)]
+                [(curve-secp256k1) 32]
+                [(curve-secp256r1) 32])]
+             [(field-scalar ,ctype)
+              (strict-nanopass-case (Ltypes Curve-Type) ctype
+                [(curve-curve25519) 32]
+                [(curve-jubjub) 32]
+                [(curve-secp256k1) 32]
+                [(curve-secp256r1) 32])])]
+          [(tunsigned ,src ,nat) (unsigned-size nat)]
+          [(tbytes ,src ,len) len]
+          [(tvector ,src ,len ,type) (* len (size type))]
+          [(ttuple ,src ,type* ...) (fold-left (lambda (n t) (+ n (size t))) 0 type*)]
+          [(tstruct ,src ,struct-name (,elt-name* ,type*) ...) (fold-left (lambda (n t) (+ n (size t))) 0 type*)]
+          [(tenum ,src ,enum-name ,elt-name ,elt-name* ...) (unsigned-size (length elt-name*))]
+          [(talias ,src ,nominal? ,type-name ,type) (size type)]
+          [else (assert cannot-happen)])))
+    (define (check-event-type! src type)
       (let ([type (de-alias type #t)])
         (nanopass-case (Ltypes Type) type
           [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
@@ -1284,13 +1340,16 @@
      (let-values ([(expr type) (elt-call-lhs ir src "." #f)])
        (desugar-ledger-read src expr type))]
     [(emit ,src ,[Care : expr type])
-     (validate-event-type! src type)
+     (check-event-type! src type)
      (values
-       `(emit ,src ,type ,expr)
+       `(emit ,src ,type ,(serialized-size type) ,expr)
        (with-output-language (Ltypes Type) `(ttuple ,src)))]
     [(serialize ,src ,len ,[type] ,[Care : expr type^])
-     (unless (serializable? type)
-       (source-errorf src "~a is not a serializable type" (format-type type)))
+     (check-serializable! src type)
+     (let ([size (serialized-size type)])
+       (unless (<= size len)
+         (source-errorf src "actual serialized size ~d exceeds specified length ~d for type ~a"
+           size len (format-compact-type type))))
      (unless (subtype? type^ type)
        (source-errorf src "mismatch between actual type ~a and parameterized type ~a in call to serialize"
                       (format-type type^)
@@ -1299,8 +1358,11 @@
        `(serialize ,src ,len ,type ,(maybe-safecast src type type^ expr))
        (with-output-language (Ltypes Type) `(tbytes ,src ,len)))]
     [(deserialize ,src ,len ,[type] ,[Care : expr type^])
-     (unless (serializable? type)
-       (source-errorf src "~a is not a serializable type" (format-type type)))
+     (check-serializable! src type)
+     (let ([size (serialized-size type)])
+       (unless (<= size len)
+         (source-errorf src "actual serialized size ~d exceeds specified length ~d for type ~a"
+           size len (format-compact-type type))))
      (let ([expected-type (with-output-language (Ltypes Type) `(tbytes ,src ,len))])
        (unless (sametype? type^ expected-type)
          (source-errorf src "expected deserialize argument to have type ~a, received ~a"
@@ -2016,7 +2078,7 @@
     [else (internal-errorf 'Care "unexpected ir ~s" ir)])
   (Tuple-Argument : Tuple-Argument (ir) -> Expression (type kind nat elt-type*)
     [(single ,src ,[Care : expr type])
-     (verify-non-adt-type! src type "tuple element")
+     (check-non-adt-type! src type "tuple element")
      (values expr type 'single 1 (list type))]
     [(spread ,src ,[Care : expr type])
      (nanopass-case (Ltypes Type) (de-alias type #t)

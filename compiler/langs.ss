@@ -712,7 +712,7 @@
       (default src type)                      => (default type)
       (if src expr0 expr1 expr2)              => (if expr0 3 expr1 3 expr2)
       (elt-ref src expr elt-name nat)         => (elt-ref expr elt-name nat)
-      (emit src type expr)                    => (emit expr)
+      (emit src type len expr)                => (emit expr)
       (serialize src len type expr)           => (serialize len type expr)
       (deserialize src len type expr)         => (deserialize len type expr)
       (enum-ref src type elt-name)            => (enum-ref type elt-name)
@@ -920,10 +920,7 @@
   (define-language/pretty Lnoserialize (extends Lnodisclose)
     (Expression (expr index)
       (- (serialize src len type expr)
-         (deserialize src len type expr)
-         (emit src type expr))
-      ; expr here is serialized; type is retained for downstream type-checkers
-      (+ (emit src type len expr) => (emit expr))))
+         (deserialize src len type expr))))
 
   (define-language/pretty Lloweredemit (extends Lnoserialize)
     (terminals

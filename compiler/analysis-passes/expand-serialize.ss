@@ -379,8 +379,9 @@
               expr)))))
     )
   (Expression : Expression (ir) -> Expression ()
-    [(emit ,src ,[type] ,[expr])
+    [(emit ,src ,[type] ,len ,[expr])
      (let-values ([(n expr) (build-serialize src type expr #f)])
+       (assert (eqv? n len))
        `(emit ,src ,type ,n ,expr))]
     [(serialize ,src ,len ,[type] ,[expr])
      (let-values ([(n expr) (build-serialize src type expr len)])
