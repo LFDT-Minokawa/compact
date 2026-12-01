@@ -1171,6 +1171,16 @@ refused when the circuit is proved.  Likewise, a carried accumulator's own final
 check happens only when the circuit is proved: the check here confirms that the
 inner proof carries it, not that it holds.
 
+The circuit shows that some proof verifies against the key for these public
+inputs.  It does not bind the value of `proof` to that proof: a prover can give
+the circuit one value as `proof` and have a different valid proof verified.  So
+a hash or a stored copy of `proof` does not identify the proof that was
+verified.  Any claim the contract expects the inner proof to attest to must be
+bound through the inner proof's public inputs.  To stop an action being
+replayed, bind there an identifier that every valid proof of that action
+shares, and have the contract reject identifiers it has already used.  One the
+prover can choose afresh for each proof stops nothing.
+
 Whether a `prepareVerification` runs can be observed, so calling it in a branch
 whose condition depends on witness data discloses that condition.  The
 accumulator `verifyAccumulator` exposes is a deterministic function of the
