@@ -179,6 +179,13 @@
           [else (values
                   `(elt-ref ,src ,expr ,elt-name)
                   (CTV-unknown no-var-name))])))
+    (define (allows-nat-literal? type)
+      ; Only these types can be represented as a native field literal in ZKIR.
+      (nanopass-case (Lnovectorref Type) type
+        [(tfield ,src (field-native)) #t]
+        [(tfield ,src (field-scalar (curve-jubjub))) #t]
+        [(tunsigned ,src ,nat) #t]
+        [else #f]))
     (define (handle-binop src proc expr1 expr2 special-cases build-expr)
       ; handle-binop processes expr1 and expr2 to get residual expr1 and expr2 and CTVs ctv1 and ctv2.
       ; If the ctvs are both CTV-const, it applies proc to the constants to effect constant folding.
@@ -488,7 +495,7 @@
        (lambda (ctv1 ctv2)
          (cond
            [(ifconstant ctv2 iszero?) ctv1]
-           [(same-var-name? ctv1 ctv2) (CTV-const no-var-name 0)]
+           [(and (same-var-name? ctv1 ctv2) (allows-nat-literal? type)) (CTV-const no-var-name 0)]
            [else #f]))
        (lambda (expr1 expr2)
          `(- ,src ,type ,expr1 ,expr2)))]
@@ -543,7 +550,7 @@
                  (let ([bv (make-bytevector len)])
                    (bytevector-uint-set! bv 0 datum (endianness little) len)
                    bv)))) =>
-        (lambda (bv) (values `(quote ,src ,bv) (CTV-const no-var-name bv)))]
+        (lambda (bv) (values `(seq ,src ,expr (quote ,src ,bv)) (CTV-const no-var-name bv)))]
        [else (values
                `(field->bytes ,src ,len ,ftype ,expr)
                (CTV-unknown no-var-name))])]
@@ -559,7 +566,7 @@
                            [(field-native) (<= x (max-field))]
                            [else #f])
                          x)))))) =>
-        (lambda (nat) (values `(quote ,src ,nat) (CTV-const no-var-name nat)))]
+        (lambda (nat) (values `(seq ,src ,expr (quote ,src ,nat)) (CTV-const no-var-name nat)))]
        [else (values
                `(bytes->field ,src ,ftype ,len ,expr)
                (CTV-unknown no-var-name))])]
@@ -573,7 +580,7 @@
         (lambda (bv)
           (values
             ; NB: if we add a (bytes expr ...) like (tuple expr ...) use it here and allow refs to visible vars as well as consts
-            `(quote ,src ,bv)
+            `(seq ,src ,expr (quote ,src ,bv))
             (CTV-const no-var-name bv)))]
        [else (values
                `(vector->bytes ,src ,len ,expr)
@@ -583,7 +590,7 @@
        [(ifconstant ctv bytevector->u8-list) =>
         (lambda (u8*)
           (values
-            `(tuple ,src ,(map (lambda (u8) `(single ,src (quote ,src ,u8))) u8*) ...)
+            `(seq ,src ,expr (tuple ,src ,(map (lambda (u8) `(single ,src (quote ,src ,u8))) u8*) ...))
             (CTV-tuple no-var-name (map (lambda (u8) (CTV-const no-var-name u8)) u8*))))]
        [else (values
                `(bytes->vector ,src ,len ,expr)
@@ -594,11 +601,14 @@
        `(cast-to-field ,src ,ftype ,type ,expr)
        (CTV-unknown no-var-name))]
     [(cast-from-field ,src ,nat (field-native) ,[expr ctv])
-     (CTV-case ctv
-       [(CTV-const datum)
-        (values `(seq ,src ,expr (quote ,src ,datum))
-          ctv)]
-       [else (values `(cast-from-field ,src ,nat (field-native) ,expr)
+     (cond
+       [(ifconstant ctv (lambda (datum) (and (<= datum nat) datum))) =>
+        (lambda (datum)
+          (values
+            `(seq ,src ,expr (quote ,src ,datum))
+            ctv))]
+       [else (values
+               `(cast-from-field ,src ,nat (field-native) ,expr)
                (CTV-unknown no-var-name))])]
     [(cast-from-field ,src ,nat (field-scalar (curve-jubjub)) ,[expr ctv])
      (cond

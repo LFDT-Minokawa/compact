@@ -1,0 +1,51 @@
+// This file is part of Compact.
+// Copyright (C) 2025 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Each circuit casts a constant to a Uint or enum type. When the constant is above the
+// target maximum the generated JavaScript rejects the cast, so the circuit must as well.
+
+enum Role { user, operator, admin }
+
+export ledger fv: Field;
+export ledger isAdmin: Boolean;
+
+circuit toU8(x: Field): Uint<8> { return x as Uint<8>; }
+
+// Field -> Uint, constant above the maximum, on a conditional path
+export circuit set(b: Boolean): [] {
+  if (disclose(b)) {
+    fv = toU8(1000 as Field) as Field;
+  }
+}
+
+// reads fv back through a non-constant (always checked) cast
+export circuit bump(): [] {
+  fv = (toU8(fv) + 1) as Field;
+}
+
+// Field -> Uint, constant within the maximum
+export circuit setMax(): [] {
+  fv = toU8(255 as Field) as Field;
+}
+
+// Field -> enum, constant above the maximum
+export circuit checkRole(): [] {
+  isAdmin = ((7 as Field) as Role) == Role.admin;
+}
+
+// Bytes -> Uint, constant above the maximum
+export circuit setBytes(): [] {
+  fv = (Bytes[1, 2] as Uint<8>) as Field;
+}

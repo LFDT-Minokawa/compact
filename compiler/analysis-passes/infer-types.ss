@@ -406,7 +406,7 @@
              (id-src (blob-name blob2))))
          (define (opaque-hashing-error? symbolic-name blob)
            (and (blob-is-native blob)
-                (memq symbolic-name '(persistentHash persistentCommit keccak256))
+                (memq symbolic-name '(persistentHash persistentCommit keccak256 sha512))
                 (> (length (blob-arg-type* blob)) 0)
                 (contains-js-opaque? (car (blob-arg-type* blob)))))
          (let outer ([function-name** function-name**] [arg-incompatible-blob** '()] [fold-incompatible-blob** '()])
@@ -751,11 +751,12 @@
                     (with-output-language (Ltypes Expression)
                       (nanopass-case (Ltypes Type) unaliased-type1
                         [(tunsigned ,src1 ,nat1)
-                         (if (eq? op '-)
-                             result-expr
-                             (let ([result-nat (nanopass-case (Ltypes Type) result-type
-                                                 [(tunsigned ,src ,nat) nat]
-                                                 [else (assert cannot-happen)])])
+                         ;; result-nat is nat1 for -, for + when nat1 is 0, and for * when nat1 is 0 or 1.
+                         (let ([result-nat (nanopass-case (Ltypes Type) result-type
+                                             [(tunsigned ,src ,nat) nat]
+                                             [else (assert cannot-happen)])])
+                           (if (= result-nat nat1)
+                               result-expr
                                `(downcast-unsigned ,src ,result-nat ,nat1 ,result-expr)))]
                         [else `(safe-cast ,src ,type1 ,result-type ,result-expr)]))
                     type1)))))))
@@ -809,7 +810,8 @@
           (if (null? adt-op*)
               (fail)
               (nanopass-case (Ltypes ADT-Op) (car adt-op*)
-                [(,ledger-op ,op-class ((,var-name* ,type^* ,discloses?*) ...) ,type ,vm-code)
+                [(,ledger-op ,op-class ((,var-name* ,type^* ,discloses?*) ...) ,type
+                   ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
                  (if (eq? ledger-op elt-name)
                      (let ([ndeclared (length type^*)] [nactual (length type*)])
                        (unless (fx= nactual ndeclared)
@@ -911,9 +913,8 @@
                     (let* ([name (hashtable-ref export-name->name elt-name #f)]
                            [type.type* (or (and name (hashtable-ref name->type.type* name #f))
                                            (source-errorf src "contract implements failure:\n  this contract does not export a circuit named ~s" elt-name))])
-                      (when pure-dcl?
-                        (unless (id-pure? name)
-                          (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  it is not declared pure" elt-name)))
+                      (when (id-pure? name)
+                        (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  it is declared pure, and a circuit declared in a contract type must have a proof" elt-name))
                       (let ([type^ (car type.type*)] [type^* (cdr type.type*)])
                         (let ([n (length type*)] [n^ (length type^*)])
                           (unless (= n^ n)
@@ -1721,42 +1722,57 @@
                        (maybe-bind src (field-type maybe-spread) (field-expr maybe-spread) k)
                        (k #f)))
                  (lambda (maybe-spread-expr)
-                   (let ([th* (maplr
-                                 (lambda (elt-name declared-type i)
-                                   (cond
-                                     [(hashtable-ref ht elt-name #f) =>
-                                      (lambda (field)
-                                        (hashtable-delete! ht elt-name)
-                                        ; delay type checks until structural checks are completed so the
-                                        ; compiler complains about structural problems in preference to
-                                        ; type errors
-                                        (lambda ()
-                                          (let ([actual-type (field-type field)])
-                                            (unless (subtype? actual-type declared-type)
-                                              (source-errorf src "mismatch between actual type ~a and declared type ~a for field ~s of ~a"
-                                                             (format-type actual-type)
-                                                             (format-type declared-type)
-                                                             elt-name
-                                                             (format-type type)))
-                                            (maybe-safecast src declared-type actual-type (field-expr field)))))]
-                                     [maybe-spread-expr
-                                      (lambda () `(elt-ref ,src ,maybe-spread-expr ,elt-name ,i))]
-                                     [else
-                                      (source-errorf src "value for element ~s is missing in creation syntax for ~a"
-                                                     elt-name
-                                                     (format-type type))]))
-                                 elt-name* type* (enumerate elt-name*))])
-                     (for-each
-                       (lambda (named)
-                         (when (hashtable-contains? ht (named-elt-name named))
-                           (source-errorf (field-src named)
-                                          "value for unrecognized field named ~a appears in creation syntax for ~a"
-                                          (named-elt-name named)
-                                          (format-type type))))
-                       named*)
-                     ; force type checks now that structural checks are completed
-                     (let ([expr* (maplr (lambda (th) (th)) th*)])
-                       `(new ,src ,type ,expr* ...)))))
+                   ((lambda (k)
+                      (if (let ([name* (map named-elt-name named*)])
+                            (equal?
+                              (filter (lambda (elt-name) (memq elt-name name*)) elt-name*)
+                              name*))
+                          (k)
+                          (let f ([field* (append positional* named*)])
+                            (if (null? field*)
+                                (k)
+                                (let ([fld (car field*)])
+                                  (maybe-bind (field-src fld) (field-type fld) (field-expr fld)
+                                    (lambda (expr)
+                                      (field-expr-set! fld expr)
+                                      (f (cdr field*)))))))))
+                    (lambda ()
+                      (let ([th* (maplr
+                                    (lambda (elt-name declared-type i)
+                                      (cond
+                                        [(hashtable-ref ht elt-name #f) =>
+                                         (lambda (field)
+                                           (hashtable-delete! ht elt-name)
+                                           ; delay type checks until structural checks are completed so the
+                                           ; compiler complains about structural problems in preference to
+                                           ; type errors
+                                           (lambda ()
+                                             (let ([actual-type (field-type field)])
+                                               (unless (subtype? actual-type declared-type)
+                                                 (source-errorf src "mismatch between actual type ~a and declared type ~a for field ~s of ~a"
+                                                                (format-type actual-type)
+                                                                (format-type declared-type)
+                                                                elt-name
+                                                                (format-type type)))
+                                               (maybe-safecast src declared-type actual-type (field-expr field)))))]
+                                        [maybe-spread-expr
+                                         (lambda () `(elt-ref ,src ,maybe-spread-expr ,elt-name ,i))]
+                                        [else
+                                         (source-errorf src "value for element ~s is missing in creation syntax for ~a"
+                                                        elt-name
+                                                        (format-type type))]))
+                                    elt-name* type* (enumerate elt-name*))])
+                        (for-each
+                          (lambda (named)
+                            (when (hashtable-contains? ht (named-elt-name named))
+                              (source-errorf (field-src named)
+                                             "value for unrecognized field named ~a appears in creation syntax for ~a"
+                                             (named-elt-name named)
+                                             (format-type type))))
+                          named*)
+                        ; force type checks now that structural checks are completed
+                        (let ([expr* (maplr (lambda (th) (th)) th*)])
+                          `(new ,src ,type ,expr* ...)))))))
                 type))))
         (s0)]
        [else (source-errorf src "expected structure type, received ~a"
@@ -1828,7 +1844,7 @@
        (define (valid-length? ctype len)
          (strict-nanopass-case (Ltypes Curve-Type) ctype
            [(curve-curve25519) (eqv? len 32)]
-           [(curve-jubjub) #f]
+           [(curve-jubjub) (eqv? len 32)]
            [(curve-secp256k1) (eqv? len 32)]
            [(curve-secp256r1) (eqv? len 32)]))
        (or (and (subtype? source-type target-type)
@@ -1919,6 +1935,12 @@
               [(tunsigned ,src1 ,nat1)
                (T source-type
                   [(tfield ,src2 ,ftype)
+                   ;; Only the field types that resolve-indices-simplify handles for
+                   ;; cast-from-field are allowed.
+                   (guard (nanopass-case (Ltypes Field-Type) ftype
+                            [(field-native) #t]
+                            [(field-scalar (curve-jubjub)) #t]
+                            [else #f]))
                    `(cast-from-field ,src ,nat1 ,ftype ,expr)]
                   [(tunsigned ,src2 ,nat2)
                    (assert (> nat2 nat1))
@@ -1940,22 +1962,22 @@
                             (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0))))])]
               [(tboolean ,src1)
                (T source-type
-                  [(tfield ,src2 ,ftype)
+                  ;; Only Field: later passes cannot compare other field types with the 0 below.
+                  [(tfield ,src2 (field-native))
                    `(if ,src
                         (== ,src ,source-type ,expr
                           (safe-cast ,src ,source-type (tunsigned ,src 0) (quote ,src 0)))
                         (quote ,src #f)
                         (quote ,src #t))]
                   [(tunsigned ,src2 ,nat2)
-                   (if (eqv? nat2 0)
-                       `(quote ,src #f)
-                       `(if ,src
-                            (== ,src ,source-type ,expr
-                              (safe-cast ,src ,source-type (tunsigned ,src 0) (quote ,src 0)))
-                            (quote ,src #f)
-                            (quote ,src #t)))])]
+                   `(if ,src
+                        (== ,src ,source-type ,expr
+                          (safe-cast ,src ,source-type (tunsigned ,src 0) (quote ,src 0)))
+                        (quote ,src #f)
+                        (quote ,src #t))])]
               [(tenum ,src1 ,enum-name ,elt-name ,elt-name* ...)
-               (guard (T source-type [(tfield ,src ,ftype) #t] [(tunsigned ,src ,nat) #t]))
+               ;; replace-enums lowers casts from a field to cast-from-field on the native field.
+               (guard (T source-type [(tfield ,src (field-native)) #t] [(tunsigned ,src ,nat) #t]))
                `(cast-to-enum ,src ,target-type ,source-type ,expr)])
            (source-errorf src "cannot cast from type ~a to type ~a"
                           (format-type source-type)

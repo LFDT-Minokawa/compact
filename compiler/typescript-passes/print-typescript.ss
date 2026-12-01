@@ -340,13 +340,6 @@
                    (Expr (with-output-language (Ltypescript Expression) `(default ,src ,type))
                          (precedence add1 comma)
                          #f))])]
-             [(VMmax-sizeof type)
-              (assert (not (public-adt? type)))
-              (make-Qconcat
-                "Number(__compactRuntime.maxAlignedSize("
-                2 (type->descriptor-name type)
-                2 ".alignment()"
-                0 "))")]
              [(VMstate-value-cell val)
               (make-Qconcat
                 "__compactRuntime.StateValue.newCell("
@@ -435,7 +428,8 @@
           [else (internal-errorf 'construct-query-value src "unhandled case ~s" v)]))
       (define (construct-vm-instructions src path-elt* adt-formal* adt-arg* adt-op expr*)
         (nanopass-case (Ltypescript ADT-Op) adt-op
-          [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+          [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+             ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
            (assert (fx= (length expr*) (length var-name*)))
            (let ([vminstr* (expand-vm-code
                              src
@@ -446,7 +440,8 @@
                                   path-elt*)
                              #f
                              (cons (cons 'result_type type)
-                               (append (map cons adt-formal* adt-arg*)
+                               (append (map cons popeq-name* popeq-type*)
+                                       (map cons adt-formal* adt-arg*)
                                        (map (lambda (var-name type expr)
                                               (let ([sym (id-sym var-name)])
                                                 (cons sym (make-vmref type expr))))
@@ -474,7 +469,8 @@
     (define (op-name adt-op)
       (if (Ltypescript-ADT-Op? adt-op)
           (nanopass-case (Ltypescript ADT-Op) adt-op
-            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+               ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
              ledger-op])
           (nanopass-case (Ltypescript ADT-Runtime-Op) adt-op
             [(,ledger-op (,arg* ...) ,result-type ,runtime-code)
@@ -482,7 +478,8 @@
     (define (is-runtime-op? adt-op)
       (or (not (Ltypescript-ADT-Op? adt-op))
           (nanopass-case (Ltypescript ADT-Op) adt-op
-            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+               ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
              (eq? op-class 'read)])))
     (define (maybe-iterator op-name)
       (if (eq? op-name 'iter)
@@ -595,7 +592,8 @@
       (module (print-ledger-declaration)
         (define (op-signature-Q adt-op)
           (nanopass-case (Ltypescript ADT-Op) adt-op
-            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+            [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+               ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
              (with-local-unique-names
                (let ([formal* (map (lambda (var-name) (format-internal-binding unique-local-name var-name))
                                    var-name*)])
@@ -683,7 +681,9 @@
                               ": "
                               (if (Ltypescript-ADT-Op? maybe-read)
                                   (nanopass-case (Ltypescript ADT-Op) maybe-read
-                                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                                       ((,var-name* ,type*) ...) ,type
+                                       ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                                      (assert (not (public-adt? type)))
                                      (Type type)])
                                   ; at present, no adt-rt-ops qualify (i.e., none are named "read")
@@ -870,13 +870,10 @@
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
         [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
          (format "contract ~a[~{~a~^, ~}]" contract-name
-           (map (lambda (elt-name pure-dcl type* type)
-                  (if pure-dcl
-                      (format "pure ~a(~{~a~^, ~}): ~a" elt-name
-                        (map format-type type*) (format-type type))
-                      (format "~a(~{~a~^, ~}): ~a" elt-name
-                        (map format-type type*) (format-type type))))
-             elt-name* pure-dcl* type** type*))]
+           (map (lambda (elt-name type* type)
+                  (format "~a(~{~a~^, ~}): ~a" elt-name
+                    (map format-type type*) (format-type type)))
+             elt-name* type** type*))]
         [(ttuple ,src ,type* ...)
          (format "[~{~a~^, ~}]" (map format-type type*))]
         [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
@@ -1034,7 +1031,9 @@
           (define (find-adt-op ledger-op adt-op*)
             (assert (find (lambda (adt-op)
                             (nanopass-case (Ltypescript ADT-Op) adt-op
-                              [(,ledger-op^ ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                              [(,ledger-op^ ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                                 ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...)
+                                 ,vm-code)
                                (eq? ledger-op^ ledger-op)]))
                           adt-op*)))
           (fold-right
@@ -1522,7 +1521,8 @@
                             path-elt*)))
               (if (Ltypescript-ADT-Op? adt-op)
                   (nanopass-case (Ltypescript ADT-Op) adt-op
-                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                       ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                      (if (public-adt? type)
                          (begin
                            (assert (and (eq? ledger-op 'lookup)
@@ -1585,7 +1585,8 @@
             (define (op-args adt-op)
               (if (Ltypescript-ADT-Op? adt-op)
                   (nanopass-case (Ltypescript ADT-Op) adt-op
-                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                    [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                       ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                      (values var-name* type*)])
                   (nanopass-case (Ltypescript ADT-Runtime-Op) adt-op
                     [(,ledger-op ((,var-name* ,type*) ...) ,result-type ,runtime-code)
@@ -1933,16 +1934,15 @@
            (format "{tag: 'Vector', length: ~d, type: ~a}" (length s*) (car s*))]
           [else (format "{tag: 'Tuple', types: [~a]}" (comma-separated s*))]))
 
-      (define (format-interface-descriptor elt-name* pure-dcl* type** type*)
+      (define (format-interface-descriptor elt-name* type** type*)
         (format "{~a}"
           (comma-separated
-            (map (lambda (elt-name pure-dcl arg-type* result-type)
-                   (format "~a: {pure: ~a, argumentTypes: [~a], resultType: ~a}"
+            (map (lambda (elt-name arg-type* result-type)
+                   (format "~a: {argumentTypes: [~a], resultType: ~a}"
                      (format-javascript-string (symbol->string elt-name))
-                     (if pure-dcl "true" "false")
                      (comma-separated (map format-compact-type arg-type*))
                      (format-compact-type result-type)))
-                 elt-name* pure-dcl* type** type*))))
+                 elt-name* type** type*))))
 
       (define (format-compact-type type)
         (nanopass-case (Ltypescript Type) type
@@ -1987,7 +1987,7 @@
           [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
            (format "{tag: 'Contract', name: ~a, circuits: ~a}"
              (format-javascript-string (symbol->string contract-name))
-             (format-interface-descriptor elt-name* pure-dcl* type** type*))]
+             (format-interface-descriptor elt-name* type** type*))]
           [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
            (assert cannot-happen)]
           [,tvar-name (assert cannot-happen)]
@@ -2041,7 +2041,7 @@
                 [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
                  (format "~a: ~a"
                    (format-javascript-string (symbol->string contract-name))
-                   (format-interface-descriptor elt-name* pure-dcl* type** type*))]))
+                   (format-interface-descriptor elt-name* type** type*))]))
             contract-type*)))
 
       ;; The per-circuit fingerprints computed in passes.ss after key generation. Empty for a build
@@ -3045,7 +3045,8 @@
      (Expr expr level outer-pure?)]
     [(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,[Expr : expr* (precedence add1 comma) outer-pure? -> * expr*] ...)
      (nanopass-case (Ltypescript ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+          ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         ; this should be caught by ledger meta-type checks or by propagate-ledger-paths
         (when (public-adt? type) (source-errorf src "incomplete reference to nested ADT"))
         ;; For a tcontract result look up the ContractAddress descriptor that
@@ -3073,7 +3074,7 @@
      ;;     partialProofData,
      ;;     args: [<args>...]})
      (when outer-pure?
-       (source-errorf src "cross-contract call from a pure circuit is not yet supported"))
+       (internal-errorf 'print-typescript "cross-contract call in pure circuit"))
      (nanopass-case (Ltypescript Type) (de-alias type)
        [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
         ;; Type checking already established this; re-checked so a declaration missing the circuit

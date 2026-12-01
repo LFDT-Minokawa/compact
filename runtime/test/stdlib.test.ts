@@ -42,6 +42,33 @@ describe('createCoinCommitment', () => {
   });
 });
 
+describe('createZswapOutput coin values', () => {
+  const setup = () => {
+    const address = ocrt.sampleContractAddress();
+    const context = compactRuntime.createCircuitContext({
+      circuitId: 'test',
+      contractAddress: address,
+      coinPublicKeyOrZswapState: '0'.repeat(64),
+      contractState: new ocrt.ContractState(),
+      privateState: undefined,
+    });
+    const recipient = {
+      is_left: false,
+      left: { bytes: new Uint8Array(32) },
+      right: { bytes: ocrt.encodeContractAddress(address) },
+    };
+    return { context, recipient };
+  };
+  const coin = (value: bigint) => ({ nonce: new Uint8Array(32).fill(1), color: new Uint8Array(32).fill(2), value });
+
+  // A coin value is a `Uint<128>` in the circuit, therefore the runtime must accept all of that range.
+  test.each([0n, 2n ** 64n - 1n, 2n ** 64n, 2n ** 128n - 1n])('Records an output of value %s', (value) => {
+    const { context, recipient } = setup();
+    compactRuntime.createZswapOutput(context, coin(value), recipient);
+    expect(context.callContext.currentZswapLocalState!.outputs).toEqual([{ coinInfo: coin(value), recipient }]);
+  });
+});
+
 describe('CompactError', () => {
   const msg = 'my message';
 
@@ -116,8 +143,7 @@ describe('__compact.convertBigintToBytes', () => {
 describe('__compact.convertBytesToUint for Field', () => {
   test('Check for success', () => {
     const a = new Uint8Array([0, 1]);
-    const x = compactRuntime.convertBytesToUint(compactRuntime.MAX_FIELD, a.length, a, 'Field',
-                                                'source');
+    const x = compactRuntime.convertBytesToUint(compactRuntime.MAX_FIELD, a.length, a, 'Field', 'source');
     expect(x).toBe(256n);
   });
 

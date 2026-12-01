@@ -299,9 +299,7 @@ Equivalence of types is defined exclusively by the following rules:
 * A contract A is equivalent to another contract B if A and B have the same name,
   A and B have the same number of circuits, and each circuit of A has a counterpart
   in B and vice versa, taken in any order.  A circuit is a counterpart for another
-  if it has the same name, equivalent purity, equivalent argument types, and
-  equivalent return types. Two circuits have equivalent purity if both are marked
-  pure or neither is marked pure.
+  if it has the same name, equivalent argument types, and equivalent return types.
 
 * An opaque type A is equivalent to another opaque type B if the two have the
   same name.
@@ -855,7 +853,7 @@ Exception: misplaced constructor: should appear only at the top level of a progr
 ```text
 contract C {
   circuit foo(x: Bytes<32>): [];
-  pure circuit barr(): Bytes<32>;
+  circuit barr(): Bytes<32>;
 }
 ledger contract_c: C;
 ```
@@ -1555,10 +1553,15 @@ circuit or any circuit that is reachable from an exported circuit. We
 presently assume that no witnesses or external circuits can modify any
 sealed fields.
 
-### reject-constructor-emit (Lnodca -> Lnodca)
+### reject-constructor-forbidden-ops (Lnodca -> Lnodca)
 
-This pass raises an exception if the constructor tries to emit an event,
-either directly or indirectly.
+This pass throws an error if the constructor tries to call a forbidden operation,
+either directly or indirectly. These operations are
+
+- calling circuits from an external contract
+- emitting events
+- natives declared to be forbidden in the constructor
+- ledger operations declared to be forbidden in the constructor.
 
 ### reject-constructor-cc-calls (Lnodca -> Lnodca)
 
@@ -1583,7 +1586,17 @@ the implementation of the contract.
 
 ### determine-ledger-paths (Lnodca -> Lwithpaths0)
 
-TODO
+This pass assigns each public ledger field a path, a list of indices that
+locates the field within the public ledger state.  Fields are batched into
+segments of at most `maximum-ledger-segment-length` bindings, and when there
+are more segments than that limit they are batched again, recursively, so
+that the path of a field is its index within each enclosing segment.  Each
+public ledger binding in the output carries its path, and the kernel declaration
+gets the empty path.
+
+This pass also drops the `constructor-ok?` flag from every ledger
+ADT operation.  The flag is needed only by `reject-constructor-forbidden-ops`,
+so it is carried through `Lnodca` and no further.
 
 ### propagate-ledger-paths (Lwithpaths0 -> LwithPaths)
 

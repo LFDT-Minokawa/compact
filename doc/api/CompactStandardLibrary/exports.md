@@ -434,6 +434,8 @@ circuit right<A, B>(value: B): Either<A, B>;
 
 ### `transientHash`
 
+This is a native circuit.
+
 Builtin transient hash compression function
 
 This function is a circuit-efficient compression function from arbitrary values
@@ -452,6 +454,8 @@ circuit transientHash<T>(value: T): Field;
 ```
 
 ### `transientCommit`
+
+This is a native circuit.
 
 Builtin transient commitment function
 
@@ -474,6 +478,8 @@ circuit transientCommit<T>(value: T, rand: Field): Field;
 
 ### `persistentHash`
 
+This is a native circuit.
+
 Builtin persistent hash compression function
 
 This function is a non-circuit-optimised compression function from arbitrary values
@@ -489,6 +495,8 @@ circuit persistentHash<T>(value: T): Bytes<32>;
 ```
 
 ### `persistentCommit`
+
+This is a native circuit.
 
 Builtin persistent commitment function
 
@@ -506,6 +514,8 @@ circuit persistentCommit<T>(value: T, rand: Bytes<32>): Bytes<32>;
 
 ### `degradeToTransient`
 
+This is a native circuit.
+
 This function "degrades" the output of a [`persistentHash`](#persistenthash)
 or [`persistentCommit`](#persistentcommit) to a field element, which can then
 be used in [`transientHash`](#transienthash) or
@@ -516,6 +526,9 @@ circuit degradeToTransient(x: Bytes<32>) : Field;
 ```
 
 ### `upgradeFromTransient`
+
+This is a native circuit.
+
 This function "upgrades" a field element to the output of a
 [`persistentHash`](#persistenthash) or [`persistentCommit`](#persistentcommit).
 
@@ -526,6 +539,8 @@ circuit upgradeFromTransient(x: Field): Bytes<32>;
 
 ### `keccak256`
 
+This is a native circuit.
+
 This function hashes its input using the Keccak-256 algorithm.  It returns the
 32-byte digest.
 
@@ -534,6 +549,8 @@ circuit keccak256<T>(value: T): Bytes<32>;
 ```
 
 ### `sha512`
+
+This is a native circuit.
 
 This function hashes its input using the SHA-512 algorithm.  It returns the
 64-byte digest.
@@ -786,6 +803,8 @@ circuit curve25519PointY(pt: Curve25519Point): Curve25519Base;
 
 ### `ecAdd`
 
+This is a native circuit.
+
 This function adds two elliptic curve points. It is polymorphic for the
 following types:
 * [`JubjubPoint`](#jubjubpoint)s
@@ -802,6 +821,8 @@ circuit ecAdd(a: Curve25519Point, b: Curve25519Point): Curve25519Point;
 
 ### `ecNeg`
 
+This is a native circuit.
+
 This function negates an elliptic [`JubjubPoint`](#jubjubpoint). On the JubJub
 twisted Edwards curve, the negation of `(x, y)` is `(-x, y)`.
 
@@ -810,6 +831,8 @@ circuit ecNeg(a: JubjubPoint): JubjubPoint;
 ```
 
 ### `ecMul`
+
+This is a native circuit.
 
 This function multiplies an elliptic curve point by a scalar. It is polymorphic for the
 following types:
@@ -827,6 +850,8 @@ circuit ecMul(a: Curve25519Point, b: Curve25519Scalar): Curve25519Point;
 
 ### `ecMulGenerator`
 
+This is a native circuit.
+
 This function multiplies the primary group generator of a curve by a
 scalar. It is polymorphic for the following types:
 * [`JubjubPoint`](#jubjubpoint)s
@@ -842,6 +867,8 @@ circuit ecMulGenerator(b: Curve25519Scalar): Curve25519Point;
 ```
 
 ### `neg`
+
+This is a native circuit.
 
 Negates a field element, i.e. returns the value `y` such that
 `add(x, y)` is `0` in the field. Polymorphic function
@@ -864,6 +891,8 @@ circuit neg(s: Curve25519Scalar): Curve25519Scalar;
 
 ### `inv`
 
+This is a native circuit.
+
 Returns the multiplicative inverse of a field element, i.e. the value
 `y` such that `mul(x, y)` is `1` in the field. Polymorphic function
 that works over types: 
@@ -884,6 +913,8 @@ circuit inv(s: Curve25519Scalar): Curve25519Scalar;
 ```
 
 ### `hashToCurve`
+
+This is a native circuit.
 
 This function maps arbitrary types to [`JubjubPoint`](#jubjubpoint)s.
 
@@ -1039,6 +1070,8 @@ recipient. Returns the corresponding [`ShieldedCoinInfo`](#shieldedcoininfo). Th
 inputting a unique nonce to function securely, it is left to the user how to
 produce this. To mint a shielded token to the current contract, pass
 `right<ZswapCoinPublicKey, ContractAddress>(kernel.self())` as the `recipient`.
+A coin minted to the current contract is received by this circuit, so
+[`receiveShielded`](#receiveshielded) must not be called on it.
 
 ```compact
 circuit mintShieldedToken(
@@ -1073,7 +1106,10 @@ circuit shieldedBurnAddress(): Either<ZswapCoinPublicKey, ContractAddress>;
 
 Receives a shielded coin, adding a validation condition requiring this coin to be
 present as an output addressed to this contract, and not received by another
-call
+call.  A call can receive a given coin once: receiving it a second time fails.
+A coin that [`sendShielded`](#sendshielded) or
+[`mintShieldedToken`](#mintshieldedtoken) sends to this contract is already
+received.
 
 ```compact
 circuit receiveShielded(coin: ShieldedCoinInfo): [];
@@ -1088,6 +1124,9 @@ Note that this does not currently create coin ciphertexts, so sending to a user
 public key except for the current user will not lead to this user being
 informed of the coin they've been sent. To send a shielded token to the current contract, pass
 `right<ZswapCoinPublicKey, ContractAddress>(kernel.self())` as the `recipient`.
+The coin sent to the current contract, and any change, are received by this
+circuit, so [`receiveShielded`](#receiveshielded) must not be called on them.
+A call can spend a given coin once: spending it a second time fails.
 
 
 ```compact
@@ -1096,7 +1135,8 @@ circuit sendShielded(input: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicK
 
 ### `mergeCoin`
 
-Takes two coins stored on the ledger, and combines them into one
+Takes two coins stored on the ledger, and combines them into one.  The two
+coins must be different: merging a coin with itself fails.
 
 ```compact
 circuit mergeCoin(
@@ -1107,6 +1147,8 @@ circuit mergeCoin(
 
 ### `ownPublicKey`
 
+This is a native witness.
+
 Returns the [`ZswapCoinPublicKey`](#zswapcoinpublickey) of the end-user
 creating this transaction.
 
@@ -1115,6 +1157,8 @@ witness ownPublicKey(): ZswapCoinPublicKey;
 ```
 
 ### `createZswapInput`
+
+This is a native witness. It cannot be called in a contract's constructor.
 
 Notifies the context to create a new Zswap input originating from this call.
 Should typically not be called manually, prefer [`sendShielded`](#sendshielded) instead.
@@ -1127,6 +1171,8 @@ witness createZswapInput(coin: ShieldedCoinInfo): [];
 ```
 
 ### `createZswapOutput`
+
+This is a native witness. It cannot be called in a contract's constructor.
 
 Notifies the context to create a new Zswap output originating from this call.
 Should typically not be called manually, prefer [`sendShielded`](#sendshielded) and
@@ -1250,22 +1296,49 @@ Returns true if the current block time is less than or equal to the given value.
 circuit blockTimeLte(time: Uint<64>): Boolean;
 ```
 
-### `serialize<T, #n>`
+### `serialize<T, #N>`
 
-Returns the canonical byte encoding of for a given value of event type. 
-Note that `serialize` can only be instantiated for an event type and its
-canonical serialized size.
+Returns a byte vector of length `N` holding the byte encoding of a value of type `T`,
+optionally followed by zeros.
+
+The encoding is canonical: for each type `T` and length `N` that `serialize` accepts,
+every value has exactly one encoding, and `serialize` always produces it.
+Two values of such a type are equal if and only if their same-length encodings are equal.
+
+`T` can be any type other than those containing contract types, `Opaque` types, or curve point types.
+`N` must be at least the serialized size of `T`, which is determined by `T` alone;
+otherwise the program is rejected at compile time.
+If `N` is larger than the serialized size of `T`, the remaining bytes are zero.
+The serialized size of each standard library event type is given in its description.
+
+This is the same encoding that `emit` uses for event payloads, without any padding.
+The encoding is not versioned and may change between Compact releases,
+so bytes produced by `serialize` may not be accepted by `deserialize`
+in a program compiled with a different compiler version.
 
 ```compact
-circuit serialize<T, #n> (x: T): Bytes<n>;
+circuit serialize<T, #N> (value: T): Bytes<N>;
 ```
 
-### `deserialize<T, #n>`
+### `deserialize<T, #N>`
 
-Reconstructs a value of type event from its canonical byte encoding.
-Note that `deserialize` can only be instantiated for an event type and its
-canonical serialized size.
+Reconstructs a value of type `T` from a byte vector of length `N` holding its byte encoding,
+optionally followed by arbitrary bytes.
+
+`T` and `N` are subject to the same requirements as for `serialize`.
+If `N` is larger than the serialized size of `T`, the remaining bytes are ignored and need not be zero.
+Deserialization fails at run time if the bytes do not encode a value of type `T`:
+for example, a `Boolean` encoded as a byte other than 0 or 1,
+a `Field` or unsigned integer greater than the maximum value of its type,
+or an enumeration index that is out of range.
+
+For the foreign field types, an encoded integer that is not less than the field's order
+is reduced modulo the order.
+As a result, different byte vectors can deserialize to the same value.
+Code that hashes, signs, or compares serialized bytes it has received
+should use the deserialized value, or its canonical encoding produced by `serialize`,
+rather than the bytes it received.
 
 ```compact
-circuit deserialize<T, #n> (x: Bytes<n>): T;
+circuit deserialize<T, #N> (bytes: Bytes<N>): T;
 ```

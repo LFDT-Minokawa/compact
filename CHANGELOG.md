@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Toolchain 0.35.108, language 0.27.100, runtime 0.20.104]
+## [Toolchain 0.37.100, language 0.29.100, runtime 0.22.100]
 
 ### Removed
 
@@ -27,6 +27,315 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ShieldedCoinInfo`s. `ZswapLocalState.currentIndex` and `hasCoinCommitment`
   are gone with them: they maintained the client's commitment-to-ordinal map
   for the removed ledger operations, and nothing reads it now.
+
+## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
+
+This release includes all changes for compiler versions in the range between
+0.36.100 and 0.37.0; language versions in the range between 0.28.100 and 0.29.0;
+and Compact runtime versions in the range between 0.21.100 and 0.22.0.
+
+## [Toolchain 0.36.113, language 0.28.102, runtime 0.21.105]
+
+### Fixed
+
+- A cast of a constant `Field` or `Bytes` value to a `Uint` or enum type are
+  preserved when the constant is out-of-range.
+
+### Changed
+
+- Reporting of duplicate parameter names has been improved, specifically when
+  a pattern name conflicts with one of the non-pattern formal parameters.
+- Tracking of witness data through ledger calls involving ADTs is stricter
+  with nested Map accesses.  This is a breaking change because it can identify
+  additional undeclared disclosures.
+- Checking of shielded coin claims is now stricter.  This is a breaking change
+  because some calls that previously succeeded can now fail.
+- The arguments to a structure construction form were previously evaluated
+  in field order and are now evaluated in lexical order.  This is technically
+  a breaking change but unlikely to affect any contracts in practice.
+
+### Internal notes
+
+- Simplified the cast of `Uint` to `Boolean`.
+- Improved handling of certain constants in resolve-indices/simplify.
+- The frontend renames block locals to avoid conflicts in future passes.
+- Fixed a fab size computation error.
+
+## [Toolchain 0.36.112, language 0.28.101, runtime 0.21.104]
+
+### Changed
+
+- Pulls in onchain-runtime 4.0.2 and updates `zkir-v3-wasm` input to match
+  `zkir-v3`.
+
+## [Toolchain 0.36.111, language 0.28.101, runtime 0.21.103]
+
+### Changed
+
+- The compiler now complains if the constructor attempts to call an operation
+  that requires the contract's state to be already initialized. This includes some
+  natives and some ledger operations as listed in Compact language reference.
+  
+### Internal notes
+
+- There is now a single pass (`reject-constructor-forbidden-ops`) that
+  rejects some operations in the constructor, including contract calls, event emits,
+  and calls to forbidden ledger operations or natives.
+- To determine if an operation is forbidden in the constructor,
+  natives and ledgger operation now use
+  `(allowed-in-constructor b)` where `b` is a boolean literal in
+  `midnight-natives.ss` and `midnight-ledger.ss`, respectively
+- The `ledger-adt.mdx` spells out which operations cannot be called in a constructor
+  and is directly generated from `midnight-ledger.ss` upon running `./compiler/go`.
+  However, for the natives, this is documented manually in
+  `CompactStandardLibrary/exports.md`.
+
+## [Toolchain 0.36.110, language 0.28.100, runtime 0.21.103]
+
+### Fixed
+
+There are fixes for three small issues.
+
+- `sha512` now rejects inputs that contain opaque types.  This matches the other
+  byte-oriented hashing functions in the standard library (`persistentHash`,
+  `persistentCommit`, and `keccak256`).  `sha512` was inadvertently omitted from
+  the list.
+
+- The Compact runtime descriptor for `enum` types had a bug in `fromValue`
+  (deserialization).  The JS left shift uses the right operand mod 32.  This
+  function is hardened so that it (1) rejects encodings that are too long
+  outright, and (2) multiplies instead of bit shifting.  This issue could not be
+  triggered by a valid encoding of an enum unless it had more than 2^32
+  elements.
+
+- The Compact runtime used the `Field` descriptor for `JubjubScalar`.  This
+  allows encoding and decoding values outside the `JubjubScalar` range.  The
+  compiler is careful to avoid allowing such values but the runtime descriptor
+  did not prevent them.  A proper descriptor is implemented that rejects invalid
+  values on both encoding and decoding.
+
+## [Toolchain 0.36.109, language 0.28.100, runtime 0.21.102]
+
+### Added
+
+- The Compact language now allows casts in both directions between
+  `JubjubScalar` and `Bytes<32>`.  These follow the same rules as the foreign
+  field casts: casts to `Bytes<32>` cannot fail because every `JubjubScalar`
+  value is representable, and casts to `JubjubScalar` will reduce modulo the
+  field order if the represented value is too big.
+
+### Fixed
+
+- Serialization and deserialization of `JubjubScalar` failed, because they tried
+  to use `Bytes<32>` casts that were not supported in the language.  This change
+  fixes GitHub [issue #938](https://github.com/LFDT-Minokawa/compact/issues/938)
+  by adding the casts to the language rather than adding an internal-only
+  conversion facility.  This fits with the longer-term plan to make the
+  available casts more systematic and less ad hoc.
+
+## [Toolchain 0.36.108, language 0.28.0, runtime 0.21.102]
+
+### Fixed
+
+- Fix for GitHub [issue #943](https://github.com/LFDT-Minokawa/compact/issues/943).
+  A bug in `inline-circuits` could result in an internal error for calls to
+  `serialize` with certain deeply nested structures.
+
+## [Toolchain 0.36.107, language 0.28.0, runtime 0.21.102]
+
+### Changed
+
+- The standard library documentation for `serialize` and `deserialize` is
+  expanded to actually describe what is implemented and what programmers can and
+  should rely on.
+- There is a cosmetic change to the parameter name `x` to be more informative:
+  `value` for `serialize` and `bytes` for `deserialize`.  This was reflected in
+  the implementation in `midnight-natives.ss` for clarity.  This actually causes
+  a change in generated JS code so the compiler version is incremented.
+
+## [Toolchain 0.36.106, language 0.28.0, runtime 0.21.102]
+
+### Fixed
+
+- The compiler's check that exported circuits cannot modify `sealed` ledger
+  fields now looks inside tuple and vector literals and the arguments of `map`
+  and `fold`, including `for` loops over a computed vector.  Fixes issue
+  [#932](https://github.com/LFDT-Minokawa/compact/issues/932).
+
+## [Toolchain 0.36.105, language 0.28.0, runtime 0.21.102]
+
+### Fixed
+
+- Compact JavaScript runtime now treats every hex spelling of a contract
+  address as one contract. `createCircuitContext` and `crossContractCall` used
+  to key per-contract state and the re-entrancy guard by the address as it was
+  spelled, so a call into a contract that was already executing was not refused
+  when the two spellings differed in case, and ran against a second copy of
+  that contract's state. Both now use the lowercase spelling.
+
+### Changed
+
+- `createCircuitContext` rejects a `contractAddress` that is not a contract
+  address with a `CompactError`.
+
+### Added
+
+- The Compact runtime exports `canonicalContractAddress`, which checks that a
+  value is a contract address and returns its lowercase spelling.
+
+## [Toolchain 0.36.104, language 0.28.0, runtime 0.21.101]
+
+**This change was already released as 0.36.1.**
+
+### Fixed
+
+- Fix for [issue #616](https://github.com/LFDT-Minokawa/compact/issues/616).
+  This was an upstream bug in the ZKIR key-generation binary, it is fixed by
+  updating our ZKIR dependency version 3.2.1 which contains the fix.
+
+- Fix for [issue #856](https://github.com/LFDT-Minokawa/compact/issues/856).
+  A partial fix was made but it contained a bug that still triggered a typecheck
+  failure.
+
+## [Toolchain 0.36.103, language 0.28.0, runtime 0.21.101]
+
+### Fixed
+
+- Compact JavaScript runtime now accepts a shielded coin whose value does not
+  fit in 64 bits. It used to reject one when it created or looked up the coin's
+  commitment, although `ShieldedCoinInfo.value` is a `Uint<128>`, so a circuit
+  that received, merged or sent such a coin through the standard library failed
+  before it could be proven.
+
+## [Toolchain 0.36.102, language 0.28.0, runtime 0.21.100]
+
+### Fixed
+
+- The compiler no longer fails with an internal error when a circuit calls
+  `resetToDefault()` on a `MerkleTree` or `HistoricMerkleTree` of depth in
+  `[16, 32]`, or stores a default tree of such a depth in a `Map` with
+  `insertDefault()` or `insert()`.
+
+## [Toolchain 0.36.101, language 0.28.0, runtime 0.21.100]
+
+### Fixed
+
+- Compact JavaScript runtime now keeps a leading U+FEFF when it reads an
+  `Opaque<'string'>` value. It used to drop the character as a byte order
+  mark, so the string no longer matched the bytes stored on the ledger, and a
+  circuit that returned it, wrote it back, compared it with another string or
+  used it as a map key could not be proven.
+
+## [Toolchain 0.36.100, language 0.28.0, runtime 0.21.0]
+
+### Changed
+
+- `zkir-v3-natives.ss` and `zkir-v3-library.compact` and the mechanism to pull them
+  within scope in `expand-modules-and-types` pass have been removed. They are now
+  simply included in `midnight-natives.ss` and `standard-library.compact`. This
+  changes the `sources` of generated sourcemap `contract/index.js.map` when a contract
+  uses a functionality that was previously in `zkir-v3-library.compact`.
+
+## [Toolchain 0.36.0, language 0.28.0, runtime 0.21.0]
+
+This release includes all changes for compiler versions in the range between
+0.35.100 and 0.36.0; language versions in the range between 0.27.100 and 0.28.0;
+and Compact runtime versions in the range between 0.20.100 and 0.21.0.
+
+## [Toolchain 0.35.114, language 0.27.100, runtime 0.20.104]
+
+### Fixed
+
+- The compiler no longer fails with an internal error when a circuit
+  subtracts a foreign field value from itself, such as `k - k` for a
+  `Secp256k1Scalar` `k`, including when the two operands become the same
+  only after inlining.  Fixes issue
+  [#866](https://github.com/LFDT-Minokawa/compact/issues/866).
+
+## [Toolchain 0.35.113, language 0.27.100, runtime 0.20.104]
+
+### Fixed
+
+- The compiler no longer fails with an internal error on a cast to a foreign
+  field type (`Secp256k1Base`, `Secp256k1Scalar`, `Secp256r1Base`,
+  `Secp256r1Scalar`, `Curve25519Base` or `Curve25519Scalar`) when the cast is a
+  constant, such as `(1 as Bytes<32>) as Secp256k1Base`, or when its result is
+  never used, such as a struct field that is never read.
+
+## [Toolchain 0.35.112, language 0.27.100, runtime 0.20.104]
+
+### Fixed
+
+- The compiler no longer fails with an internal error for `*` or `+` on
+  operands of a nominal `Uint` type whose result range equals the type's own
+  range, such as `x * y` where `x` and `y` have type `Bit` declared by
+  `new type Bit = Uint<1>`.  Fixes issue
+  [#881](https://github.com/LFDT-Minokawa/compact/issues/881).
+
+## [Toolchain 0.35.111, language 0.27.100, runtime 0.20.104]
+
+### Fixed
+
+- Casting `Secp256k1Base`, `Secp256k1Scalar`, `Secp256r1Base`,
+  `Secp256r1Scalar`, `Curve25519Base`, or `Curve25519Scalar` to a `Uint` type
+  is now reported as a type error instead of failing with an internal error.
+  Fixes issue [#880](https://github.com/LFDT-Minokawa/compact/issues/880).
+- Casting any field type other than `Field`, including `JubjubScalar`, to an
+  enum type is now reported as a type error instead of failing with an
+  internal error.
+- Casting any field type other than `Field` to `Boolean` is now always a type
+  error. These casts used to be accepted in pure circuits, and failed when
+  compiled to a ZK circuit.
+
+## [Toolchain 0.35.110, language 0.27.100, runtime 0.20.104]
+
+### Changed
+
+- The `zkir-v3` binary shipped with the compiler now comes from the
+  midnight-zkir release candidate `zkir-3.2.0-rc.2`.
+
+## [Toolchain 0.35.109, language 0.27.100, runtime 0.20.104]
+
+### Changed
+
+- Every circuit declared in a contract type must have a proof, since a
+  cross-contract call is matched by the ledger against the called circuit's
+  proof. Marking a circuit declaration in a contract type `pure` is now a
+  compile-time error, since a pure circuit has no proof.
+  A `contract implements` declaration is likewise rejected when the
+  implementing circuit is declared `pure`. The arguments of every cross-contract
+  call must be disclosed and the exemption for calls declared `pure` is gone with
+  the declarations.
+- `compact-runtime`: conformance of a resolved module checks that every declared
+  circuit is implemented by a provable circuit (the `Provability` check) and
+  nothing about purity. The `PureInterfaceCircuit` failure kind and the `Purity`
+  conformance check are removed, as are the `pure` field of
+  `InterfaceCircuitDeclaration` and the never-read `pureCircuits` field of
+  `Module` (with the `PureCircuit` and `PureCircuits` types); `CircuitSignature`
+  keeps its `pure` field as information. The compiler no longer emits `pure` for
+  the circuits of a contract type in `declaredInterfaces` or in
+  `contract-info.json`.
+
+### Fixed
+
+- An exported circuit whose only public effect is a cross-contract call on an
+  address that is not read from the ledger (for example, an argument) now gets
+  a ZKIR and a verifier key. Previously the call's claim was emitted without a
+  proof to cover it, so the circuit could not be submitted or called.
+- A program that declares a contract type no longer has to import
+  `CompactStandardLibrary` for its cross-contract calls to compile. The call's
+  claim is made on the library's `kernel`, and without the import the compiler
+  failed with an internal error once the calling circuit needed a proof.
+
+## [Toolchain 0.35.108, language 0.27.0, runtime 0.20.103]
+
+### Fixed
+
+- The compiler no longer fails with an internal error when a circuit needs a
+  default value of type `Curve25519Base`, `Curve25519Scalar`, or
+  `Curve25519Point`, such as in `none<Curve25519Point>()` or the unused side
+  of an `Either`.  Fixes issue
+  [#868](https://github.com/LFDT-Minokawa/compact/issues/868).
 
 ## [Toolchain 0.35.107, language 0.27.0, runtime 0.20.103]
 
