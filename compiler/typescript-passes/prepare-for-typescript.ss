@@ -253,7 +253,8 @@
               type)])
   (ADT-Runtime-Op : ADT-Runtime-Op (ir) -> ADT-Runtime-Op ())
   (ADT-Op : ADT-Op (ir adt-name) -> ADT-Op ()
-    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...) ((,var-name* ,[type*]) ...) ,[type] ,vm-code)
+    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...) ((,var-name* ,[type*]) ...)
+       ,[type] ((,popeq-name* ,[popeq-type*]) ...) ,vm-code)
      ; FIXME: this can result in too many descriptors being created.  the root problem is that
      ; print-typescript opts not to generate all of the runtime ops if an op named read is
      ; available.  the solution is probably to weed out ops we don't want to generate earlier
@@ -261,7 +262,8 @@
      (when (eq? op-class 'read)
        (for-each register-descriptor! type*)
        (maybe-register-descriptor! type))
-     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)])
+     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+        ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)])
   (ADT-Op-Class : ADT-Op-Class (ir) -> ADT-Op-Class ())
   (Circuit-Definition : Circuit-Definition (ir) -> Circuit-Definition ()
     [(circuit ,src ,function-name (,[arg*] ...) ,[type0 -> type] ,[Stmt : expr src -> stmt])
@@ -335,7 +337,8 @@
               ,expr)))]
     [(public-ledger ,src ,ledger-field-name ,sugar? (,[path-elt*] ...) ,src^ ,[adt-op] ,[expr*] ...)
      (nanopass-case (Ltypescript ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+          ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         (for-each register-descriptor! type*)
         (maybe-register-descriptor! type)
         `(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,expr* ...)])]
