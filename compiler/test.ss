@@ -59819,7 +59819,9 @@ groups than for single tests.
         "    { \"op\": \"constrain_bits\", \"val\": \"%t.0\", \"bits\": 8 },"
         "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.1\", \"guard\": null },"
         "    { \"op\": \"constrain_bits\", \"val\": \"%t.1\", \"bits\": 248 },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x33\", \"0x01\", \"0x01\", \"0x04\", \"0x01\", \"0x01\", \"0x01\", \"0x01\", \"0x00\", \"0x01\", \"0x01\", \"0x20\", \"%t.0\", \"%t.1\"] },"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%part.2\", \"len\": 32, \"inputs\": [\"%t.1\", \"%t.0\"] },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.3\", \"%t.4\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x33\", \"0x01\", \"0x01\", \"0x04\", \"0x01\", \"0x01\", \"0x01\", \"0x01\", \"0x00\", \"0x01\", \"0x01\", \"0x20\", \"%t.4\", \"%t.3\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x09\"] }"
         "  ]"
         "}"))
@@ -60132,12 +60134,11 @@ groups than for single tests.
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.1\", \"%ignore.2\"], \"val\": \"%bv.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.3\", \"%t.4\"], \"val\": \"%quo.1\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.5\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.6\", \"a\": \"%t.5\", \"b\": \"0x01\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.6\"] }"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.1\", \"len\": 1, \"inputs\": [\"%bv.0\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.2\", \"bytes\": \"%bytes.1\", \"start\": 0, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.3\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.3\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.3\"] }"
         "  ]"
         "}"))
     (output-file "compiler/testdir/zkir/d2.zkir"
@@ -60160,34 +60161,21 @@ groups than for single tests.
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.1\", \"%ignore.2\"], \"val\": \"%bv.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.3\", \"%t.4\"], \"val\": \"%quo.1\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.5\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.6\", \"a\": \"%t.5\", \"b\": \"0x01\" },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.7\", \"%ignore.8\"], \"val\": \"%bv.0\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.9\", \"%t.10\"], \"val\": \"%quo.7\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.11\", \"%ignore.12\"], \"val\": \"%bv.0\", \"bits\": 16 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.13\", \"%t.14\"], \"val\": \"%quo.11\", \"bits\": 8 },"
-        "    { \"op\": \"reconstitute_field\", \"output\": \"%t.15\", \"divisor\": \"%t.14\", \"modulus\": \"%t.10\", \"bits\": 8 },"
-        "    { \"op\": \"copy\", \"output\": \"%t.16\", \"val\": \"%t.15\" },"
-        "    { \"op\": \"constrain_bits\", \"val\": \"%t.16\", \"bits\": 16 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.17\", \"%ignore.18\"], \"val\": \"%bv.0\", \"bits\": 24 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.19\", \"%t.20\"], \"val\": \"%quo.17\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.20\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.21\", \"val\": \"%t.20\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.22\", \"a\": \"%t.21\", \"b\": \"0x01\" },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.23\", \"%ignore.24\"], \"val\": \"%bv.0\", \"bits\": 32 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.25\", \"%t.26\"], \"val\": \"%quo.23\", \"bits\": 8 },"
-        "    { \"op\": \"copy\", \"output\": \"%t.27\", \"val\": \"%t.26\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.28\", \"val\": \"%t.27\" },"
-        "    { \"op\": \"constrain_bits\", \"val\": \"%t.28\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.29\", \"%ignore.30\"], \"val\": \"%bv.0\", \"bits\": 40 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.31\", \"%t.32\"], \"val\": \"%quo.29\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.32\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.33\", \"val\": \"%t.32\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.34\", \"a\": \"%t.33\", \"b\": \"0x01\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.6\", \"%t.16\", \"%t.22\", \"%t.28\", \"%t.34\"] }"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.1\", \"len\": 6, \"inputs\": [\"%bv.0\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.2\", \"bytes\": \"%bytes.1\", \"start\": 0, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.3\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.3\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.4\", \"bytes\": \"%bytes.1\", \"start\": 1, \"len\": 2 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.5\"], \"bytes\": \"%part.4\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.6\", \"bytes\": \"%bytes.1\", \"start\": 3, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.7\"], \"bytes\": \"%part.6\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.7\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.8\", \"bytes\": \"%bytes.1\", \"start\": 4, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.9\"], \"bytes\": \"%part.8\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.10\", \"bytes\": \"%bytes.1\", \"start\": 5, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.11\"], \"bytes\": \"%part.10\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.11\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.3\", \"%t.5\", \"%t.7\", \"%t.9\", \"%t.11\"] }"
         "  ]"
         "}"))
     )
@@ -60595,16 +60583,14 @@ groups than for single tests.
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0c\", \"0x01\", \"0x01\", \"%t.1\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.2\", \"%ignore.3\"], \"val\": \"%output.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.4\", \"%t.5\"], \"val\": \"%quo.2\", \"bits\": 8 },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t.6\", \"bit\": \"%t.1\", \"a\": \"0x00\", \"b\": \"%t.5\" },"
-        "    { \"op\": \"less_than\", \"output\": \"%t1.7\", \"a\": \"%t.6\", \"b\": \"0x02\", \"bits\": 8 },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t2.8\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t1.7\" },"
-        "    { \"op\": \"assert\", \"cond\": \"%t2.8\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.9\", \"val\": \"%t.6\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.10\", \"a\": \"%t.9\", \"b\": \"0x01\" },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t.11\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t.10\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.11\"] }"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.2\", \"bit\": \"%t.1\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%inp.3\", \"bit\": \"%t.2\", \"a\": \"%output.0\", \"b\": \"0x00\" },"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.4\", \"len\": 1, \"inputs\": [\"%inp.3\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.5\", \"bytes\": \"%bytes.4\", \"start\": 0, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.6\"], \"bytes\": \"%part.5\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.6\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.7\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t.6\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.7\"] }"
         "  ]"
         "}"))
     )
@@ -79542,142 +79528,74 @@ groups than for single tests.
       )
     (returns
       (program
-        (kernel-declaration (%kernel.299 () (Kernel)))
+        (kernel-declaration (%kernel.0 () (Kernel)))
         (public-ledger-declaration ())
-        (circuit %ping.300 () (ty () ()) (= 1 () (emit 1 9 0)) ())
-        (circuit %note.301 ((argument
-                              (%tag.0 %tag.1)
-                              (ty ((abytes 32))
-                                  ((tunsigned 255)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655))))
-                            (argument
-                              (%data.2 %data.3 %data.4 %data.5 %data.6 %data.7
-                                %data.8 %data.9 %data.10)
-                              (ty ((abytes 256))
-                                  ((tunsigned 18446744073709551615)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)))))
+        (circuit %ping.1 () (ty () ()) (= 1 () (emit 1 9 0)) ())
+        (circuit %note.2 ((argument
+                            (%tag.3 %tag.4)
+                            (ty ((abytes 32))
+                                ((tunsigned 255)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655))))
+                          (argument
+                            (%data.5 %data.6 %data.7 %data.8 %data.9 %data.10
+                              %data.11 %data.12 %data.13)
+                            (ty ((abytes 256))
+                                ((tunsigned 18446744073709551615)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)))))
              (ty () ())
-          (= 1 (%t.237) (bytes->vector %tag.0))
-          (= 1 (%t.268 %t.269 %t.270 %t.271 %t.272 %t.273 %t.274 %t.275
-                %t.276 %t.277 %t.278 %t.279 %t.280 %t.281 %t.282 %t.283
-                %t.284 %t.285 %t.286 %t.287 %t.288 %t.289 %t.290 %t.291
-                %t.292 %t.293 %t.294 %t.295 %t.296 %t.297 %t.298)
-             (bytes->vector %tag.1))
-          (= 1 (%t.12 %t.13 %t.14 %t.15 %t.16 %t.17 %t.18 %t.19)
-             (bytes->vector %data.2))
-          (= 1 (%t.21 %t.22 %t.23 %t.24 %t.25 %t.26 %t.27 %t.28 %t.29 %t.30
-                %t.31 %t.32 %t.33 %t.34 %t.35 %t.36 %t.37 %t.38 %t.39 %t.40
-                %t.41 %t.42 %t.43 %t.44 %t.45 %t.46 %t.47 %t.48 %t.49 %t.50
-                %t.11)
-             (bytes->vector %data.3))
-          (= 1 (%t.52 %t.53 %t.54 %t.55 %t.56 %t.57 %t.58 %t.59 %t.60 %t.61
-                %t.62 %t.63 %t.64 %t.65 %t.66 %t.67 %t.68 %t.69 %t.70 %t.71
-                %t.72 %t.73 %t.74 %t.75 %t.76 %t.77 %t.78 %t.79 %t.80 %t.81
-                %t.20)
-             (bytes->vector %data.4))
-          (= 1 (%t.83 %t.84 %t.85 %t.86 %t.87 %t.88 %t.89 %t.90 %t.91 %t.92
-                %t.93 %t.94 %t.95 %t.96 %t.97 %t.98 %t.99 %t.100 %t.101
-                %t.102 %t.103 %t.104 %t.105 %t.106 %t.107 %t.108 %t.109
-                %t.110 %t.111 %t.112 %t.51)
-             (bytes->vector %data.5))
-          (= 1 (%t.114 %t.115 %t.116 %t.117 %t.118 %t.119 %t.120 %t.121
-                %t.122 %t.123 %t.124 %t.125 %t.126 %t.127 %t.128 %t.129
-                %t.130 %t.131 %t.132 %t.133 %t.134 %t.135 %t.136 %t.137
-                %t.138 %t.139 %t.140 %t.141 %t.142 %t.143 %t.82)
-             (bytes->vector %data.6))
-          (= 1 (%t.145 %t.146 %t.147 %t.148 %t.149 %t.150 %t.151 %t.152
-                %t.153 %t.154 %t.155 %t.156 %t.157 %t.158 %t.159 %t.160
-                %t.161 %t.162 %t.163 %t.164 %t.165 %t.166 %t.167 %t.168
-                %t.169 %t.170 %t.171 %t.172 %t.173 %t.174 %t.113)
-             (bytes->vector %data.7))
-          (= 1 (%t.176 %t.177 %t.178 %t.179 %t.180 %t.181 %t.182 %t.183
-                %t.184 %t.185 %t.186 %t.187 %t.188 %t.189 %t.190 %t.191
-                %t.192 %t.193 %t.194 %t.195 %t.196 %t.197 %t.198 %t.199
-                %t.200 %t.201 %t.202 %t.203 %t.204 %t.205 %t.144)
-             (bytes->vector %data.8))
-          (= 1 (%t.207 %t.208 %t.209 %t.210 %t.211 %t.212 %t.213 %t.214
-                %t.215 %t.216 %t.217 %t.218 %t.219 %t.220 %t.221 %t.222
-                %t.223 %t.224 %t.225 %t.226 %t.227 %t.228 %t.229 %t.230
-                %t.231 %t.232 %t.233 %t.234 %t.235 %t.236 %t.175)
-             (bytes->vector %data.9))
-          (= 1 (%t.238 %t.239 %t.240 %t.241 %t.242 %t.243 %t.244 %t.245
-                %t.246 %t.247 %t.248 %t.249 %t.250 %t.251 %t.252 %t.253
-                %t.254 %t.255 %t.256 %t.257 %t.258 %t.259 %t.260 %t.261
-                %t.262 %t.263 %t.264 %t.265 %t.266 %t.267 %t.206)
-             (bytes->vector %data.10))
-          (= 1 %t.302
-             (vector->bytes %t.11 %t.12 %t.13 %t.14 %t.15 %t.16 %t.17
-               %t.18 %t.19))
-          (= 1 %t.303
-             (vector->bytes %t.20 %t.21 %t.22 %t.23 %t.24 %t.25 %t.26
-              %t.27 %t.28 %t.29 %t.30 %t.31 %t.32 %t.33 %t.34 %t.35 %t.36
-              %t.37 %t.38 %t.39 %t.40 %t.41 %t.42 %t.43 %t.44 %t.45 %t.46
-              %t.47 %t.48 %t.49 %t.50))
-          (= 1 %t.304
-             (vector->bytes %t.51 %t.52 %t.53 %t.54 %t.55 %t.56 %t.57
-              %t.58 %t.59 %t.60 %t.61 %t.62 %t.63 %t.64 %t.65 %t.66 %t.67
-              %t.68 %t.69 %t.70 %t.71 %t.72 %t.73 %t.74 %t.75 %t.76 %t.77
-              %t.78 %t.79 %t.80 %t.81))
-          (= 1 %t.305
-             (vector->bytes %t.82 %t.83 %t.84 %t.85 %t.86 %t.87 %t.88
-              %t.89 %t.90 %t.91 %t.92 %t.93 %t.94 %t.95 %t.96 %t.97 %t.98
-              %t.99 %t.100 %t.101 %t.102 %t.103 %t.104 %t.105 %t.106
-              %t.107 %t.108 %t.109 %t.110 %t.111 %t.112))
-          (= 1 %t.306
-             (vector->bytes %t.113 %t.114 %t.115 %t.116 %t.117 %t.118
-              %t.119 %t.120 %t.121 %t.122 %t.123 %t.124 %t.125 %t.126
-              %t.127 %t.128 %t.129 %t.130 %t.131 %t.132 %t.133 %t.134
-              %t.135 %t.136 %t.137 %t.138 %t.139 %t.140 %t.141 %t.142
-              %t.143))
-          (= 1 %t.307
-             (vector->bytes %t.144 %t.145 %t.146 %t.147 %t.148 %t.149
-              %t.150 %t.151 %t.152 %t.153 %t.154 %t.155 %t.156 %t.157
-              %t.158 %t.159 %t.160 %t.161 %t.162 %t.163 %t.164 %t.165
-              %t.166 %t.167 %t.168 %t.169 %t.170 %t.171 %t.172 %t.173
-              %t.174))
-          (= 1 %t.308
-             (vector->bytes %t.175 %t.176 %t.177 %t.178 %t.179 %t.180
-              %t.181 %t.182 %t.183 %t.184 %t.185 %t.186 %t.187 %t.188
-              %t.189 %t.190 %t.191 %t.192 %t.193 %t.194 %t.195 %t.196
-              %t.197 %t.198 %t.199 %t.200 %t.201 %t.202 %t.203 %t.204
-              %t.205))
-          (= 1 %t.309
-             (vector->bytes %t.206 %t.207 %t.208 %t.209 %t.210 %t.211
-              %t.212 %t.213 %t.214 %t.215 %t.216 %t.217 %t.218 %t.219
-              %t.220 %t.221 %t.222 %t.223 %t.224 %t.225 %t.226 %t.227
-              %t.228 %t.229 %t.230 %t.231 %t.232 %t.233 %t.234 %t.235
-              %t.236))
-          (= 1 %t.310
-             (vector->bytes %t.237 %t.238 %t.239 %t.240 %t.241 %t.242
-              %t.243 %t.244 %t.245 %t.246 %t.247 %t.248 %t.249 %t.250
-              %t.251 %t.252 %t.253 %t.254 %t.255 %t.256 %t.257 %t.258
-              %t.259 %t.260 %t.261 %t.262 %t.263 %t.264 %t.265 %t.266
-              %t.267))
-          (= 1 %t.311
-             (vector->bytes %t.268 %t.269 %t.270 %t.271 %t.272 %t.273
-              %t.274 %t.275 %t.276 %t.277 %t.278 %t.279 %t.280 %t.281
-              %t.282 %t.283 %t.284 %t.285 %t.286 %t.287 %t.288 %t.289
-              %t.290 %t.291 %t.292 %t.293 %t.294 %t.295 %t.296 %t.297
-              %t.298))
+          (= 1 (%t.14 %t.15 %t.16 %t.17 %t.18 %t.19 %t.20 %t.21 %t.22
+                 %t.23)
+             (serialize 288 (ty ((abytes 32) (abytes 256))
+                                ((tunsigned 255)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned 18446744073709551615)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)))
+               %tag.3
+               %tag.4
+               %data.5
+               %data.6
+               %data.7
+               %data.8
+               %data.9
+               %data.10
+               %data.11
+               %data.12
+               %data.13))
           (= 1 ()
-             (emit 1 10 288 %t.302 %t.303 %t.304 %t.305 %t.306 %t.307
-               %t.308 %t.309 %t.310 %t.311))
+             (emit 1 10 288 %t.14 %t.15 %t.16 %t.17 %t.18 %t.19 %t.20
+               %t.21 %t.22 %t.23))
           ())))
     )
 
@@ -79702,7 +79620,14 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty () ())
           (= 1 (%t.3 %t.4) (call %bar.1))
-          (= 1 () (emit 1 0 32 %t.3 %t.4))
+          (= 1 (%t.5 %t.6)
+             (serialize 32 (ty ((abytes 32))
+                               ((tunsigned 255)
+                                 (tunsigned
+                                   452312848583266388373324160190187140051835877600158453279131187530910662655)))
+               %t.3
+               %t.4))
+          (= 1 () (emit 1 0 32 %t.5 %t.6))
           ())))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
@@ -79755,29 +79680,73 @@ groups than for single tests.
         ""
         "const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);"
         ""
-        "const _descriptor_1 = new __compactRuntime.CompactTypeUnsignedInteger(18446744073709551615n, 8);"
-        ""
-        "const _descriptor_2 = __compactRuntime.CompactTypeBoolean;"
-        ""
-        "class _Either_0 {"
+        "class _ShieldedSpend_0 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_0.alignment().concat(_descriptor_0.alignment()));"
+        "    return _descriptor_0.alignment();"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_left: _descriptor_2.fromValue(value_0),"
+        "      nullifier: _descriptor_0.fromValue(value_0)"
+        "    }"
+        "  }"
+        "  toValue(value_0) {"
+        "    return _descriptor_0.toValue(value_0.nullifier);"
+        "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_0.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.nullifier, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { nullifier: val_0 };"
+        "  }"
+        "}"
+        ""
+        "const _descriptor_1 = new _ShieldedSpend_0();"
+        ""
+        "const _descriptor_2 = new __compactRuntime.CompactTypeUnsignedInteger(18446744073709551615n, 8);"
+        ""
+        "const _descriptor_3 = __compactRuntime.CompactTypeBoolean;"
+        ""
+        "class _Either_0 {"
+        "  alignment() {"
+        "    return _descriptor_3.alignment().concat(_descriptor_0.alignment().concat(_descriptor_0.alignment()));"
+        "  }"
+        "  fromValue(value_0) {"
+        "    return {"
+        "      is_left: _descriptor_3.fromValue(value_0),"
         "      left: _descriptor_0.fromValue(value_0),"
         "      right: _descriptor_0.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_left).concat(_descriptor_0.toValue(value_0.left).concat(_descriptor_0.toValue(value_0.right)));"
+        "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_0.toValue(value_0.left).concat(_descriptor_0.toValue(value_0.right)));"
+        "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_3.rawSerializedSize() + _descriptor_0.rawSerializedSize() + _descriptor_0.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    _descriptor_0.serializeRaw(value_0.left, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_0.rawSerializedSize();"
+        "    _descriptor_0.serializeRaw(value_0.right, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    const val_1 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_0.rawSerializedSize();"
+        "    const val_2 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
         "  }"
         "}"
         ""
-        "const _descriptor_3 = new _Either_0();"
+        "const _descriptor_4 = new _Either_0();"
         ""
-        "const _descriptor_4 = new __compactRuntime.CompactTypeUnsignedInteger(340282366920938463463374607431768211455n, 16);"
+        "const _descriptor_5 = new __compactRuntime.CompactTypeUnsignedInteger(340282366920938463463374607431768211455n, 16);"
         ""
         "class _ContractAddress_0 {"
         "  alignment() {"
@@ -79791,9 +79760,19 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_0.toValue(value_0.bytes);"
         "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_0.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
-        "const _descriptor_5 = new _ContractAddress_0();"
+        "const _descriptor_6 = new _ContractAddress_0();"
         ""
         "class _UserAddress_0 {"
         "  alignment() {"
@@ -79807,48 +79786,90 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_0.toValue(value_0.bytes);"
         "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_0.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
-        "const _descriptor_6 = new _UserAddress_0();"
+        "const _descriptor_7 = new _UserAddress_0();"
         ""
         "class _Either_1 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_5.alignment().concat(_descriptor_6.alignment()));"
+        "    return _descriptor_3.alignment().concat(_descriptor_6.alignment().concat(_descriptor_7.alignment()));"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_left: _descriptor_2.fromValue(value_0),"
-        "      left: _descriptor_5.fromValue(value_0),"
-        "      right: _descriptor_6.fromValue(value_0)"
+        "      is_left: _descriptor_3.fromValue(value_0),"
+        "      left: _descriptor_6.fromValue(value_0),"
+        "      right: _descriptor_7.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_left).concat(_descriptor_5.toValue(value_0.left).concat(_descriptor_6.toValue(value_0.right)));"
+        "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_6.toValue(value_0.left).concat(_descriptor_7.toValue(value_0.right)));"
+        "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_3.rawSerializedSize() + _descriptor_6.rawSerializedSize() + _descriptor_7.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    _descriptor_6.serializeRaw(value_0.left, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_6.rawSerializedSize();"
+        "    _descriptor_7.serializeRaw(value_0.right, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    const val_1 = _descriptor_6.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_6.rawSerializedSize();"
+        "    const val_2 = _descriptor_7.deserializeRaw(buffer_0, offset_0);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
         "  }"
         "}"
         ""
-        "const _descriptor_7 = new _Either_1();"
+        "const _descriptor_8 = new _Either_1();"
         ""
         "class _Maybe_0 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_7.alignment());"
+        "    return _descriptor_3.alignment().concat(_descriptor_8.alignment());"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_some: _descriptor_2.fromValue(value_0),"
-        "      value: _descriptor_7.fromValue(value_0)"
+        "      is_some: _descriptor_3.fromValue(value_0),"
+        "      value: _descriptor_8.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_some).concat(_descriptor_7.toValue(value_0.value));"
+        "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_8.toValue(value_0.value));"
+        "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_3.rawSerializedSize() + _descriptor_8.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    _descriptor_8.serializeRaw(value_0.value, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    const val_1 = _descriptor_8.deserializeRaw(buffer_0, offset_0);"
+        "    return { is_some: val_0, value: val_1 };"
         "  }"
         "}"
         ""
-        "const _descriptor_8 = new _Maybe_0();"
+        "const _descriptor_9 = new _Maybe_0();"
         ""
-        "const _descriptor_9 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);"
+        "const _descriptor_10 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);"
         ""
-        "const _descriptor_10 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);"
+        "const _descriptor_11 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);"
         ""
         "export class Contract {"
         "  witnesses;"
@@ -79951,12 +79972,14 @@ groups than for single tests.
         "                                             ["
         "                                              { push: { storage: false,"
         "                                                        value: __compactRuntime.StateValue.newArray()"
-        "                                                                 .arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_10.toValue(1n),"
-        "                                                                                                                  alignment: _descriptor_10.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_9.toValue(0n),"
-        "                                                                                                                                                                                                            alignment: _descriptor_9.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_0.toValue({ nullifier:"
-        "                                                                                                                                                                                                                                                                                                                                      this._bar_0(context,"
-        "                                                                                                                                                                                                                                                                                                                                                  partialProofData) }.nullifier),"
-        "                                                                                                                                                                                                                                                                                                     alignment: _descriptor_0.alignment() }))"
+        "                                                                 .arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_11.toValue(1n),"
+        "                                                                                                                  alignment: _descriptor_11.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_10.toValue(0n),"
+        "                                                                                                                                                                                                            alignment: _descriptor_10.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_0.toValue(__compactRuntime.serialize(_descriptor_1,"
+        "                                                                                                                                                                                                                                                                                                                                                              32,"
+        "                                                                                                                                                                                                                                                                                                                                                              { nullifier:"
+        "                                                                                                                                                                                                                                                                                                                                                                  this._bar_0(context,"
+        "                                                                                                                                                                                                                                                                                                                                                                              partialProofData) })),"
+        "                                                                                                                                                                                                                                                                                                      alignment: _descriptor_0.alignment() }))"
         "                                                                 .encode() } },"
         "                                              'log']);"
         "  }"
@@ -86374,64 +86397,55 @@ groups than for single tests.
       "export enum E1 { only }"
       "export struct Empty { }"
       "ledger flag: Boolean;"
-      ,@(let ([zkir? #f])
-          (fold-right
-            (lambda (t acc)
-              (let ([name (car t)] [type (cadr t)] [size (caddr t)])
-                (fold-right
-                  (lambda (fmt acc)
-                    ;; Chez Scheme `format` requires the arguments to be consumed.
-                    (cons (format (string-append fmt "~3@*") name type size) acc))
-                  acc
-                  (if zkir?
-                      '("ledger lb_~a: Bytes<~2@*~a>;"
-                        "ledger lv_~a: ~a;"
-                        "export circuit serialize_~a(x: ~a): Bytes<~a> {"
-                        "  lb_~a = disclose(serialize<~a, ~a>(x));"
-                        "  return lb_~a;"
-                        "}"
-                        "export circuit deserialize_~a(b: Bytes<~2@*~a>): ~1@*~a {"
-                        "  lv_~a = disclose(deserialize<~a, ~a>(b));"
-                        "  return lv_~a;"
-                        "}"
-                        "export circuit check_~a(b: Bytes<~2@*~a>): [] {"
-                        "  deserialize<~1@*~a, ~a>(disclose(b));"
-                        "  flag = true;"
-                        "}")
-                      '("export circuit serialize_~a(x: ~a): Bytes<~a> {"
-                        "  return serialize<~1@*~a, ~a>(x);"
-                        "}"
-                        "export circuit deserialize_~a(b: Bytes<~2@*~a>): ~1@*~a {"
-                        "  return deserialize<~1@*~a, ~a>(b);"
-                        "}")))))
-            '()
-            '(("bool" "Boolean" 1)
-              ("u8" "Uint<8>" 1)
-              ("u12" "Uint<12>" 2)
-              ("u1000" "Uint<0..1000>" 2)
-              ("u128" "Uint<128>" 16)
-              ("field" "Field" 32)
-              ("b5" "Bytes<5>" 5)
-              ("e3" "E3" 1)
-              ("jjs" "JubjubScalar" 32)
-              ("k1b" "Secp256k1Base" 32)
-              ("c25s" "Curve25519Scalar" 32)
-              ("s" "S" 36)
-              ("spad" "S" 39)
-              ("v" "Vector<3, Uint<16>>" 6)
-              ("u0" "Uint<0..1>" 0)
-              ("e1" "E1" 0)
-              ("b0" "Bytes<0>" 0)
-              ("v0" "Vector<0, Field>" 0)
-              ("empty" "Empty" 0)
-              ("t" "[Boolean, Uint<16>, Field]" 35)
-              ("t0" "[]" 0))))
+      ,@(fold-right
+          (lambda (t acc)
+            (let ([name (car t)] [type (cadr t)] [size (caddr t)])
+              (fold-right
+                (lambda (fmt acc)
+                  ;; Chez Scheme `format` requires the arguments to be consumed.
+                  (cons (format (string-append fmt "~3@*") name type size) acc))
+                acc
+                '("ledger lb_~a: Bytes<~2@*~a>;"
+                  "ledger lv_~a: ~a;"
+                  "export circuit serialize_~a(x: ~a): Bytes<~a> {"
+                  "  lb_~a = disclose(serialize<~a, ~a>(x));"
+                  "  return lb_~a;"
+                  "}"
+                  "export circuit deserialize_~a(b: Bytes<~2@*~a>): ~1@*~a {"
+                  "  lv_~a = disclose(deserialize<~a, ~a>(b));"
+                  "  return lv_~a;"
+                  "}"
+                  "export circuit check_~a(b: Bytes<~2@*~a>): [] {"
+                  "  deserialize<~1@*~a, ~a>(disclose(b));"
+                  "  flag = true;"
+                  "}"))))
+          '()
+          '(("bool" "Boolean" 1)
+            ("u8" "Uint<8>" 1)
+            ("u12" "Uint<12>" 2)
+            ("u1000" "Uint<0..1000>" 2)
+            ("u128" "Uint<128>" 16)
+            ("field" "Field" 32)
+            ("b5" "Bytes<5>" 5)
+            ("e3" "E3" 1)
+            ("jjs" "JubjubScalar" 32)
+            ("k1b" "Secp256k1Base" 32)
+            ("c25s" "Curve25519Scalar" 32)
+            ("s" "S" 36)
+            ("spad" "S" 39)
+            ("v" "Vector<3, Uint<16>>" 6)
+            ("u0" "Uint<0..1>" 0)
+            ("e1" "E1" 0)
+            ("b0" "Bytes<0>" 0)
+            ("v0" "Vector<0, Field>" 0)
+            ("empty" "Empty" 0)
+            ("t" "[Boolean, Uint<16>, Field]" 35)
+            ("t0" "[]" 0)))
       )
     (stage-javascript
       `(
         "test('serialize and deserialize agree with a reference implementation and with ZKIR', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
-        "  const zkir = false;"
         ,(format "  const P = ~dn;" (1+ (max-field)))
         ,(format "  const R = ~dn;" (1+ (max-jubjub-scalar)))
         ,(format "  const Q = ~dn;" (1+ (max-secp256k1-base)))
@@ -86617,7 +86631,7 @@ groups than for single tests.
         "      try { expected = { v: t.decode(b) }; } catch { expected = undefined; }"
         "      if (expected) {"
         "        expect((await call('deserialize', name, b)).result, `deserialize_${name}`).toEqual(expected.v);"
-        "      } else if (zkir) {"
+        "      } else {"
         "        await expect(call('deserialize', name, b), `deserialize_${name}`).rejects.toThrow();"
         "        // ZKIR must reject too: rerun a valid check_ call's proof data with the input swapped."
         "        const good = (await call('check', name, t.encode(t.randomValue()))).context.callProofDataTrace.at(-1);"

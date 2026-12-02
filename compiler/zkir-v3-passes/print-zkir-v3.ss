@@ -103,6 +103,8 @@
     [(bytes_into_natives (,outp* ...) ,[* inp])
      (let ([outp* (maplr Output outp*)])
        `((op . "bytes_into_natives") (outputs . ,(list->vector outp*)) (bytes . ,inp)))]
+    [(concat ,[* outp] ,[* inp*] ...)
+     `((op . "concat") (output . ,outp) (inputs . ,(list->vector inp*)))]
     [(cond_select ,[* outp] ,[* inp0] ,[* inp1] ,[* inp2])
      `((op . "cond_select") (output . ,outp) (bit . ,inp0) (a . ,inp1) (b . ,inp2))]
     [(constrain_bits ,[* inp] ,imm)

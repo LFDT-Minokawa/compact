@@ -1322,6 +1322,7 @@
       (assert inp)
       (bytes_from_natives outp imm inp* ...)
       (bytes_into_natives (outp* ...) inp)
+      (concat outp inp* ...)
       (cond_select outp inp0 inp1 inp2)
       (constrain_bits inp imm)
       (constrain_eq inp0 inp1)
