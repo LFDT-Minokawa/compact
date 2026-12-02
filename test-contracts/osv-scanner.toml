@@ -1,0 +1,101 @@
+# This file is part of Compact.
+# Copyright (C) 2026 Minokawa project contributors
+# SPDX-License-Identifier: Apache-2.0
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#	http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Read by osv-scanner in .github/workflows/scan.yml. Applies to the yarn.lock
+# in this directory only.
+#
+# tar is in the lockfile only through node-gyp, which yarn adds implicitly as a
+# dependency of fsevents, an optional macOS-only dependency of vite. On Linux,
+# including CI, fsevents is skipped and node-gyp never runs. On macOS the
+# fsevents install script can run node-gyp, whose only use of tar is unpacking
+# the Node.js headers archive it downloads from nodejs.org. The issues below
+# are fixed only in tar 8.0.2+, and node-gyp does not support tar 8 yet. Remove
+# these entries once it does (nodejs/node-gyp#3396) and the lockfile is
+# refreshed.
+
+[[IgnoredVulns]]
+id = "CVE-2026-140230"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140231"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140234"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140235"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140236"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140238"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140239"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140240"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140242"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140244"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140245"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140246"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140247"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140249"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140250"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"
