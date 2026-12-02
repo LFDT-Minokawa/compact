@@ -736,6 +736,18 @@
       (nanopass-case (Lflattened Primitive-Type) primitive-type
         [(tunsigned ,nat) (zero? nat)]
         [else #f]))
+
+    ;; Guard the inputs by `test`: when test may be false, the inputs may have been computed by code
+    ;; that was not executed off circuit.  Select 0 for them instead.
+    (define (guard-inputs src test triv* instr*)
+      (if (eqv? test 1)
+          (values triv* instr*)
+          (let ([var* (maplr (lambda (triv) (make-temp-id src 'inp)) triv*)])
+            (values var*
+              (with-output-language (Lzkir Instruction)
+                (fold-left
+                  (lambda (instr* var triv) (cons `(cond_select ,var ,test ,triv 0) instr*))
+                  instr* var* triv*))))))
     )
 
   (Program : Program (ir) -> Program ()
@@ -838,7 +850,6 @@
         (internal-errorf 'reduce-to-zkir
           "contract-call primitive-type is not a tcontract")])]
     [(= ,test (,var-name* ...) (serialize ,src ,len ,type ,triv* ...))
-     ;; `serialize` cannot fail so `test` is not needed.
      (with-output-language (Lzkir Instruction)
        (nanopass-case (Lflattened Type) type
          [(ty (,alignment* ...) (,primitive-type* ...))
@@ -893,12 +904,13 @@
                         (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*) size part* instr*)]
                        [else
                          (let ([n (ceiling (/ nat (field-bytes)))])
-                           (loop (cdr alignment*) (list-tail primitive-type* n) (list-tail triv* n)
-                             (+ size nat)
-                             (cons part part*)
-                             ;; Reverse because `flatten-datatypes` and ZKIR use opposite chunk orders.
-                             (cons `(bytes_from_natives ,part ,nat ,(reverse (list-head triv* n)) ...)
-                               instr*)))])]
+                           ;; bytes_from_natives can fail for invalid inputs.
+                           (let-values ([(inp* instr*) (guard-inputs src test (list-head triv* n) instr*)])
+                             (loop (cdr alignment*) (list-tail primitive-type* n) (list-tail triv* n)
+                               (+ size nat)
+                               (cons part part*)
+                               ;; Reverse because `flatten-datatypes` and ZKIR use opposite chunk orders.
+                               (cons `(bytes_from_natives ,part ,nat ,(reverse inp*) ...) instr*))))])]
                     [else (assert cannot-happen)]))))]))]
     [(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,triv* ...))
      (with-output-language (Lzkir Instruction)
@@ -911,15 +923,8 @@
                  [instr*
                    (if (zero? len)
                        instr*
-                       (let-values ([(triv* instr*)
-                                     (if (eqv? test 1)
-                                         (values triv* instr*)
-                                         (let ([var* (maplr (lambda (triv) (make-temp-id src 'inp)) triv*)])
-                                           (values var*
-                                             (fold-left
-                                               (lambda (instr* var triv)
-                                                 (cons `(cond_select ,var ,test ,triv 0) instr*))
-                                               instr* var* triv*))))])
+                       ;; bytes_from_natives can fail for invalid inputs.
+                       (let-values ([(triv* instr*) (guard-inputs src test triv* instr*)])
                          ;; Reverse because `flatten-datatypes` and ZKIR use opposite chunk orders.
                          (cons `(bytes_from_natives ,bytes ,len ,(reverse triv*) ...) instr*)))])
             ;; Walk the alignment atoms and the outputs `var-name*` in parallel to decode each part.

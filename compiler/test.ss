@@ -81645,6 +81645,116 @@ groups than for single tests.
         ))
     )
 
+  ;; serialize and deserialize in untaken branches: invalid encodings and out-of-range inputs
+  ;; must not cause failures in either backend when the branch is not taken.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "enum E { x, y, z }"
+      "struct S { a: Boolean, b: Uint<0..1000>, c: Field, e: E }"
+      "export circuit dBool(g: Boolean, bv: Bytes<1>): Boolean {"
+      "  forceProof();"
+      "  return g ? deserialize<Boolean, 1>(bv) : false;"
+      "}"
+      "export circuit dField(g: Boolean, bv: Bytes<32>): Field {"
+      "  forceProof();"
+      "  return g ? deserialize<Field, 32>(bv) : 0 as Field;"
+      "}"
+      "export circuit dS(g: Boolean, bv: Bytes<37>): S {"
+      "  forceProof();"
+      "  return g ? deserialize<S, 37>(bv) : default<S>;"
+      "}"
+      "export circuit sNarrow(g: Boolean, x: Uint<16>): Bytes<2> {"
+      "  forceProof();"
+      "  return g ? serialize<Uint<8>, 2>(x as Uint<8>) : default<Bytes<2>>;"
+      "}"
+      "export circuit sRound(g: Boolean, bv: Bytes<37>): Bytes<37> {"
+      "  forceProof();"
+      "  return g ? serialize<S, 37>(deserialize<S, 37>(bv)) : default<Bytes<37>>;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "describe('serialization in untaken branches', () => {"
+        "  function le(v: bigint, n: number): Uint8Array {"
+        "    const bytes = new Uint8Array(n);"
+        "    for (let i = 0; i < n; i++) {"
+        "      bytes[i] = Number((v >> BigInt(8 * i)) & 0xffn);"
+        "    }"
+        "    return bytes;"
+        "  }"
+        "  // S = { a: true, b: 999, c: 5, e: z } followed by one byte of non-zero padding."
+        "  const sBytes = new Uint8Array([1, 0xe7, 0x03, ...le(5n, 32), 2, 0xaa]);"
+        "  const sValue = { a: true, b: 999n, c: 5n, e: 2 };"
+        "  const invalid = new Uint8Array(37).fill(0xff);"
+        "  test('Boolean', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.dBool(Ctxt, false, new Uint8Array([2]))).result).toEqual(false);"
+        "    expect((await C.circuits.dBool(Ctxt, true, new Uint8Array([1]))).result).toEqual(true);"
+        "    await expect(C.circuits.dBool(Ctxt, true, new Uint8Array([2]))).rejects.toThrow();"
+        "  });"
+        "  test('Field', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    const p = le(runtime.FIELD_MODULUS, 32);"
+        "    expect((await C.circuits.dField(Ctxt, false, p)).result).toEqual(0n);"
+        "    expect((await C.circuits.dField(Ctxt, true, le(runtime.MAX_FIELD, 32))).result).toEqual(runtime.MAX_FIELD);"
+        "    await expect(C.circuits.dField(Ctxt, true, p)).rejects.toThrow();"
+        "  });"
+        "  test('struct', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.dS(Ctxt, false, invalid)).result).toEqual({ a: false, b: 0n, c: 0n, e: 0 });"
+        "    expect((await C.circuits.dS(Ctxt, true, sBytes)).result).toEqual(sValue);"
+        "    await expect(C.circuits.dS(Ctxt, true, invalid)).rejects.toThrow();"
+        "  });"
+        "  test('serialize of a failed downcast', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.sNarrow(Ctxt, false, 300n)).result).toEqual(new Uint8Array(2));"
+        "    expect((await C.circuits.sNarrow(Ctxt, true, 200n)).result).toEqual(new Uint8Array([200, 0]));"
+        "    await expect(C.circuits.sNarrow(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
+        "  test('round trip', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.sRound(Ctxt, false, invalid)).result).toEqual(new Uint8Array(37));"
+        "    expect((await C.circuits.sRound(Ctxt, true, sBytes)).result).toEqual(new Uint8Array([...sBytes.slice(0, 36), 0]));"
+        "  });"
+        "});"
+        ))
+    )
+
+  ;; Casts of out-of-range values (from failing downcasts) in untaken branches.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit castUint(g: Boolean, x: Uint<16>): Bytes<1> {"
+      "  forceProof();"
+      "  return g ? (x as Uint<8>) as Bytes<1> : default<Bytes<1>>;"
+      "}"
+      "export circuit castVector(g: Boolean, x: Uint<16>): Bytes<2> {"
+      "  forceProof();"
+      "  return g ? [x as Uint<8>, 1] as Bytes<2> : default<Bytes<2>>;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "describe('casts in untaken branches', () => {"
+        "  test('Uint to Bytes', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.castUint(Ctxt, false, 300n)).result).toEqual(new Uint8Array(1));"
+        "    expect((await C.circuits.castUint(Ctxt, true, 200n)).result).toEqual(new Uint8Array([200]));"
+        "    await expect(C.circuits.castUint(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
+        "  test('Vector to Bytes', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.castVector(Ctxt, false, 300n)).result).toEqual(new Uint8Array(2));"
+        "    expect((await C.circuits.castVector(Ctxt, true, 200n)).result).toEqual(new Uint8Array([200, 1]));"
+        "    await expect(C.circuits.castVector(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
+        "});"
+        ))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
