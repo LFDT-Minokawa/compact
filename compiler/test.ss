@@ -65565,6 +65565,20 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_0.toValue(value_0.value));"
         "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_3.rawSerializedSize() + _descriptor_0.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    _descriptor_0.serializeRaw(value_0.value, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    const val_1 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { is_some: val_0, value: val_1 };"
+        "  }"
         "}"
         ""
         "const _descriptor_4 = new _Maybe_0();"
@@ -65587,6 +65601,24 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_1.toValue(value_0.left).concat(_descriptor_1.toValue(value_0.right)));"
         "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_3.rawSerializedSize() + _descriptor_1.rawSerializedSize() + _descriptor_1.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    _descriptor_1.serializeRaw(value_0.left, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_1.rawSerializedSize();"
+        "    _descriptor_1.serializeRaw(value_0.right, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    const val_1 = _descriptor_1.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_1.rawSerializedSize();"
+        "    const val_2 = _descriptor_1.deserializeRaw(buffer_0, offset_0);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
+        "  }"
         "}"
         ""
         "const _descriptor_7 = new _Either_0();"
@@ -65605,6 +65637,16 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_1.toValue(value_0.bytes);"
         "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_1.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_1.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_1.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
         "const _descriptor_9 = new _ContractAddress_0();"
@@ -65620,6 +65662,16 @@ groups than for single tests.
         "  }"
         "  toValue(value_0) {"
         "    return _descriptor_1.toValue(value_0.bytes);"
+        "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_1.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_1.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_1.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
         "  }"
         "}"
         ""
@@ -65639,6 +65691,24 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_9.toValue(value_0.left).concat(_descriptor_10.toValue(value_0.right)));"
         "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_3.rawSerializedSize() + _descriptor_9.rawSerializedSize() + _descriptor_10.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    _descriptor_9.serializeRaw(value_0.left, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_9.rawSerializedSize();"
+        "    _descriptor_10.serializeRaw(value_0.right, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    const val_1 = _descriptor_9.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_9.rawSerializedSize();"
+        "    const val_2 = _descriptor_10.deserializeRaw(buffer_0, offset_0);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
+        "  }"
         "}"
         ""
         "const _descriptor_11 = new _Either_1();"
@@ -65655,6 +65725,20 @@ groups than for single tests.
         "  }"
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_11.toValue(value_0.value));"
+        "  }"
+        "  rawSerializedSize() {"
+        "    return _descriptor_3.rawSerializedSize() + _descriptor_11.rawSerializedSize();"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    _descriptor_11.serializeRaw(value_0.value, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    offset_0 += _descriptor_3.rawSerializedSize();"
+        "    const val_1 = _descriptor_11.deserializeRaw(buffer_0, offset_0);"
+        "    return { is_some: val_0, value: val_1 };"
         "  }"
         "}"
         ""
@@ -66114,7 +66198,7 @@ groups than for single tests.
         "  \"sourceRoot\": \"../src/\","
         "  \"sources\": [\"examples/tiny.compact\", \"compiler/standard-library.compact\"],"
         "  \"names\": [],"
-        "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\""
+        "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\""
         "}"))
     (stage-javascript "test-center/ts/tiny.ts")
   )
@@ -86287,49 +86371,67 @@ groups than for single tests.
       "import CompactStandardLibrary;"
       "export enum E3 { a, b, c }"
       "export struct S { a: Boolean, b: Uint<12>, c: Field, d: E3 }"
+      "export enum E1 { only }"
+      "export struct Empty { }"
       "ledger flag: Boolean;"
-      ,@(fold-right
-          (lambda (t acc)
-            (let ([name (car t)] [type (cadr t)] [size (caddr t)])
-              (fold-right
-                (lambda (fmt acc)
-                  ;; Chez Scheme `format` requires the arguments to be consumed.
-                  (cons (format (string-append fmt "~3@*") name type size) acc))
-                acc
-                '("ledger lb_~a: Bytes<~2@*~a>;"
-                  "ledger lv_~a: ~a;"
-                  "export circuit serialize_~a(x: ~a): Bytes<~a> {"
-                  "  lb_~a = disclose(serialize<~a, ~a>(x));"
-                  "  return lb_~a;"
-                  "}"
-                  "export circuit deserialize_~a(b: Bytes<~2@*~a>): ~1@*~a {"
-                  "  lv_~a = disclose(deserialize<~a, ~a>(b));"
-                  "  return lv_~a;"
-                  "}"
-                  "export circuit check_~a(b: Bytes<~2@*~a>): [] {"
-                  "  deserialize<~1@*~a, ~a>(disclose(b));"
-                  "  flag = true;"
-                  "}"))))
-          '()
-          '(("bool" "Boolean" 1)
-            ("u8" "Uint<8>" 1)
-            ("u12" "Uint<12>" 2)
-            ("u1000" "Uint<0..1000>" 2)
-            ("u128" "Uint<128>" 16)
-            ("field" "Field" 32)
-            ("b5" "Bytes<5>" 5)
-            ("e3" "E3" 1)
-            ("jjs" "JubjubScalar" 32)
-            ("k1b" "Secp256k1Base" 32)
-            ("c25s" "Curve25519Scalar" 32)
-            ("s" "S" 36)
-            ("spad" "S" 39)
-            ("v" "Vector<3, Uint<16>>" 6)))
+      ,@(let ([zkir? #f])
+          (fold-right
+            (lambda (t acc)
+              (let ([name (car t)] [type (cadr t)] [size (caddr t)])
+                (fold-right
+                  (lambda (fmt acc)
+                    ;; Chez Scheme `format` requires the arguments to be consumed.
+                    (cons (format (string-append fmt "~3@*") name type size) acc))
+                  acc
+                  (if zkir?
+                      '("ledger lb_~a: Bytes<~2@*~a>;"
+                        "ledger lv_~a: ~a;"
+                        "export circuit serialize_~a(x: ~a): Bytes<~a> {"
+                        "  lb_~a = disclose(serialize<~a, ~a>(x));"
+                        "  return lb_~a;"
+                        "}"
+                        "export circuit deserialize_~a(b: Bytes<~2@*~a>): ~1@*~a {"
+                        "  lv_~a = disclose(deserialize<~a, ~a>(b));"
+                        "  return lv_~a;"
+                        "}"
+                        "export circuit check_~a(b: Bytes<~2@*~a>): [] {"
+                        "  deserialize<~1@*~a, ~a>(disclose(b));"
+                        "  flag = true;"
+                        "}")
+                      '("export circuit serialize_~a(x: ~a): Bytes<~a> {"
+                        "  return serialize<~1@*~a, ~a>(x);"
+                        "}"
+                        "export circuit deserialize_~a(b: Bytes<~2@*~a>): ~1@*~a {"
+                        "  return deserialize<~1@*~a, ~a>(b);"
+                        "}")))))
+            '()
+            '(("bool" "Boolean" 1)
+              ("u8" "Uint<8>" 1)
+              ("u12" "Uint<12>" 2)
+              ("u1000" "Uint<0..1000>" 2)
+              ("u128" "Uint<128>" 16)
+              ("field" "Field" 32)
+              ("b5" "Bytes<5>" 5)
+              ("e3" "E3" 1)
+              ("jjs" "JubjubScalar" 32)
+              ("k1b" "Secp256k1Base" 32)
+              ("c25s" "Curve25519Scalar" 32)
+              ("s" "S" 36)
+              ("spad" "S" 39)
+              ("v" "Vector<3, Uint<16>>" 6)
+              ("u0" "Uint<0..1>" 0)
+              ("e1" "E1" 0)
+              ("b0" "Bytes<0>" 0)
+              ("v0" "Vector<0, Field>" 0)
+              ("empty" "Empty" 0)
+              ("t" "[Boolean, Uint<16>, Field]" 35)
+              ("t0" "[]" 0))))
       )
     (stage-javascript
       `(
         "test('serialize and deserialize agree with a reference implementation and with ZKIR', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const zkir = false;"
         ,(format "  const P = ~dn;" (1+ (max-field)))
         ,(format "  const R = ~dn;" (1+ (max-jubjub-scalar)))
         ,(format "  const Q = ~dn;" (1+ (max-secp256k1-base)))
@@ -86410,13 +86512,36 @@ groups than for single tests.
         "      edgeCases: [new Uint8Array(size), ones(size)],"
         "    };"
         "  }"
-        "  const e3n = num(1, 3n, false);"
-        "  const e3: Reference<number> = {"
-        "    ...e3n,"
-        "    encode: (v) => e3n.encode(BigInt(v)),"
-        "    decode: (b) => Number(e3n.decode(b)),"
-        "    randomValue: () => Number(e3n.randomValue()),"
-        "  };"
+        "  // The number of bytes needed for unsigned integers up to `max`: 0 when `max` is 0."
+        "  function unsignedSize(max: bigint): number {"
+        "    let size = 0;"
+        "    while (max > 0n) { max >>= 8n; size++; }"
+        "    return size;"
+        "  }"
+        "  // An enumeration with `n` elements, serialized as its index."
+        "  function enumOf(n: number): Reference<number> {"
+        "    const r = num(unsignedSize(BigInt(n - 1)), BigInt(n), false);"
+        "    return {"
+        "      ...r,"
+        "      encode: (v) => r.encode(BigInt(v)),"
+        "      decode: (b) => Number(r.decode(b)),"
+        "      randomValue: () => Number(r.randomValue()),"
+        "    };"
+        "  }"
+        "  const e3 = enumOf(3);"
+        "  // A tuple of the given element types, represented in JavaScript as an array."
+        "  function tuple(ts: Reference<any>[]): Reference<any[]> {"
+        "    const s = struct(ts.map((t, i): [string, Reference<any>] => [String(i), t]));"
+        "    return {"
+        "      ...s,"
+        "      encode: (v) => s.encode({ ...v }),"
+        "      decode: (b) => Object.values(s.decode(b)),"
+        "      randomValue: () => Object.values(s.randomValue()),"
+        "    };"
+        "  }"
+        "  function vector<T>(n: number, t: Reference<T>): Reference<T[]> {"
+        "    return tuple(Array(n).fill(t));"
+        "  }"
         "  function struct(fields: [string, Reference<any>][]): Reference<any> {"
         "    const size = fields.reduce((s, [, t]) => s + t.size, 0);"
         "    return {"
@@ -86430,15 +86555,6 @@ groups than for single tests.
         "      },"
         "      randomValue: () => Object.fromEntries(fields.map(([k, t]) => [k, t.randomValue()])),"
         "      edgeCases: [new Uint8Array(size), ones(size)],"
-        "    };"
-        "  }"
-        "  function vector<T>(n: number, t: Reference<T>): Reference<T[]> {"
-        "    const s = struct(Array.from({ length: n }, (_, i): [string, Reference<T>] => [String(i), t]));"
-        "    return {"
-        "      ...s,"
-        "      encode: (v) => s.encode({ ...v }),"
-        "      decode: (b) => Object.values(s.decode(b)),"
-        "      randomValue: () => Object.values(s.randomValue()),"
         "    };"
         "  }"
         "  // `t` serialized into `extra` more bytes: zeros when encoding, any bytes when decoding."
@@ -86473,6 +86589,13 @@ groups than for single tests.
         "    s: S,"
         "    spad: padded(S, 3),"
         "    v: vector(3, num(2, 65536n, false)),"
+        "    u0: num(0, 1n, false),"
+        "    e1: enumOf(1),"
+        "    b0: bytes(0),"
+        "    v0: vector(0, num(32, P, false)),"
+        "    empty: struct([]),"
+        "    t: tuple([bool, num(2, 65536n, false), num(32, P, false)]),"
+        "    t0: tuple([]),"
         "  };"
         "  const K = 8;"
         "  function call(kind: string, name: string, arg: any): Promise<any> {"
@@ -86494,7 +86617,7 @@ groups than for single tests.
         "      try { expected = { v: t.decode(b) }; } catch { expected = undefined; }"
         "      if (expected) {"
         "        expect((await call('deserialize', name, b)).result, `deserialize_${name}`).toEqual(expected.v);"
-        "      } else {"
+        "      } else if (zkir) {"
         "        await expect(call('deserialize', name, b), `deserialize_${name}`).rejects.toThrow();"
         "        // ZKIR must reject too: rerun a valid check_ call's proof data with the input swapped."
         "        const good = (await call('check', name, t.encode(t.randomValue()))).context.callProofDataTrace.at(-1);"

@@ -35,6 +35,7 @@
          "curve25519ScalarMul"
          "curve25519ScalarSub"
          "decodeContractAddress"
+         "deserialize"
          "mulField"
          "secp256k1BaseAdd"
          "secp256k1BaseMul"
@@ -48,6 +49,7 @@
          "secp256r1ScalarAdd"
          "secp256r1ScalarMul"
          "secp256r1ScalarSub"
+         "serialize"
          "subField"
          "typeError"
          ))
@@ -933,6 +935,43 @@
         (display-string "\n"))
 
       (define (print-contract-descriptors src descriptor-id* type*)
+        (define (print-raw-serialization-methods descriptor-name* elt-name* make-elt-ref make-result)
+          (printf "  rawSerializedSize() {\n")
+          (if (null? descriptor-name*)
+              (printf "    return 0;\n")
+              (printf "    return ~{~a.rawSerializedSize()~^ + ~};\n" descriptor-name*))
+          (printf "  }\n")
+          (with-local-unique-names
+            (let* ([value (format-internal-binding unique-local-name (make-temp-id src 'value))]
+                   [buffer (format-internal-binding unique-local-name (make-temp-id src 'buffer))]
+                   [offset (format-internal-binding unique-local-name (make-temp-id src 'offset))]
+                   [previous #f])
+              (printf "  serializeRaw(~a, ~a, ~a) {\n" value buffer offset)
+              (for-each
+                (lambda (descriptor-name elt-name)
+                  (if previous
+                      (printf "    ~a += ~a.rawSerializedSize();\n" offset previous))
+                  (printf "    ~a.serializeRaw(~a, ~a, ~a);\n"
+                    descriptor-name (make-elt-ref value elt-name) buffer offset)
+                  (set! previous descriptor-name))
+                descriptor-name* elt-name*)
+              (printf "  }\n")))
+          (with-local-unique-names
+            (let* ([buffer (format-internal-binding unique-local-name (make-temp-id src 'buffer))]
+                   [offset (format-internal-binding unique-local-name (make-temp-id src 'offset))]
+                   [previous #f])
+              (printf "  deserializeRaw(~a, ~a) {\n" buffer offset)
+              (let ([val* (maplr
+                            (lambda (descriptor-name)
+                              (let ([val (format-internal-binding unique-local-name (make-temp-id src 'val))])
+                                (if previous
+                                    (printf "    ~a += ~a.rawSerializedSize();\n" offset previous))
+                                (printf "    const ~a = ~a.deserializeRaw(~a, ~a);\n" val descriptor-name buffer offset)
+                                (set! previous descriptor-name)
+                                val))
+                            descriptor-name*)])
+                (printf "    return ~a;\n" (make-result elt-name* val*)))
+              (printf "  }\n"))))
         (define (print-struct-class class-name elt-name* type*)
           (let ([descriptor-name* (map type->descriptor-name type*)])
             (printf "class ~a {\n" class-name)
@@ -963,6 +1002,11 @@
                                  elt-name*
                                  descriptor-name*)))
                 (printf "  }\n")))
+            (print-raw-serialization-methods descriptor-name* elt-name*
+              (lambda (value elt-name) (format "~a.~a" value elt-name))
+              (lambda (elt-name* val*)
+                (format "{~{ ~a~^,~} }"
+                  (map (lambda (elt-name val) (format "~a: ~a" elt-name val)) elt-name* val*))))
             (printf "}\n\n")))
         (define (print-tuple-class tuple-name type*)
           (let ([descriptor-name* (map type->descriptor-name type*)])
@@ -993,6 +1037,9 @@
                                  (enumerate type*)
                                  descriptor-name*)))
                 (printf "  }\n")))
+            (print-raw-serialization-methods descriptor-name* (enumerate type*)
+              (lambda (value i) (format "~a[~d]" value i))
+              (lambda (i* val*) (format "[~{~a~^, ~}]" val*)))
             (printf "}\n\n")))
         (define (print-descriptor descriptor-id type)
           (define (byte-length n) (div (+ (integer-length n) 7) 8))
@@ -2628,8 +2675,20 @@
          expr
          "."
          (format "~s" elt-name)))]
-    [(serialize ,src ,len ,type ,expr) (assert not-implemented)]
-    [(deserialize ,src ,len ,type ,expr) (assert not-implemented)]
+    [(serialize ,src ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
+     (parenthesize level (precedence call)
+       (make-Qconcat
+         (compact-stdlib "serialize")
+         "("
+         ((make-Qsep ",") (type->descriptor-name type) (format "~d" len) expr)
+         ")"))]
+    [(deserialize ,src ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
+     (parenthesize level (precedence call)
+       (make-Qconcat
+         (compact-stdlib "deserialize")
+         "("
+         ((make-Qsep ",") (type->descriptor-name type) expr)
+         ")"))]
     [(emit ,src ,event-version ,event-tag ,len ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,vm-code)
      (let* ([bytes-type (with-output-language (Ltypescript Type) `(tbytes ,src ,len))]
             [vminstr*   (expand-vm-code src #f #f
