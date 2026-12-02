@@ -31,9 +31,10 @@ Replaces: none
 
 A token issuer may want a say in every spend of its token. A token used for
 authentication is one case: its holder must not be able to pass it to another
-wallet. The issuer can write that rule as a Compact circuit, but the circuit
-that checks each spend belongs to the protocol. So the spender proves the
-issuer's circuit, and the spend circuit verifies that proof inside its own.
+wallet. The issuer can write that rule as a Compact circuit, but the spend
+circuit, which checks each spend, belongs to the Midnight protocol, and the
+issuer cannot change it. So the spender has to prove the issuer's circuit, and
+the spend circuit has to verify that proof inside its own.
 
 Compact's `verifyProof` can check a proof inside a circuit, but it cannot say
 what that proof states. It takes the public inputs as a bare vector of field
@@ -41,31 +42,32 @@ elements, so nothing checks that the outer circuit passes what the inner circuit
 expects. It also reads its key from a file when the program compiles, so the
 prover cannot supply one.
 
-Marking a circuit `inner` makes its declared parameters the public statement of
-its proof; its private values come from witness functions, as in any other
-circuit. A typed form of `verifyProof` names the inner circuit it verifies, so
-the compiler can check the arguments against that circuit's parameters. It takes
-the key as a value, either a constant or one supplied at proving time. When the
-inner circuit belongs to another program, a contract type declares its
-parameters as a header.
+An additional difficulty is purely technical: the circuits that `verifyProof`
+can verify require a different verifying key format from the one Compact
+produces today.
+
+With this proposal, marking a circuit `inner` makes its declared parameters the
+public statement of its proof; its private values come from witness functions
+only. Circuits marked `inner` are also compiled with different ZKIR settings, so
+that their verifying keys have the format `verifyProof` accepts. A typed form of
+`verifyProof` names the inner circuit it verifies, so the compiler can check the
+arguments against that circuit's parameters. It takes the key as a value, either
+a constant or one supplied at proving time. When the inner circuit belongs to
+another program, a contract type declares it and its parameters.
 
 The outer circuit decides which keys it trusts and authenticates the key it
 passes to verification.
 
-This CoIP asks Compact maintainers to accept the interface. They also need to
-decide how contract types treat a circuit that calls witnesses and how the
-runtime checks that a contract satisfies a contract type.
-
 ## Motivation
 
-Picture the authentication token from the Abstract. Its issuer writes a small
-Compact circuit that says when a spend is allowed. The
+The authentication token from the Abstract shows the problem. Its issuer writes
+a small Compact circuit that says when a spend is allowed. The
 [custom spend logic](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/source-of-funds-and-custom-spend-logic/mips/mip-0028-custom-spend-logic.md)
 proposal, a separate MIP that builds on this CoIP, calls that circuit the
 token's _guard_. When someone spends the token, they prove the guard, and the
-protocol's Zswap spend circuit verifies that proof before it accepts the spend.
-The guard's author and the spend circuit's authors work separately and may never
-see each other's code.
+Zswap spend circuit has to verify that proof before it accepts the spend. The
+guard's author and the spend circuit's authors work separately and may never see
+each other's code.
 
 Ordinary contract circuits have their public inputs worked out for them. Their
 ledger declarations and Impact program describe their public-state interactions.
@@ -114,21 +116,15 @@ _Proof Verification in Compact_ is the draft MIP this CoIP requires. It proposes
 generating recursive proofs, and a standard library primitive that verifies them
 inside a Compact circuit under a verifying key fixed at compile time. It leaves
 open the primitive's precise language interface, which this CoIP proposes.
-Compact's `verifyProof` verifies a proof under a key fixed when the program
-compiles. Its call form, `verifyProof("inner.verifier", proof, [fields])`, takes
+Compact's existing call, `verifyProof("inner.verifier", proof, [fields])`, takes
 a string-literal path to the verifying key, the proof and a vector of field
 elements as public inputs, has no type argument, and returns `[]`. This CoIP
 adds inner-circuit authoring and extends the same call, rather than adding a
 second one, with typed arguments and keys passed as values.
 
-Each typed `verifyProof` call becomes a ZKIR `prepare_verification` instruction,
-and `verify_accumulator` makes the resulting accumulators public inputs of the
-outer proof, whose verifier completes the check; the accumulator has no form in
-Compact source.
-
-Write an inner circuit as an ordinary circuit definition with one modifier,
-`export inner circuit name(parameters): [] { … }`, and verify its proof with
-`verifyProof`.
+An inner circuit is written as an ordinary circuit definition with one modifier
+(`inner`), `export inner circuit name(parameters): [] { … }`, and has its proof
+verified with `verifyProof` only.
 
 - Every declared parameter is a public input to the inner proof. The outer
   circuit controls which values become public outside it.
@@ -136,14 +132,12 @@ Write an inner circuit as an ordinary circuit definition with one modifier,
   separate private-parameter list.
 - The body may do what a `pure` circuit does and also call witnesses.
 - An inner circuit returns `[]`; it asserts that its body holds for the provided
-  inputs. A result the outer circuit needs is a declared parameter: the outer
-  circuit supplies the value as an argument, and the proof binds it as a public
-  input.
+  inputs.
 - An inner circuit cannot be called directly from another circuit. Its proof is
   consumed through the verification interface.
-- `export` adds the circuit and its keys to the compiler's outputs, as it does
-  for a contract circuit. An inner circuit defined without `export` is a static
-  error.
+- Compiling an inner circuit produces its proving and verifying keys. `export`
+  adds the circuit and those keys to the compiler's outputs, as it does for a
+  contract circuit. An inner circuit defined without `export` is a static error.
 - The public-input layout is fixed when the key is made.
 - `inner` is a keyword only where a program element or a contract-type member
   begins, so programs that use `inner` as an identifier keep compiling.
@@ -161,25 +155,26 @@ Write an inner circuit as an ordinary circuit definition with one modifier,
 - The outer circuit authenticates the actual key passed to verification, for
   example by checking its hash against trusted data.
 - Every inner circuit is built with one predetermined _shape_, which fixes the
-  features it can use and the format of its verifying key. The shape is captured
-  in the ZKIR header. The shape is subject to a backwards-compatibility
-  assessment, as a typed `verifyProof` call can verify only circuits of the
-  single predetermined shape its outer circuit was compiled for.
+  format of its verifying key to the one `verifyProof` accepts. The ZKIR version
+  the program compiles to determines the shape.
 - A program writes `disclose(…)` around the proof it passes to the typed
   `verifyProof`.
 
-A contract-type declaration can serve as a _header_: it gives the parameter
-types of an inner circuit defined elsewhere. It does not identify an on-chain
-contract to call. The compiler checks the arguments against the header. The
-verification call checks the proof under the supplied key.
+A contract-type declaration gives the parameter types of an inner circuit
+defined elsewhere. It does not identify an on-chain contract to call. The
+compiler checks the arguments against the declaration. The verification call
+checks the proof under the supplied key.
 
-This example uses the proposed language extension; current Compact does not
-provide `inner`, `InnerVerifierKey`, `InnerProof` or the typed form of
-`verifyProof`. The outer circuit, `claim`, verifies two inner circuits.
-`spec.compact` defines `knowsPreimage` and declares a header for `isEligible`,
-which `eligibility.compact` defines. The recipient is a public input of both
-proofs and each statement commits to it, so no proof names another recipient.
-`ownPublicKey()` routes the prize; it does not authenticate the caller:
+Each typed `verifyProof` call becomes a ZKIR `prepare_verification` instruction,
+and `verify_accumulator` makes the resulting accumulators public inputs of the
+outer proof, whose verifier completes the check; the accumulator has no form in
+Compact source.
+
+The outer circuit, `claim`, verifies two inner circuits. `spec.compact` defines
+`knowsPreimage` and declares `isEligible`, which `eligibility.compact` defines.
+The recipient is a public input of both proofs and each statement commits to it,
+so no proof names another recipient. `ownPublicKey()` routes the prize; it does
+not authenticate the caller:
 
 ```compact
 // spec.compact
@@ -193,7 +188,7 @@ export inner circuit knowsPreimage(digest: Bytes<32>, recipient: ZswapCoinPublic
   assert(persistentHash<[Field, ZswapCoinPublicKey]>([secret(), recipient]) == digest, "wrong preimage");
 }
 
-// Header of isEligible, defined in eligibility.compact.
+// Declaration of isEligible, defined in eligibility.compact.
 contract EligibilitySpec {
   inner circuit isEligible(root: MerkleTreeDigest, recipient: ZswapCoinPublicKey): [];
 }
@@ -250,11 +245,7 @@ export inner circuit isEligible(root: MerkleTreeDigest, recipient: ZswapCoinPubl
 }
 ```
 
-The
-[custom spend logic MIP](https://github.com/midnightntwrk/midnight-improvement-proposals/blob/source-of-funds-and-custom-spend-logic/mips/mip-0028-custom-spend-logic.md)
-verifies its guard the same way. Its outer spend circuit checks the hash of the
-key it passes against a key hash that the coin's token type commits to. It then
-verifies the guard's proof under that key.
+The custom spend logic MIP verifies its guard the same way.
 
 ## Rationale
 
@@ -270,37 +261,39 @@ contract circuits, as recursive uses such as IVC need. An inner circuit resolves
 no ledger declaration, so a guard stays isolated even when its file declares a
 ledger.
 
-The modifier changes which values are public. Some test contracts use `inner` as
-an identifier, which makes a contextual keyword necessary. The word echoes
-ZKIR's `inner_proof`; `recursive` already means a forbidden self-call.
+Some test contracts use `inner` as an identifier, which makes a contextual
+keyword necessary. The word echoes ZKIR's `inner_proof`; `recursive` already
+means a forbidden self-call.
 
 **Typed verification call.** `verifyProof<C.g>(key, proof, arguments)` tells the
 compiler which inner circuit's parameters to check. A circuit's definition can
-serve as its header: an outer circuit can name one in its own program, including
-itself for self-verification. For a circuit from another program, the header
-goes in a contract type, where Compact already declares circuits without bodies.
-Tooling can compare that header with the proposed `"inner-circuits"` entry in
-the inner program's `contract-info.json`. The call follows the spelling of
-`persistentHash<T>`.
+serve as its declaration too: an outer circuit can name one in its own program.
+For a circuit from another program, the declaration goes in a contract type,
+where Compact already declares circuits without bodies. The call follows the
+spelling of `persistentHash<T>`.
 
-This puts a header in a contract type even when there is no contract to call.
-The compiler must also accept circuit names as generic arguments; it currently
-rejects them because they are not types. Vector sizes in a header have to be
-literals, since Compact has no top-level constant and circuits in contract types
-are not generic.
+This puts a declaration in a contract type even when there is no contract to
+call. The compiler must also accept circuit references as generic arguments; it
+currently rejects them because they are not types. Vector sizes in such a
+declaration have to be literals, since Compact has no top-level constant and
+circuits in contract types are not generic.
 
-Contract types exclude circuits that call witnesses. Allowing an inner circuit
-there changes both those rules and the runtime's check that a contract satisfies
-the type. The Compact maintainers decide how to make both changes.
+Contract types exclude circuits that call witnesses, and the runtime checks that
+a contract satisfies its contract type. Declaring an inner circuit in a contract
+type needs both rules to change; their design is left to the implementation of
+this CoIP.
 
 ## Backwards Compatibility
 
 The modifier is contextual: `inner` remains an identifier except where a program
 element or contract-type member begins. Existing contract circuits keep their
 public-input model, and a `verifyProof` call without a type argument keeps its
-meaning. Adding `InnerProof` and `InnerVerifierKey` to the standard library can
-conflict with user-defined names imported alongside it. Such programs must use a
-library prefix or import only the names they need.
+meaning. A typed `verifyProof` call verifies only inner circuits of the shape
+its outer circuit was compiled for, so a change of the inner-circuit shape is
+subject to a backwards-compatibility assessment. Adding `InnerProof` and
+`InnerVerifierKey` to the standard library can conflict with user-defined names
+imported alongside it. Such programs must use a library prefix or import only
+the names they need.
 
 ## Security Implications
 
@@ -311,17 +304,17 @@ the prover chooses unless the outer circuit checks the key value it passes, not
 another witness call's, against data the verifier of the outer proof trusts.
 
 A key's hash carries no layout or parameter types. A key whose circuit reads its
-public inputs in a different layout from the one the header declares, but with
-the same number of field elements, still verifies, with each element interpreted
-as that circuit defines it; the compiler's check of the arguments against the
-header does not see the key.
+public inputs in a different layout from the one declared, but with the same
+number of field elements, still verifies. Each element is interpreted as that
+circuit defines it. The compiler checks the arguments against the declaration;
+that check does not see the key.
 
 ## How to Teach This
 
-Teach an inner circuit the way you would teach message passing. One program
-produces a message, here a proof, and another program consumes it. The two are
-usually written separately. As with any message format, the two sides agree on
-it before the first release, and after that it has very little room to change.
+An inner circuit is best taught as message passing. One program produces a
+message, here a proof, and another program consumes it. The two are usually
+written separately. As with any message format, the two sides agree on it before
+the first release, and after that it has very little room to change.
 
 The `claim` example in the Specification shows the whole path. `knowsPreimage`
 and `isEligible` are the producers. Both declare two parameters. A proof of
@@ -340,23 +333,22 @@ The point most likely to surprise a student is which values are public. A
 regular circuit's arguments are private; an inner circuit's arguments are public
 inputs of its proof. Inside `claim` they are ordinary values, and `claim`
 controls which of them become public outside it: `recipient` becomes public only
-because `claim` writes it to `winner` with `disclose`. The proof passed to
-verification is wrapped in `disclose`, as the Specification states.
+because `claim` writes it to `winner` with `disclose`.
 
 ## Implementation
 
 The compiler recognizes the contextual `inner` modifier, checks its body
 restrictions and public parameter layout, and permits bodyless inner-circuit
-headers in contract types. It emits inner-circuit artifacts and keys for
+declarations in contract types. It emits inner-circuit artifacts and keys for
 exported definitions. The standard library and runtime add the proof and key
 types, constant and witness key handling, and the typed form of `verifyProof`.
-The backend lowers that form to ZKIR's split verification under the
-predetermined shape and records that shape in the ZKIR header.
+The backend lowers that form to ZKIR's split verification and builds each inner
+circuit with the shape of the ZKIR version it compiles to.
 
-Validation covers declared public inputs, private witnesses, header type errors,
-prohibited body operations, key authentication and existing uses of `inner` as
-an identifier. Documentation includes a standalone inner circuit and a guard
-verified by an outer circuit.
+Validation covers declared public inputs, private witnesses, declaration type
+errors, prohibited body operations, key authentication and existing uses of
+`inner` as an identifier. Documentation includes a standalone inner circuit and
+a guard verified by an outer circuit.
 
 ## Rejected Ideas
 
@@ -414,8 +406,8 @@ proof binds it as a public input.
 `verifyProof("inner.verifier", proof, [fields])` needs no change to serve as an
 inner-circuit interface. Its key comes from a path read by the compiler, though,
 so the prover cannot supply it. The compiler also cannot check the field vector
-against the inner circuit's header. Converting a struct to field elements is
-manual and error-prone, and ADT inputs will need a typed form. The CoIP keeps
+against the inner circuit's declaration. Converting a struct to field elements
+is manual and error-prone, and ADT inputs will need a typed form. The CoIP keeps
 this form for fixed keys and rejects it only as the inner-circuit interface.
 
 **Replacing or renaming the existing `verifyProof`.** Replacing the
