@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.37.100, language 0.29.0, runtime 0.22.100]
+
+### Added
+
+- The Compact runtime type descriptors now have support for serialization and
+  deserialization.  There are three new required methods in the `CompactType`
+  interface: `rawSerializedSize`, `serializeRaw`, and `deserializeRaw`.  They
+  are implemented for the runtime's built-in descriptors.  Compiler-generated
+  descriptors have implementations of the new methods.  This is a **breaking
+  change** for DApps that use hand-written descriptors.
+
+- The runtime exports `serialize` and `deserialize` functions built on the
+  descriptor methods.
+
+### Changed
+
+- The JavaScript backend now implements serialization and deserialization using
+  the type's descriptor.  **The serialization format is unchanged.**
+
+- The ZKIR backend now uses ZKIR 3.1 byte vector instructions to build
+  serialized representations.  Circuits that use `serialize`, `deserialize`, or
+  `emit` will compile to different ZKIR output so their prover and verifier keys
+  will change.
+
+### Internal notes
+
+- The `expand-serialize` pass and its `Lnoserialize` output language have been
+  removed.  The static checks for `serialize`, `deserialize`, and `emit` are
+  moved into `infer-types`.
+
+- `serialize` and `deserialize` forms are carried through to the TypeScript and
+  ZKIR backends.
+
+- This is generally a code quality improvement for both JS (vectors are now
+  serialized and deserialized in a loop instead of in unrolled code, for
+  instance, see issues
+  [#633](https://github.com/LFDT-Minokawa/compact/issues/633) and
+  [#634](https://github.com/LFDT-Minokawa/compact/issues/634)) and ZKIR
+  (resulting in smaller circuits except for some simple cases that could be
+  further optimized).
+
+- The runtime API is chosen to be a "streaming" one that writes into and reads
+  from a `Uint8Array` buffer, rather than concatenating and slicing
+  `Uint8Array`s.  It's intended for the compiler's implementation, but this
+  choice does make hand-written descriptors more delicate.
+
 ## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
 
 This release includes all changes for compiler versions in the range between
