@@ -36,3 +36,107 @@ reason = "minimatch ReDoS; lint-time dev dependency, patterns are not attacker-c
 id = "CVE-2026-27904"
 ignoreUntil = 2027-03-01
 reason = "minimatch ReDoS; lint-time dev dependency, patterns are not attacker-controlled"
+
+# tar@7 is required by pacote@22 and node-gyp@13, the latest releases of both.
+# The issues below are fixed only in tar 8.0.2+, which replaces the stream API
+# those packages call, so an override to tar 8 breaks pacote's extraction (and
+# with it arborist's reify, which dry-install runs). dry-install only unpacks
+# tarballs that the nix build produces from this repository's own packages,
+# never untrusted archives. Remove these entries, and the matching ones in
+# /.trivyignore, once pacote and node-gyp support tar 8
+# (npm/pacote#543, nodejs/node-gyp#3396) and tar is bumped.
+
+[[IgnoredVulns]]
+id = "CVE-2026-140230"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140231"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140234"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140235"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140236"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140238"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140239"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140240"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140241"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140242"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140244"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140245"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140246"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140247"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140248"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140249"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140250"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140251"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140252"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.2; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
