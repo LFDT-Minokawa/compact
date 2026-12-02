@@ -15,8 +15,8 @@
 
 #!chezscheme
 
-(library (zkir-v3-passes)
-  (export zkir-v3-passes)
+(library (zkir-v4-passes)
+  (export zkir-v4-passes)
   (import (except (chezscheme) errorf)
           (config-params)
           (utils)
@@ -31,11 +31,11 @@
           (vm)
           (json))
 
-  (include "zkir-v3-passes/reduce-to-zkir.ss")
+  (include "zkir-v4-passes/reduce-to-zkir.ss")
 
-  (include "zkir-v3-passes/print-zkir-v3.ss")
+  (include "zkir-v4-passes/print-zkir-v4.ss")
 
-  (define-passes zkir-v3-passes
+  (define-passes zkir-v4-passes
     (reduce-to-zkir Lzkir)
-    (print-zkir-v3  Lzkir))
+    (print-zkir-v4  Lzkir))
   )

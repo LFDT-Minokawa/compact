@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Toolchain 0.37.100, language 0.29.100, runtime 0.22.100]
 
+### Changed
+
+- The toolchain targets ledger 10. The runtime depends on
+  `@midnightntwrk/onchain-runtime-v5` 5.0.0-rc.0, from `ledger-10.1.0.0-rc.0`.
+  The compiler emits ZKIR 4.0 and generates keys with the `zkir-v4` binary,
+  which comes from midnight-zkir `zkir-4.0.0-rc.2`. ZKIR 4 changes every
+  circuit's verifier key and its tools refuse ZKIR 3 files, so the output of
+  earlier compilers cannot be mixed with this one's, and a build that put
+  `zkir-v3` on `PATH` must supply `zkir-v4` instead. `--ledger-version` prints
+  the version of the `zkir-v4` dependency.
+
 ### Removed
 
 - `QualifiedShieldedCoinInfo`, `sendImmediateShielded`, `mergeCoinImmediate`,
@@ -18,8 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   know that position before the transaction lands, so reading such a cell in
   the transaction that wrote it failed transcript replay; the ledger never read
   the position, and the transaction builder now finds a contract-owned coin's
-  leaf by its commitment. Needs `midnight-ledger`'s
-  `ZswapInput.newContractOwned` to take a `ShieldedCoinInfo`, and a
+  leaf by its commitment. Needs ledger 10, whose
+  `ZswapInput.newContractOwned` takes a `ShieldedCoinInfo`, and a
   `midnight-js` that resolves settled contract inputs by commitment.
 - `compact-runtime`: `EncodedQualifiedShieldedCoinInfo` and the
   `QualifiedShieldedCoinInfo` encode/decode re-exports; `createZswapInput`
@@ -27,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ShieldedCoinInfo`s. `ZswapLocalState.currentIndex` and `hasCoinCommitment`
   are gone with them: they maintained the client's commitment-to-ordinal map
   for the removed ledger operations, and nothing reads it now.
+
+### Internal notes
+
+- The ZKIR passes are now `zkir-v4-passes` and `print-zkir-v4`, and
+  test-center checks proof data with `@midnightntwrk/zkir-v4`.
 
 ## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
 

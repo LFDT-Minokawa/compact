@@ -501,11 +501,11 @@
     },
     "nixpkgs-zkir": {
       "locked": {
-        "lastModified": 1790537679,
-        "narHash": "sha256-9hAb5Jkjv5uV3C7IOsfdagIh6IXosWXsdfeJVaZ6P04=",
+        "lastModified": 1796171705,
+        "narHash": "sha256-I9pn9wdXH4dhwQGMhbLLtUeVp1t4Rh1Y9s1PMA6SPaY=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "04f2338dd72b93278448fb3e3e5cd71af207edb9",
+        "rev": "38ecf12a383071a988ae94e929e06447d74a34e4",
         "type": "github"
       },
       "original": {
@@ -876,8 +876,8 @@
         "npmlock2nix": "npmlock2nix",
         "onchain-runtime-v5": "onchain-runtime-v5",
         "utils": "utils_12",
-        "zkir-v3": "zkir-v3_3",
-        "zkir-v3-wasm": "zkir-v3-wasm_2"
+        "zkir-v4": "zkir-v4_2",
+        "zkir-v4-wasm": "zkir-v4-wasm"
       }
     },
     "rust-analyzer-src": {
@@ -1759,28 +1759,6 @@
         "type": "github"
       }
     },
-    "zkir-v3-wasm_2": {
-      "inputs": {
-        "fenix": "fenix_6",
-        "inclusive": "inclusive_12",
-        "nixpkgs": "nixpkgs_17",
-        "utils": "utils_14"
-      },
-      "locked": {
-        "lastModified": 1794331902,
-        "narHash": "sha256-nLXEO6fy7VDHR+au5gFCJ4SZe6RyJD4C88GoqaXNACg=",
-        "owner": "midnightntwrk",
-        "repo": "midnight-zkir",
-        "rev": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-        "type": "github"
-      },
-      "original": {
-        "owner": "midnightntwrk",
-        "ref": "zkir-3.2.1",
-        "repo": "midnight-zkir",
-        "type": "github"
-      }
-    },
     "zkir-v3_2": {
       "inputs": {
         "fenix": [
@@ -1809,32 +1787,6 @@
         "type": "github"
       }
     },
-    "zkir-v3_3": {
-      "inputs": {
-        "fenix": [
-          "fenix-zkir"
-        ],
-        "inclusive": "inclusive_11",
-        "nixpkgs": [
-          "nixpkgs-zkir"
-        ],
-        "utils": "utils_13"
-      },
-      "locked": {
-        "lastModified": 1794331902,
-        "narHash": "sha256-nLXEO6fy7VDHR+au5gFCJ4SZe6RyJD4C88GoqaXNACg=",
-        "owner": "midnightntwrk",
-        "repo": "midnight-zkir",
-        "rev": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-        "type": "github"
-      },
-      "original": {
-        "owner": "midnightntwrk",
-        "ref": "zkir-3.2.1",
-        "repo": "midnight-zkir",
-        "type": "github"
-      }
-    },
     "zkir-v4": {
       "inputs": {
         "fenix": [
@@ -1859,6 +1811,54 @@
       "original": {
         "owner": "midnightntwrk",
         "ref": "zkir-4.0.0-rc.1",
+        "repo": "midnight-zkir",
+        "type": "github"
+      }
+    },
+    "zkir-v4-wasm": {
+      "inputs": {
+        "fenix": "fenix_6",
+        "inclusive": "inclusive_12",
+        "nixpkgs": "nixpkgs_17",
+        "utils": "utils_14"
+      },
+      "locked": {
+        "lastModified": 1796218499,
+        "narHash": "sha256-sUYG4ZZXjgvYuPoILSD2ArMqmWpb5kN+id1yap8eg7o=",
+        "owner": "midnightntwrk",
+        "repo": "midnight-zkir",
+        "rev": "57039d9cb4648424f563197b07be89dd198df704",
+        "type": "github"
+      },
+      "original": {
+        "owner": "midnightntwrk",
+        "ref": "zkir-4.0.0-rc.2",
+        "repo": "midnight-zkir",
+        "type": "github"
+      }
+    },
+    "zkir-v4_2": {
+      "inputs": {
+        "fenix": [
+          "fenix-zkir"
+        ],
+        "inclusive": "inclusive_11",
+        "nixpkgs": [
+          "nixpkgs-zkir"
+        ],
+        "utils": "utils_13"
+      },
+      "locked": {
+        "lastModified": 1796218499,
+        "narHash": "sha256-sUYG4ZZXjgvYuPoILSD2ArMqmWpb5kN+id1yap8eg7o=",
+        "owner": "midnightntwrk",
+        "repo": "midnight-zkir",
+        "rev": "57039d9cb4648424f563197b07be89dd198df704",
+        "type": "github"
+      },
+      "original": {
+        "owner": "midnightntwrk",
+        "ref": "zkir-4.0.0-rc.2",
         "repo": "midnight-zkir",
         "type": "github"
       }

@@ -610,7 +610,7 @@
           [("ckpt") (list #xff)]
 
           [else
-            (fprintf (current-error-port) "unimplemented in zkir-v3: ~s\n" impact-instr)
+            (fprintf (current-error-port) "unimplemented in zkir-v4: ~s\n" impact-instr)
             (assert not-implemented)])))
 
     ;; We patch up popeq and popeqc instructions.
