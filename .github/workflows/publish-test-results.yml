@@ -134,6 +134,8 @@ jobs:
           report-path: artifacts/ctrf/ctrf-report.json
           title: E2E test results
           summary: 'true'
+          summary-report: 'true'
+          failed-report: 'true'
           issue: ${{ steps.pr.outputs.number }}
           # Replace this workflow's earlier comment instead of adding one per
           # run. The tag keeps one comment per triggering workflow.
