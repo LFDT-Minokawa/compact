@@ -1128,7 +1128,10 @@ It is called as `prepareVerification(vk, publicInputs, proof)` and returns an
   in the order it declares them.  `prepareVerification` takes no generic
   arguments.
 * `proof` is the inner proof, an `Opaque<"Uint8Array">`, typically returned
-  by a witness and so wrapped in `disclose` (see below).
+  by a witness and so wrapped in `disclose` (see below).  It must be a proof as
+  midnight-zk-stdlib 3 makes it with the Poseidon transcript.  The proofs
+  Midnight's proof server makes for Compact circuits use a Blake2b transcript,
+  so they are refused: a Compact circuit's own proof cannot be an inner proof.
 
 ```compact
 const acc = prepareVerification("inner.verifier", [x, y], disclose(innerProof()));
@@ -1148,9 +1151,7 @@ const acc = prepareVerification("ivc.verifier", [steps, disclose(carried())], di
 ```
 
 The accumulator's position in `publicInputs` must match the inner circuit's
-instance.  A proof of a Compact circuit that calls `verifyAccumulator` carries it
-first, ahead of the circuit's other public inputs; the example above assumes an
-inner circuit that carries it last.
+instance; the example above assumes an inner circuit that carries it last.
 
 Pass a carried accumulator as an `Accumulator`, never as its fields.  The
 same values passed as `Field`s still match the inner proof's instance, so the

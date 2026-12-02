@@ -301,6 +301,8 @@ export const finalizeCallProofData = (circuitContext: CircuitContext, proofData:
 
   circuitContext.callProofDataTrace.push({
     ...proofData,
+    // a contract compiled before inner proofs existed records none
+    innerProofs: (proofData.innerProofs as Uint8Array[] | undefined) ?? [],
     circuitId: circuitContext.callContext.circuitId,
     contractAddress,
     initialQueryContext,

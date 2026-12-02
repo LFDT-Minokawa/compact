@@ -15,6 +15,7 @@
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import * as compactRuntime from '../src/index.js';
+import * as ocrt from '@midnightntwrk/onchain-runtime-v5';
 
 // These tests use placeholder proofs, so the inner-proof check is stubbed out;
 // inner-proof-check.test.ts runs it on real proofs.
@@ -71,6 +72,21 @@ describe('prepareVerification', () => {
     await compactRuntime.prepareVerification(proofData, VK, [field(1n), a], p);
     expect(verifyProof).not.toHaveBeenCalled();
     expect(proofData.innerProofs).toEqual([new Uint8Array([1]), p]);
+  });
+});
+
+describe('finalizeCallProofData', () => {
+  test('records no inner proofs for a contract compiled before they existed', () => {
+    const context = compactRuntime.createCircuitContext({
+      circuitId: 'test',
+      contractAddress: ocrt.sampleContractAddress(),
+      coinPublicKeyOrZswapState: '0'.repeat(64),
+      contractState: new ocrt.ContractState(),
+      privateState: undefined,
+    });
+    const { innerProofs: _, ...older } = { ...emptyProofData(), output: { value: [], alignment: [] } };
+    compactRuntime.finalizeCallProofData(context, older as unknown as compactRuntime.ProofData);
+    expect(context.callProofDataTrace.at(-1)?.innerProofs).toEqual([]);
   });
 });
 
