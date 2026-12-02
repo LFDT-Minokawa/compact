@@ -14,11 +14,11 @@
 // limitations under the License.
 
 import {
-  KeyMaterialProvider as KeyMaterialProviderV3,
+  KeyMaterialProvider as KeyMaterialProviderV4,
   ProvingKeyMaterial,
-  check as checkV3,
-  jsonIrToBinary as jsonIrToBinaryV3
-} from '@midnightntwrk/zkir-v3';
+  check as checkV4,
+  jsonIrToBinary as jsonIrToBinaryV4
+} from '@midnightntwrk/zkir-v4';
 import { ProofData } from '@midnight-ntwrk/compact-runtime';
 import { proofDataIntoSerializedPreimage } from '@midnightntwrk/onchain-runtime-v5';
 import fs from 'fs/promises';
@@ -33,14 +33,14 @@ const paramsCache: Record<number, Uint8Array> = {};
 type ZkirVersion = { major: number; minor: number };
 
 // Each supported ZKIR major version supplies its own IR encoder and proof checker.  To support a
-// new version (e.g., zkir-v4), import its package above and add an entry here.
+// new version (e.g., zkir-v5), import its package above and add an entry here.
 type ZkirBackend = {
   jsonIrToBinary: (json: string) => Uint8Array;
-  check: (preimage: Uint8Array, provider: KeyMaterialProviderV3) => Promise<(bigint | undefined)[]>;
+  check: (preimage: Uint8Array, provider: KeyMaterialProviderV4) => Promise<(bigint | undefined)[]>;
 };
 
 const zkirBackends: Record<number, ZkirBackend> = {
-  3: { jsonIrToBinary: jsonIrToBinaryV3, check: checkV3 }
+  4: { jsonIrToBinary: jsonIrToBinaryV4, check: checkV4 }
 };
 
 const readZkirJson = async (contractDir: string, circuitId: string): Promise<string> => {
@@ -69,7 +69,7 @@ const readIrFile = async (contractDir: string, circuitId: string): Promise<Uint8
   return backendFor(json).jsonIrToBinary(json);
 };
 
-export const createKeyMaterialProvider = (contractDir: string): KeyMaterialProviderV3 => {
+export const createKeyMaterialProvider = (contractDir: string): KeyMaterialProviderV4 => {
   const lookupKey = async (circuitId: string): Promise<ProvingKeyMaterial | undefined> => {
     return {
       proverKey: new Uint8Array(0),

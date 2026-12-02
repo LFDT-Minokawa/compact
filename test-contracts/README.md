@@ -194,7 +194,7 @@ with its `midnight:` header and have data after it. The linked runtime's ledger
 library (`ContractOperation`, re-exported by `@midnight-ntwrk/compact-runtime`)
 must be able to read the verifier key. The files must also match their size and hash in `contract-manifest.json`, and the
 verifier key must match the contract's `expectedVk`. No proof is made, so a
-well-formed key with wrong data still passes. A compile without `zkir-v3` on
+well-formed key with wrong data still passes. A compile without `zkir-v4` on
 `PATH` writes no keys, so it fails this check.
 
 ## The Linked Runtime

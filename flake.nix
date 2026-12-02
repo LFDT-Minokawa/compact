@@ -26,26 +26,25 @@
     # fenix dropped x86_64-darwin in e659899 (2026-09-28); pin to a rev before that.
     # This is the revision of the last good x86_64-darwin build on our CI.  There
     # are newer revisions than this before 2026-09-28 but they are not known good.
-    # This freezes zkir-v3's Rust toolchain at whatever stable version that fenix
+    # This freezes zkir-v4's Rust toolchain at whatever stable version that fenix
     # revision pulled in.
     fenix-zkir = {
       url = "github:nix-community/fenix/c957e2d0e505ad7be04c7f2f2f3d7885fb9e242c";
       inputs.nixpkgs.follows = "nixpkgs-zkir";
     };
     onchain-runtime-v5 = {
-      # dependency for Compact runtime release; the midnight-ledger commit the pinned
-      # zkir (iquerejeta/pass-zkir-v3) builds against (merge of #791), whose
-      # proofDataIntoSerializedPreimage takes inner proofs
-      url = "github:midnightntwrk/midnight-ledger/6f72b82f0a86e32622538bf2e036c43d5b6e64b8";
+      # dependency for Compact runtime release
+      url = "github:midnightntwrk/midnight-ledger/ledger-10.1.0.0-rc.0";
     };
-    zkir-v3 = {
-      # zkir-v3: the key-generation binary for v3 IR format, and the zkir-wasm package
-      # the runtime checks inner proofs with and test-center runs v3 IR with
-      # Pinned to iquerejeta/pass-zkir-v3 (accumulator cond_select, checkInnerProof, no witness for a
-      # guarded-off inner_proof), which includes zkir-3.2.1 and so the #616 fix.
-      url = "github:midnightntwrk/midnight-zkir/80c4e2891b799f077662ca0a9b1b7f2e9b87ecde"; # zkir-v3
+    zkir-v4 = {
+      # zkir-v4 key-generation binary for v4 IR format
+      url = "github:midnightntwrk/midnight-zkir/zkir-4.0.0-rc.2"; # zkir-v4
       inputs.nixpkgs.follows = "nixpkgs-zkir";
       inputs.fenix.follows = "fenix-zkir";
+    };
+    zkir-v4-wasm = {
+      # zkir-v4-wasm for test-center v4 support
+      url = "github:midnightntwrk/midnight-zkir/zkir-4.0.0-rc.2";
     };
     n2c.url = "github:nlewo/nix2container";
     chez-exe.url = "github:tkerber/chez-exe";
@@ -65,7 +64,8 @@
   outputs = {
     self,
     onchain-runtime-v5,
-    zkir-v3,
+    zkir-v4,
+    zkir-v4-wasm,
     nixpkgs,
     utils,
     inclusive,
@@ -178,12 +178,12 @@
                 tarPath = "${pkg}/lib/midnight-onchain-runtime-v5-${pkg.version}.tgz";
                 libPath = "${pkg}/lib/node_modules/@midnightntwrk/onchain-runtime-v5";
               };
-              # prepareVerification checks inner proofs with zkir's checkInnerProof
-              "@midnightntwrk/zkir-v3" = let
-                pkg = zkir-v3.packages.${system}.zkir-wasm;
+              # prepareVerification checks inner proofs with zkir's verifyProof
+              "@midnightntwrk/zkir-v4" = let
+                pkg = zkir-v4-wasm.packages.${system}.zkir-wasm;
               in {
-                tarPath = "${pkg}/lib/midnight-zkir-v3-${pkg.version}.tgz";
-                libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v3";
+                tarPath = "${pkg}/lib/midnight-zkir-v4-${pkg.version}.tgz";
+                libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v4";
               };
             };
           };
@@ -196,11 +196,11 @@
             src = ./test-center;
 
             nixDependenciesMap = {
-              "@midnightntwrk/zkir-v3" = let
-                pkg = zkir-v3.packages.${system}.zkir-wasm;
+              "@midnightntwrk/zkir-v4" = let
+                pkg = zkir-v4-wasm.packages.${system}.zkir-wasm;
               in {
-                tarPath = "${pkg}/lib/midnight-zkir-v3-${pkg.version}.tgz";
-                libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v3";
+                tarPath = "${pkg}/lib/midnight-zkir-v4-${pkg.version}.tgz";
+                libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v4";
               };
             };
           };
@@ -217,7 +217,7 @@
 
           packages.compactc = pkgs.stdenv.mkDerivation {
             name = "compactc";
-            version = "0.37.100"; # NB: also update compiler-version in compiler/compiler-version.ss
+            version = "0.37.101"; # NB: also update compiler-version in compiler/compiler-version.ss
             src = inclusive.lib.inclusive ./. [
               ./compiler
               ./examples
@@ -340,16 +340,16 @@
             '' else "");
           };
 
-          # The upstream zkir-v3 package produces bin/zkir (same name as
-          # zkir v2).  Wrap it so the binary is available as bin/zkir-v3,
+          # The upstream zkir-v4 package produces bin/zkir (same name as
+          # zkir v2).  Wrap it so the binary is available as bin/zkir-v4,
           # which is the name the compiler invokes.
-          packages.zkir-v3-bin = pkgs.runCommand "zkir-v3-bin" {} ''
+          packages.zkir-v4-bin = pkgs.runCommand "zkir-v4-bin" {} ''
             mkdir -p $out/bin
-            ln -s ${zkir-v3.packages.${system}.zkir}/bin/zkir $out/bin/zkir-v3
+            ln -s ${zkir-v4.packages.${system}.zkir}/bin/zkir $out/bin/zkir-v4
           '';
 
           packages.compactc-binaryWrapperScript-nixos = pkgs.writeShellScriptBin "run-compactc" ''
-            PATH=${pkgs.lib.makeBinPath [ packages.compactc-binary-nixos packages.zkir-v3-bin ]} \
+            PATH=${pkgs.lib.makeBinPath [ packages.compactc-binary-nixos packages.zkir-v4-bin ]} \
             compactc $@
           '';
 
@@ -362,9 +362,9 @@
               mkdir -p $out/bin $out/lib
               cp bin/compactc $out/bin
               mv $out/bin/compactc $out/bin/compactc.bin
-              cp ${zkir-v3.packages.${system}.zkir}/bin/zkir $out/lib/zkir-v3
+              cp ${zkir-v4.packages.${system}.zkir}/bin/zkir $out/lib/zkir-v4
 
-              chmod +w $out/lib/zkir-v3
+              chmod +w $out/lib/zkir-v4
 
               touch $out/bin/compactc
               chmod +x $out/bin/compactc
@@ -381,7 +381,7 @@
                 chmod +x "$out/bin/$exe"
               done
             '' + (if isDarwin then ''
-              install_name_tool -change ${inputs.zkir-v3.inputs.nixpkgs.legacyPackages.${system}.darwin.libiconv}/lib/libiconv.2.dylib /usr/lib/libiconv.2.dylib "$out/lib/zkir-v3"
+              install_name_tool -change ${inputs.zkir-v4.inputs.nixpkgs.legacyPackages.${system}.darwin.libiconv}/lib/libiconv.2.dylib /usr/lib/libiconv.2.dylib "$out/lib/zkir-v4"
             '' else "");
 
             dontFixup = true;
@@ -411,7 +411,7 @@
               Env = [
                 "PATH=${pkgs.lib.makeBinPath [
                   compactc
-                  zkir-v3-bin
+                  zkir-v4-bin
                 ]}"
               ];
             };
@@ -419,7 +419,7 @@
               (nix2container.buildLayer {
                 deps = [
                   compactc
-                  zkir-v3-bin
+                  zkir-v4-bin
                 ];
               })
             ];
@@ -510,7 +510,7 @@
             meta.mainProgram = "compactc";
             paths = [
               packages.compactc
-              packages.zkir-v3-bin
+              packages.zkir-v4-bin
               packages.compact-vscode-extension
             ];
           };
@@ -548,7 +548,7 @@
               packages.runtime.node-modules
               packages.test-center.package
               packages.test-center.node-modules
-              packages.zkir-v3-bin
+              packages.zkir-v4-bin
             ];
             shellHook = combined-shell-hook;
 
@@ -562,7 +562,7 @@
               pkgs.git
               packages.compactc
               pkgs.yarn
-              packages.zkir-v3-bin
+              packages.zkir-v4-bin
             ];
 
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
@@ -574,7 +574,7 @@
               packages.compactc
               packages.runtime.package
               pkgs.yarn
-              packages.zkir-v3-bin
+              packages.zkir-v4-bin
             ];
 
             COMPACT_RUNTIME_PKG = "${packages.runtime.package}/lib/node_modules/@midnight-ntwrk/compact-runtime";
@@ -597,7 +597,7 @@
               packages.compactc
               packages.runtime.package
               packages.runtime.node-modules
-              packages.zkir-v3-bin
+              packages.zkir-v4-bin
               pkgs.nodejs
               pkgs.yarn
             ];

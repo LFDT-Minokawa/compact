@@ -16,6 +16,7 @@
 import * as ocrt from '@midnightntwrk/onchain-runtime-v5';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { sha512 as nobleSha512 } from '@noble/hashes/sha2.js';
+import { hexToBytes } from '@noble/hashes/utils.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { p256 } from '@noble/curves/nist.js';
 import { ed25519 } from '@noble/curves/ed25519.js';
@@ -29,6 +30,7 @@ import {
   SECP256R1_SCALAR_MODULUS,
 } from './constants.js';
 import { PartialProofData } from './proof-data.js';
+import { innerProofParams } from './inner-proof-params.js';
 import {
   Accumulator,
   CompactType,
@@ -42,7 +44,6 @@ import {
 import {
   curve25519FromProjective,
   curve25519ToProjective,
-  fromHex,
   secp256k1FromProjective,
   secp256k1ToProjective,
   secp256r1FromProjective,
@@ -845,9 +846,9 @@ function checkAccumulator(value: unknown, what: string): void {
 }
 
 // zkir's wasm is large, so it is loaded only when a contract first verifies a proof
-let zkirModule: Promise<typeof import('@midnightntwrk/zkir-v3')> | undefined;
+let zkirModule: Promise<typeof import('@midnightntwrk/zkir-v4')> | undefined;
 const loadZkir = () =>
-  (zkirModule ??= import('@midnightntwrk/zkir-v3').catch((e) => {
+  (zkirModule ??= import('@midnightntwrk/zkir-v4').catch((e) => {
     zkirModule = undefined;
     throw e;
   }));
@@ -872,16 +873,16 @@ function innerProofInstance(publicInputs: readonly unknown[]): bigint[] | undefi
 }
 
 /**
- * Describes why `checkInnerProof` refused an inner proof checked against `count` public inputs.
+ * Describes why zkir's `verifyProof` refused an inner proof checked against `count` public inputs.
  * The final pairing cannot tell a wrong public input from a key for another circuit or a false
  * proof, since the key and the public inputs both feed the proof's transcript, so that failure
  * names all three. zkir's own reason is kept, and one it does not recognise is reported as is.
  */
 function innerProofFailure(e: unknown, count: number): string {
   const reason = e instanceof Error ? e.message : String(e);
-  const inputs = `${count} public input${count === 1 ? '' : 's'}`;
+  const inputs = count === 1 ? 'this public input' : `these ${count} public inputs`;
   if (reason.includes('does not hold')) {
-    return `the inner proof does not hold for this verifying key and these ${inputs}: the public inputs are wrong, the key is for another circuit, or the proof is false`;
+    return `the inner proof does not hold for this verifying key and ${inputs}: the public inputs are wrong, the key is for another circuit, or the proof is false`;
   }
   if (reason.startsWith('reading inner verifying key')) {
     return `the verifying key could not be read (${reason})`;
@@ -924,7 +925,7 @@ export async function prepareVerification(
   if (instance !== undefined) {
     const zkir = await loadZkir();
     try {
-      zkir.checkInnerProof(fromHex(vk.slice(2)), instance, recorded);
+      zkir.verifyProof(innerProofParams(), hexToBytes(vk.slice(2)), instance, recorded);
     } catch (e) {
       throw new CompactError(`prepareVerification: ${innerProofFailure(e, instance.length)}`);
     }

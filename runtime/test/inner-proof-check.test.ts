@@ -17,19 +17,18 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import * as compactRuntime from '../src/index.js';
 
-// prepareVerification against real proofs, with zkir's checkInnerProof unmocked; see
+// prepareVerification against real proofs, with zkir's verifyProof unmocked; see
 // fixtures/inner-proofs/README.md.
 const fixture = (name: string) => {
   const read = (file: string) => readFileSync(new URL(`./fixtures/inner-proofs/${name}/${file}`, import.meta.url));
   return {
-    // without the one-byte tag key files no longer carry
-    vk: `0x${read('vk_ledger.bin').subarray(1).toString('hex')}`,
-    // one field per line, as little-endian bytes
+    vk: `0x${read('key.verifier').toString('hex')}`,
+    // one field per line, as a hex number
     instance: read('instance.hex')
       .toString()
       .split('\n')
       .filter((line) => line.trim() !== '')
-      .map((line) => BigInt(`0x${Buffer.from(line.trim().slice(2), 'hex').reverse().toString('hex')}`)),
+      .map((line) => BigInt(line.trim())),
     proof: new Uint8Array(read('proof.bin')),
   };
 };
@@ -44,7 +43,7 @@ const emptyProofData = (): compactRuntime.PartialProofData => ({
 const field = (x: bigint): compactRuntime.Value => compactRuntime.CompactTypeField.toValue(x);
 
 describe('prepareVerification with a real proof', () => {
-  const { vk, instance, proof } = fixture('cred_ledger');
+  const { vk, instance, proof } = fixture('scalar');
 
   test('accepts the proof and records it', async () => {
     const proofData = emptyProofData();
@@ -57,7 +56,7 @@ describe('prepareVerification with a real proof', () => {
     const wrong = [instance[0] + 1n, ...instance.slice(1)];
     const call = compactRuntime.prepareVerification(proofData, vk, wrong.map(field), proof);
     await expect(call).rejects.toThrow(compactRuntime.CompactError);
-    await expect(call).rejects.toThrow('does not hold for this verifying key and these 5 public inputs');
+    await expect(call).rejects.toThrow('does not hold for this verifying key and this public input');
     expect(proofData.innerProofs).toEqual([]);
   });
 
@@ -86,7 +85,7 @@ describe('prepareVerification with a real proof', () => {
 });
 
 describe('prepareVerification with a real proof that carries an accumulator', () => {
-  const { vk, instance, proof } = fixture('ivc_ledger');
+  const { vk, instance, proof } = fixture('recursive');
   const head = instance.slice(0, -compactRuntime.ACCUMULATOR_PUBLIC_INPUTS);
   const carried = compactRuntime.Accumulator.fromPublicInputs(instance.slice(-compactRuntime.ACCUMULATOR_PUBLIC_INPUTS));
 

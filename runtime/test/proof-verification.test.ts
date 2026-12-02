@@ -18,10 +18,10 @@ import * as compactRuntime from '../src/index.js';
 
 // These tests use placeholder proofs, so the inner-proof check is stubbed out;
 // inner-proof-check.test.ts runs it on real proofs.
-const checkInnerProof = vi.hoisted(() => vi.fn());
-vi.mock('@midnightntwrk/zkir-v3', () => ({ checkInnerProof }));
+const verifyProof = vi.hoisted(() => vi.fn());
+vi.mock('@midnightntwrk/zkir-v4', () => ({ verifyProof }));
 beforeEach(() => {
-  checkInnerProof.mockReset();
+  verifyProof.mockReset();
 });
 
 const emptyProofData = (): compactRuntime.PartialProofData => ({
@@ -66,10 +66,10 @@ describe('prepareVerification', () => {
   test('skips the check when a computed accumulator is among the public inputs', async () => {
     const proofData = emptyProofData();
     const a = await compactRuntime.prepareVerification(proofData, VK, [], new Uint8Array([1]));
-    checkInnerProof.mockClear();
+    verifyProof.mockClear();
     const p = new Uint8Array([2]);
     await compactRuntime.prepareVerification(proofData, VK, [field(1n), a], p);
-    expect(checkInnerProof).not.toHaveBeenCalled();
+    expect(verifyProof).not.toHaveBeenCalled();
     expect(proofData.innerProofs).toEqual([new Uint8Array([1]), p]);
   });
 });

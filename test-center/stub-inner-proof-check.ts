@@ -16,12 +16,12 @@
 // vitest.config.ts loads this for every test-center test, so the runtime's inner-proof check is a
 // no-op suite-wide: the staged JavaScript tests use placeholder proofs. The runtime's
 // inner-proof-check.test.ts runs the check on real proofs; a test here with real proofs
-// must undo this mock, e.g. with vi.unmock. vitest.config.ts routes every import of zkir-v3,
+// must undo this mock, e.g. with vi.unmock. vitest.config.ts routes every import of zkir-v4,
 // including compact-runtime's, to the one module mocked here.
 
 import { vi } from 'vitest';
 
-vi.mock('@midnightntwrk/zkir-v3', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@midnightntwrk/zkir-v3')>()),
-  checkInnerProof: () => {},
+vi.mock('@midnightntwrk/zkir-v4', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@midnightntwrk/zkir-v4')>()),
+  verifyProof: () => {},
 }));

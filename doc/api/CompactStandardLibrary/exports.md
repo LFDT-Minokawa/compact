@@ -1116,7 +1116,11 @@ It is called as `prepareVerification(vk, publicInputs, proof)` and returns an
   whose name ends in `.verifier`.  The compiler looks for a relative name first
   in the directory of the file containing the call, then along the compact path,
   reads the file at compile time, and embeds the key in the circuit.  The file
-  must be a non-empty regular file, not a symbolic link, of at most 1 MiB.
+  must be a non-empty regular file, not a symbolic link, of at most 1 MiB.  It
+  holds the key as midnight-zk-stdlib 3 writes it (`MidnightVK::write` with
+  `SerdeFormat::Processed`), the form ZKIR 4 reads.  A key written for ZKIR 3 is
+  in an older form, which is refused when the circuit's keys are generated: the
+  inner circuit's key must be generated again.
 * `publicInputs` are the inner proof's public inputs: any value made only of
   `Field`, `Uint`, and `Boolean` values, such as a tuple `[x, y]`, a
   `Vector<n, Field>`, or a structure.  Each `Field`, `Uint`, and `Boolean` is

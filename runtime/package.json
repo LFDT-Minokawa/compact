@@ -1,6 +1,6 @@
 {
   "name": "@midnight-ntwrk/compact-runtime",
-  "version": "0.22.100",
+  "version": "0.22.101",
   "description": "Compact Runtime",
   "type": "module",
   "exports": {
@@ -32,11 +32,11 @@
   "license": "Apache-2.0",
   "nixDependencies": [
     "@midnightntwrk/onchain-runtime-v5",
-    "@midnightntwrk/zkir-v3"
+    "@midnightntwrk/zkir-v4"
   ],
   "dependencies": {
-    "@midnightntwrk/onchain-runtime-v5": "^5.0.0-alpha.1",
-    "@midnightntwrk/zkir-v3": "^3.2.0",
+    "@midnightntwrk/onchain-runtime-v5": "^5.0.0-rc.0",
+    "@midnightntwrk/zkir-v4": "^4.0.0-rc.2",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.0.1",
     "@types/object-inspect": "^1.8.1",
@@ -48,7 +48,7 @@
     "typescript-eslint": "^8.58.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.2.2",
-    "glob": "^14.0.6",
+    "glob": "^15.0.0",
     "prettier": "^3.4.2",
     "typedoc": "^0.28.19",
     "typedoc-plugin-markdown": "4.14.1",
