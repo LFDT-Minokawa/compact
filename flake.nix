@@ -178,6 +178,13 @@
                 tarPath = "${pkg}/lib/midnight-onchain-runtime-v5-${pkg.version}.tgz";
                 libPath = "${pkg}/lib/node_modules/@midnightntwrk/onchain-runtime-v5";
               };
+              # prepareVerification checks inner proofs with zkir's verifyProof
+              "@midnightntwrk/zkir-v4" = let
+                pkg = zkir-v4-wasm.packages.${system}.zkir-wasm;
+              in {
+                tarPath = "${pkg}/lib/midnight-zkir-v4-${pkg.version}.tgz";
+                libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v4";
+              };
             };
           };
 
@@ -210,7 +217,7 @@
 
           packages.compactc = pkgs.stdenv.mkDerivation {
             name = "compactc";
-            version = "0.37.100"; # NB: also update compiler-version in compiler/compiler-version.ss
+            version = "0.37.101"; # NB: also update compiler-version in compiler/compiler-version.ss
             src = inclusive.lib.inclusive ./. [
               ./compiler
               ./examples

@@ -93,6 +93,7 @@ export default defineRuntimeTest<typeof Contract>(
                 input: { value: [], alignment: [] },
                 publicTranscript: [],
                 privateTranscriptOutputs: [],
+                innerProofs: [],
             },
             args: [],
         });
