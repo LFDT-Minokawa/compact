@@ -27,10 +27,10 @@ pub const COMPACT_VERSION: &str = "0.5.3";
 pub const PREVIOUS_COMPACT_VERSION: &str = "0.5.2";
 
 #[allow(dead_code)]
-pub const LATEST_COMPACTC_VERSION: &str = "0.36.1";
+pub const LATEST_COMPACTC_VERSION: &str = "0.37.0";
 
 #[allow(dead_code)]
-pub const PREVIOUS_COMPACTC_VERSION: &str = "0.36.0";
+pub const PREVIOUS_COMPACTC_VERSION: &str = "0.36.1";
 
 /// The oldest release `compact update' offers: every release from it on has
 /// all four platforms, archives named alike, and the same packaging.
