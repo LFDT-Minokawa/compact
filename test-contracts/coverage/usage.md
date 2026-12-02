@@ -2,7 +2,7 @@
 
 Scanned the **416 fixtures** in `test-contracts/`.
 
-## Not covered by any fixture — 114
+## Not covered by any fixture — 111
 
 | name | group |
 |---|---|
@@ -14,9 +14,7 @@ Scanned the **416 fixtures** in `test-contracts/`.
 | `evolveNonce` | Standard library circuits |
 | `shieldedBurnAddress` | Standard library circuits |
 | `sendShielded` | Standard library circuits |
-| `sendImmediateShielded` | Standard library circuits |
 | `mergeCoin` | Standard library circuits |
-| `mergeCoinImmediate` | Standard library circuits |
 | `blockTimeLt` | Standard library circuits |
 | `blockTimeGte` | Standard library circuits |
 | `blockTimeGt` | Standard library circuits |
@@ -34,7 +32,6 @@ Scanned the **416 fixtures** in `test-contracts/`.
 | `MerkleTreePathEntry` | Standard library structs |
 | `MerkleTreePath` | Standard library structs |
 | `ContractAddress` | Standard library structs |
-| `QualifiedShieldedCoinInfo` | Standard library structs |
 | `ZswapCoinPublicKey` | Standard library structs |
 | `ShieldedSendResult` | Standard library structs |
 | `UserAddress` | Standard library structs |
@@ -134,7 +131,7 @@ Declared in `parser.ss — keywordDataTypes`.
 | `Uint` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 229 |
 | `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 149 |
 
-## Standard library circuits — 9/33 covered
+## Standard library circuits — 9/31 covered
 
 Declared in `shipped Compact libraries — export circuit`.
 
@@ -153,9 +150,7 @@ Declared in `shipped Compact libraries — export circuit`.
 | `shieldedBurnAddress` | **no fixture** | 0 |
 | `receiveShielded` | [`test-contracts/stdlib/receive_shielded/wide_coin_value/receive_shielded_wide_coin_value.compact:19`](../../test-contracts/stdlib/receive_shielded/wide_coin_value/receive_shielded_wide_coin_value.compact#L19) | 1 |
 | `sendShielded` | **no fixture** | 0 |
-| `sendImmediateShielded` | **no fixture** | 0 |
 | `mergeCoin` | **no fixture** | 0 |
-| `mergeCoinImmediate` | **no fixture** | 0 |
 | `blockTimeLt` | **no fixture** | 0 |
 | `blockTimeGte` | **no fixture** | 0 |
 | `blockTimeGt` | **no fixture** | 0 |
@@ -174,7 +169,7 @@ Declared in `shipped Compact libraries — export circuit`.
 | `secp256r1EcdsaVerify` | [`test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact:34`](../../test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact#L34) | 17 |
 | `ed25519Verify` | [`test-contracts/stdlib/curve25519/slow/verify_sequential/curve25519_verify_sequential.compact:31`](../../test-contracts/stdlib/curve25519/slow/verify_sequential/curve25519_verify_sequential.compact#L31) | 31 |
 
-## Standard library structs — 6/15 covered
+## Standard library structs — 6/14 covered
 
 Declared in `shipped Compact libraries — export struct`.
 
@@ -187,7 +182,6 @@ Declared in `shipped Compact libraries — export struct`.
 | `MerkleTreePath` | **no fixture** | 0 |
 | `ContractAddress` | **no fixture** | 0 |
 | `ShieldedCoinInfo` | [`test-contracts/keywords/type/redefines_stdlib_type/type_redefines_stdlib_type.compact:19`](../../test-contracts/keywords/type/redefines_stdlib_type/type_redefines_stdlib_type.compact#L19) | 2 |
-| `QualifiedShieldedCoinInfo` | **no fixture** | 0 |
 | `ZswapCoinPublicKey` | **no fixture** | 0 |
 | `ShieldedSendResult` | **no fixture** | 0 |
 | `UserAddress` | **no fixture** | 0 |

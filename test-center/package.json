@@ -12,7 +12,7 @@
   "author": "IOG",
   "license": "Apache-2.0",
   "nixDependencies": [
-    "@midnightntwrk/zkir-v3"
+    "@midnightntwrk/zkir-v4"
   ],
   "devDependencies": {
     "glob": "^14.0.6",

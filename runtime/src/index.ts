@@ -57,7 +57,6 @@ export {
   Signature,
   Fr,
   ShieldedCoinInfo,
-  QualifiedShieldedCoinInfo,
   Key,
   Op,
   GatherResult,
@@ -86,9 +85,7 @@ export {
   encodeCoinPublicKey,
   decodeCoinPublicKey,
   encodeShieldedCoinInfo,
-  encodeQualifiedShieldedCoinInfo,
   decodeShieldedCoinInfo,
-  decodeQualifiedShieldedCoinInfo,
   rawTokenType,
   sampleContractAddress,
   sampleUserAddress,
@@ -116,4 +113,4 @@ export {
   StateValue,
   VmResults,
   VmStack,
-} from '@midnightntwrk/onchain-runtime-v4';
+} from '@midnightntwrk/onchain-runtime-v5';

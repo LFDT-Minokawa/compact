@@ -441,8 +441,7 @@
       (+ (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
            vm-code constructor-ok? adt-op-cond* ...) => ledger-op))
     (ADT-Op-Class (op-class)
-      (+ ledger-op-class
-         (ledger-op-class nat nat^)))
+      (+ ledger-op-class))
     (ADT-Op-Condition (adt-op-cond)
       (+ (= tvar-name type)))
     (Fixup-Alias-Definition (fixup-alias-defn)
@@ -698,8 +697,7 @@
       (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
         vm-code constructor-ok?) => ledger-op)
     (ADT-Op-Class (op-class)
-      ledger-op-class
-      (ledger-op-class nat nat^))
+      ledger-op-class)
     (Public-Ledger-ADT-Arg (adt-arg)
       nat
       type)
@@ -1097,8 +1095,7 @@
         ((var-name* type*) ...) type ((popeq-name* popeq-type*) ...)
         vm-code) => ledger-op)
     (ADT-Op-Class (op-class)
-      ledger-op-class
-      (ledger-op-class nat nat^))
+      ledger-op-class)
     (Public-Ledger-ADT-Arg (adt-arg)
       nat
       type)

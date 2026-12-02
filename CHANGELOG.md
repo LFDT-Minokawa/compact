@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.37.100, language 0.29.100, runtime 0.22.100]
+
+### Changed
+
+- The toolchain targets ledger 10. The runtime depends on
+  `@midnightntwrk/onchain-runtime-v5` 5.0.0-rc.0, from `ledger-10.1.0.0-rc.0`.
+  The compiler emits ZKIR 4.0 and generates keys with the `zkir-v4` binary,
+  which comes from midnight-zkir `zkir-4.0.0-rc.2`. ZKIR 4 changes every
+  circuit's verifier key and its tools refuse ZKIR 3 files, so the output of
+  earlier compilers cannot be mixed with this one's, and a build that put
+  `zkir-v3` on `PATH` must supply `zkir-v4` instead. `--ledger-version` prints
+  the version of the `zkir-v4` dependency.
+
+### Removed
+
+- `QualifiedShieldedCoinInfo`, `sendImmediateShielded`, `mergeCoinImmediate`,
+  and the ledger operations `writeCoin` (`Cell`), `insertCoin` (`Set`, `Map`)
+  and `pushFrontCoin` (`List`). A contract holds and spends coins as
+  `ShieldedCoinInfo`; `sendShielded`, `mergeCoin` and `createZswapInput` take
+  one, settled or created in this transaction. The removed operations stored
+  the coin's commitment-tree position in ledger state, but the client cannot
+  know that position before the transaction lands, so reading such a cell in
+  the transaction that wrote it failed transcript replay; the ledger never read
+  the position, and the transaction builder now finds a contract-owned coin's
+  leaf by its commitment. Needs ledger 10, whose
+  `ZswapInput.newContractOwned` takes a `ShieldedCoinInfo`, and a
+  `midnight-js` that resolves settled contract inputs by commitment.
+- `compact-runtime`: `EncodedQualifiedShieldedCoinInfo` and the
+  `QualifiedShieldedCoinInfo` encode/decode re-exports; `createZswapInput`
+  takes an `EncodedShieldedCoinInfo` and `ZswapLocalState.inputs` holds
+  `ShieldedCoinInfo`s. `ZswapLocalState.currentIndex` and `hasCoinCommitment`
+  are gone with them: they maintained the client's commitment-to-ordinal map
+  for the removed ledger operations, and nothing reads it now.
+
+### Internal notes
+
+- The ZKIR passes are now `zkir-v4-passes` and `print-zkir-v4`, and
+  test-center checks proof data with `@midnightntwrk/zkir-v4`.
+
 ## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
 
 This release includes all changes for compiler versions in the range between

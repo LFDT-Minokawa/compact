@@ -17,11 +17,11 @@ for.
 Only the envelope matters, and only the harness's copy of it would be at risk of being wrong.
 
 `ContractOperation.verifierKey` checks that the data begins with `midnight:`, that the
-colon-separated tag is one it knows (`verifier-key[v6]` or `[v7]`), and that the SCALE-compact
-length prefix covers exactly the bytes that follow — over-run and under-run are both rejected. It
-then stores the payload without parsing it (`transient-crypto/src/proofs.rs:414`). Nothing parses it
-afterwards on any path this harness reaches: `force_init` runs only from `VerifierKey::verify`, and
-proof checking here goes through `zkir` with its own key material.
+colon-separated tag is one it knows (`verifier-key[v6]`, `[v7]` or `[v8]`), and that the
+SCALE-compact length prefix covers exactly the bytes that follow — over-run and under-run are both
+rejected. It then stores the payload without parsing it (`transient-crypto/src/proofs.rs:414`).
+Nothing parses it afterwards on any path this harness reaches: `force_init` runs only from
+`VerifierKey::verify`, and proof checking here goes through `zkir` with its own key material.
 
 So arbitrary bytes in a correct envelope would work. Keeping a real key and overwriting its tail
 gets the same freedom without this repo holding a second copy of the ledger's serialization format:
