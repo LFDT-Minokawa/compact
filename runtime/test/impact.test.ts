@@ -15,7 +15,7 @@
 
 import { describe, expect, test } from 'vitest';
 import * as runtime from '../src/index.js';
-import * as ocrt from '@midnightntwrk/onchain-runtime-v4';
+import * as ocrt from '@midnightntwrk/onchain-runtime-v5';
 
 function push(alignment: ocrt.Alignment, value: ocrt.Value): ocrt.Op<null> {
   return {

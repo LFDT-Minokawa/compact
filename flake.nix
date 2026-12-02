@@ -32,9 +32,9 @@
       url = "github:nix-community/fenix/c957e2d0e505ad7be04c7f2f2f3d7885fb9e242c";
       inputs.nixpkgs.follows = "nixpkgs-zkir";
     };
-    onchain-runtime-v4 = {
+    onchain-runtime-v5 = {
       # dependency for Compact runtime release
-      url = "github:midnightntwrk/midnight-ledger/ledger-9.1.0.2";
+      url = "github:midnightntwrk/midnight-ledger/ledger-10.1.0.0-rc.0";
     };
     zkir-v3 = {
       # zkir-v3 key-generation binary for v3 IR format
@@ -63,7 +63,7 @@
 
   outputs = {
     self,
-    onchain-runtime-v4,
+    onchain-runtime-v5,
     zkir-v3,
     zkir-v3-wasm,
     nixpkgs,
@@ -172,11 +172,11 @@
             };
 
             nixDependenciesMap = {
-              "@midnightntwrk/onchain-runtime-v4" = let
-                pkg = onchain-runtime-v4.packages.${system}.onchain-runtime-wasm;
+              "@midnightntwrk/onchain-runtime-v5" = let
+                pkg = onchain-runtime-v5.packages.${system}.onchain-runtime-wasm;
               in {
-                tarPath = "${pkg}/lib/midnight-onchain-runtime-v4-${pkg.version}.tgz";
-                libPath = "${pkg}/lib/node_modules/@midnightntwrk/onchain-runtime-v4";
+                tarPath = "${pkg}/lib/midnight-onchain-runtime-v5-${pkg.version}.tgz";
+                libPath = "${pkg}/lib/node_modules/@midnightntwrk/onchain-runtime-v5";
               };
             };
           };
