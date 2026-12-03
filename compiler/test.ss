@@ -797,7 +797,7 @@ groups than for single tests.
                       "import { secp256k1 } from '@noble/curves/secp256k1.js';\n"
                       "import { p256 } from '@noble/curves/nist.js';\n"
                       "import { ed25519 } from '@noble/curves/ed25519.js';\n"
-                      "import { startContract, flushProofChecks } from './util.js';\n"
+                      "import { startContract, flushProofChecks, loadEditedModule } from './util.js';\n"
                       "import { TestChain } from './ccc-util.js';\n"
                       "import { describe, expect, test, afterEach } from 'vitest';\n"
                       "\n"
@@ -66301,6 +66301,10 @@ groups than for single tests.
   (test
     "test-center/compact/threading.compact"
     (stage-javascript "test-center/ts/threading-hacky.ts"))
+
+  (test
+    "test-center/compact/constant-cast-bound.compact"
+    (stage-javascript "test-center/ts/js-bypass/constant-cast-bound.ts"))
 
   (test
     "test-center/composable/Recursion/Single/Self.compact"

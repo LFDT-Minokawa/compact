@@ -1,0 +1,77 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// 	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Casts of compile-time constants above the target maximum, in five forms. The generated
+// JavaScript refuses each one, so the circuit must refuse the same call. Each *_over_max circuit
+// writes its own ledger field. The *_at_max circuits keep their casts in range.
+// Tested by test-center/ts/js-bypass/constant-cast-bound.ts.
+import CompactStandardLibrary;
+
+enum Role { user, operator, admin }
+
+export ledger fieldValue: Field;
+export ledger bytesValue: Field;
+export ledger enumMismatch: Boolean;
+export ledger jubjubEnumValue: Field;
+export ledger jubjubBooleanValue: Field;
+
+circuit to_u8(x: Field): Uint<8> {
+    return x as Uint<8>;
+}
+
+// Field -> Uint<8>: 1000 > 255, on a conditional path.
+export circuit set_field_cast_over_max(b: Boolean): [] {
+    if (disclose(b)) {
+        fieldValue = to_u8(1000 as Field) as Field;
+    }
+}
+
+// Field -> enum: 7 > 2, the largest Role value.
+export circuit set_enum_cast_over_max(): [] {
+    enumMismatch = ((7 as Field) as Role) != Role.admin;
+}
+
+// Bytes -> Uint<8>: Bytes[1, 2] is 513 > 255.
+export circuit set_bytes_cast_over_max(): [] {
+    bytesValue = (Bytes[1, 2] as Uint<8>) as Field;
+}
+
+// JubjubScalar from an enum -> Uint<1>: Role.admin is 2 > 1.
+export circuit set_jubjub_enum_cast_over_max(b: Boolean): [] {
+    if (disclose(b)) {
+        jubjubEnumValue = ((Role.admin as JubjubScalar) as Uint<1>) as Field;
+    }
+}
+
+// JubjubScalar from a Boolean -> Uint<0..1>: true is 1 > 0.
+export circuit set_jubjub_boolean_cast_over_max(b: Boolean): [] {
+    if (disclose(b)) {
+        jubjubBooleanValue = ((true as JubjubScalar) as Uint<0..1>) as Field;
+    }
+}
+
+// Field -> Uint<8>: 255 is the maximum, so the cast succeeds.
+export circuit set_field_cast_at_max(): Uint<8> {
+    const value = to_u8(255 as Field);
+    fieldValue = value as Field;
+    return value;
+}
+
+// JubjubScalar from an enum -> Uint<1>: Role.operator is 1, the maximum.
+export circuit set_jubjub_cast_at_max(): Uint<1> {
+    const value = (Role.operator as JubjubScalar) as Uint<1>;
+    jubjubEnumValue = value as Field;
+    return value;
+}

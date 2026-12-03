@@ -15,6 +15,8 @@
 
 import * as ocrt from '@midnightntwrk/onchain-runtime-v4';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   CircuitContext,
   createConstructorContext,
@@ -105,6 +107,42 @@ export const flushProofChecks = async (): Promise<void> => {
   const rejected = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (rejected) throw rejected.reason;
 }
+
+/** A text edit to a generated `index.js`. A string pattern matches literally; a RegExp needs the `g` flag. */
+export type JavascriptEdit = { pattern: string | RegExp; replacement: string; count: number };
+
+/**
+ * Loads a copy of `module` with `edits` applied to its generated `index.js`, saved as
+ * `index.<name>.js`. The ZKIR is not copied, so proof checks still run against the compiled circuit.
+ * A test uses this to send what a caller who skips the generated JavaScript can send. Each pattern
+ * must match exactly `count` times, so a codegen change fails the test instead of silently leaving
+ * the JavaScript as it was.
+ */
+export const loadEditedModule = async <M extends { contractDir: string }>(
+  module: M,
+  name: string,
+  edits: JavascriptEdit[],
+): Promise<M> => {
+  const source = fs.readFileSync(path.join(module.contractDir, 'contract', 'index.js'), 'utf-8');
+  const edited = edits.reduce((text, { pattern, replacement, count }) => {
+    if (pattern instanceof RegExp && !pattern.global) {
+      throw new Error(`edit pattern ${pattern} needs the g flag`);
+    }
+    const found = typeof pattern === 'string'
+      ? text.split(pattern).length - 1
+      : (text.match(pattern) ?? []).length;
+    if (found !== count) {
+      throw new Error(`edit pattern ${pattern} matched ${found} times in index.js, expected ${count}`);
+    }
+    return typeof pattern === 'string'
+      ? text.split(pattern).join(replacement)
+      : text.replace(pattern, replacement);
+  }, source);
+  const editedPath = path.resolve(module.contractDir, 'contract', `index.${name}.js`);
+  fs.writeFileSync(editedPath, edited);
+  const loaded = await import(/* @vite-ignore */ pathToFileURL(editedPath).href);
+  return { ...loaded, contractDir: module.contractDir };
+};
 
 export const startContract = async <
   PS,
