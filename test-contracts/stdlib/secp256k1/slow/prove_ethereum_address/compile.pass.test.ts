@@ -15,6 +15,6 @@
 
 import { defineCompileTest } from '@test/compact-test';
 
-// Provable, so hashing a curve point has to survive zkir v3. This would catch
+// Provable, so hashing a curve point has to survive zkir v4. This would catch
 // compact#612 coming back.
 export default defineCompileTest(import.meta.url);

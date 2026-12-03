@@ -35,7 +35,7 @@
           (save-contract-info-passes)
           (typescript-passes)
           (circuit-passes)
-          (zkir-v3-passes)
+          (zkir-v4-passes)
           (manifest-passes))
 
   (define-condition-type &pass-name &condition
@@ -147,16 +147,16 @@
                         (with-target-ports
                           (map (lambda (sym) (cons sym (format "zkir/~a.zkir" sym)))
                                proof-circuit-name*)
-                          (run-passes zkir-v3-passes circuit-ir))
+                          (run-passes zkir-v4-passes circuit-ir))
                         (unless (null? (pending-conditions)) (raise (make-halt-condition)))
                         (unless (skip-zk)
-                          (if (zero? (system "command -v zkir-v3 > /dev/null"))
+                          (if (zero? (system "command -v zkir-v4 > /dev/null"))
                               ;; If we have zero circuits, the zkir directory won't exist,
                               ;; and zkir will fail to read it. Skip in that case silently.
                               (when (file-exists? (format "~a/zkir" output-directory-pathname))
                                 ;; TODO: Properly string escape!
                                 (let ([res (system (format "exec ~a compile-many '~a/zkir' '~a/keys'"
-                                                     "zkir-v3"
+                                                     "zkir-v4"
                                                      output-directory-pathname
                                                      output-directory-pathname))])
                                   (unless (zero? res)

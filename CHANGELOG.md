@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.37.100, language 0.29.0, runtime 0.22.100]
+
+### Changed
+
+- The compiler now emits ZKIR 4.0 in place of ZKIR 3.1.  The circuits
+  themselves are unchanged, but ZKIR 4 is not compatible with ZKIR 3, and a
+  circuit's ZKIR 4 keys differ from its ZKIR 3 keys.
+
+  **Contracts compiled with this version need a ledger 10 network and its proof
+  server.**  Ledger 10 still proves and verifies contracts compiled to ZKIR 3
+  with their existing keys, so a deployed contract keeps working without being
+  recompiled.  Moving a deployed contract to ZKIR 4 means recompiling it, and
+  then installing its new verifier keys or redeploying it.
+
+  Installing a contract's ZKIR 4 verifier keys breaks cross-contract calls from
+  applications that still supply its ZKIR 3 build, even while its ZKIR 3 keys
+  remain installed: the runtime checks a callee against the newest key of each
+  circuit, which is the only one the ledger's JavaScript API exposes.  Such an
+  application must make its module provider return the contract's ZKIR 4 build,
+  and supply that build's proving keys and ZKIR.  The calling contract itself
+  does not need recompiling: its own circuits can keep their ZKIR 3 keys.
+
+- The key-generation binary shipped with the compiler is now `zkir-v4`, from
+  midnight-zkir `zkir-4.0.0-rc.2`, in place of `zkir-v3`.
+
+- The runtime depends on `@midnightntwrk/onchain-runtime-v5` (`5.0.0-rc.0`,
+  from ledger `10.1.0.0-rc.0`) in place of `@midnightntwrk/onchain-runtime-v4`,
+  so the ledger types it re-exports, such as `StateValue` and `ContractState`,
+  now come from v5.
+
 ## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
 
 This release includes all changes for compiler versions in the range between

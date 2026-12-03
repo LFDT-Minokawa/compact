@@ -94,7 +94,7 @@
   (define (print-ledger-version)
     (fprintf (current-output-port)
              "~a\n"
-             (cdr (assoc "zkir-v3" ledger-version-strings))))
+             (cdr (assoc "zkir-v4" ledger-version-strings))))
 
   (define (check-pathname pathname)
     (when (and (>= (string-length pathname) 1)
