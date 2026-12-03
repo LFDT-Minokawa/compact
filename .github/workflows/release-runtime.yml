@@ -17,8 +17,9 @@
 #     gh workflow run push-npm-package.yml --repo midnight-ntwrk/artifacts \
 #       -f library=compact-runtime -f version=<version> -f use_legacy_behavior=false
 #   (that workflow `npm pack`s this package from GitHub Packages and republishes
-#   it to npmjs.org, deriving the same dist-tag and leaving `latest` on the last
-#   stable release).
+#   it to npmjs.org as @midnight-ntwrk/compact-runtime, then also publishes it as
+#   @midnightntwrk/compact-runtime, deriving the same dist-tag and leaving `latest`
+#   on the last stable release).
 name: Release publish of compact-runtime
 
 on:
@@ -129,5 +130,6 @@ jobs:
 
           echo ""
           echo "Next step -- promote to public npmjs.org from midnight-ntwrk/artifacts:"
+          echo "  (publishes both @midnight-ntwrk and @midnightntwrk; verify both on npmjs.org)"
           echo "  gh workflow run push-npm-package.yml --repo midnight-ntwrk/artifacts \\"
           echo "    -f library=compact-runtime -f version=${VERSION} -f use_legacy_behavior=false"
