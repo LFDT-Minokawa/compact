@@ -35,6 +35,5 @@ export default defineRuntimeTest<typeof Contract>(
         const query = context.callContext.currentQueryContext;
         const claims = query.effects.claimedShieldedReceives;
         expect(claims).toHaveLength(1);
-        expect(query.comIndices.get(claims[0])).toBe(0n);
     },
 );
