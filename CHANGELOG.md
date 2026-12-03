@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.37.106, language 0.29.104, runtime-v1 0.22.103, runtime-v2 0.22.105]
+
+Fixes for various issues.
+
 ## [Toolchain 0.37.105, language 0.29.103, runtime-v1 0.22.102, runtime-v2 0.22.104]
 
 ### Changed
@@ -111,6 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   In TypeScript, a `NumberedSet` field is an object with a `read()` method,
   rather than a getter as for `Counter`, and iterating over a `NumberedSet` value
   yields `[element, number]` pairs, rather than just elements as for `Set`.
+
 ## [Toolchain 0.37.102, language 0.29.100, runtime-v1 0.22.101, runtime-v2 0.22.102]
 
 ### Added

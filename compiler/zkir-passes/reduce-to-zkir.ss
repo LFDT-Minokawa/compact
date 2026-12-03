@@ -235,7 +235,11 @@
              (cons `(ec_mul_generator ,(car var-name*) ,(car triv*)) instr*)]
             [(hashToCurve)
              (assert (= (length var-name*) 1))
-             (cons `(hash_to_curve ,(car var-name*) ,triv* ...) instr*)]
+             ;; The hash_to_curve gate takes no alignment but its inputs must be field values,
+             ;; therefore native values are encoded first, as for the persistent_hash gate.
+             (let-values ([(alignment* triv* instr*)
+                           (circuit-alignment-for src (arg->alignment arg* 0) triv* instr*)])
+               (cons `(hash_to_curve ,(car var-name*) ,triv* ...) instr*))]
             [(inv)
              (assert (= (length var-name*) 1))
              (cons `(inv ,(car var-name*) ,(car triv*)) instr*)]
@@ -273,10 +277,10 @@
                    [alignment* (append (arg->alignment arg* 1) (arg->alignment arg* 0))]
                    [bytes (make-temp-id src 'bytes)])
                (let-values ([(alignment* triv* instr*)
-                             (circuit-alignment-for src alignment* triv* instr*)])
+                             (circuit-alignment-for src alignment* var* instr*)])
                  (cons*
                    `(bytes_into_natives (,(reverse var-name*) ...) ,bytes)
-                   `(persistent_hash ,bytes (,alignment* ...) ,var* ...)
+                   `(persistent_hash ,bytes (,alignment* ...) ,triv* ...)
                    instr*)))]
             [(persistentHash)
              (assert (= (length var-name*) 2))
@@ -308,13 +312,20 @@
                    instr*)))]
             [(transientCommit)
              (assert (= (length var-name*) 1))
-             ;; The last input needs to be moved first.
+             ;; The last input needs to be moved first.  The transient_hash gate takes no
+             ;; alignment but its inputs must be field values, therefore native values are
+             ;; encoded first, as for the persistent_hash gate.
              (let ([var* (syntax-case triv* ()
-                           [(a ... b) #'(b a ...)])])
-               (cons `(transient_hash ,(car var-name*) ,var* ...) instr*))]
+                           [(a ... b) #'(b a ...)])]
+                   [alignment* (append (arg->alignment arg* 1) (arg->alignment arg* 0))])
+               (let-values ([(alignment* triv* instr*)
+                             (circuit-alignment-for src alignment* var* instr*)])
+                 (cons `(transient_hash ,(car var-name*) ,triv* ...) instr*)))]
             [(transientHash)
              (assert (= (length var-name*) 1))
-             (cons `(transient_hash ,(car var-name*) ,triv* ...) instr*)]
+             (let-values ([(alignment* triv* instr*)
+                           (circuit-alignment-for src (arg->alignment arg* 0) triv* instr*)])
+               (cons `(transient_hash ,(car var-name*) ,triv* ...) instr*))]
             [(upgradeFromTransient)
              (assert (= (length var-name*) 2))
              (cons*

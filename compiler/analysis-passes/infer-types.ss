@@ -2056,11 +2056,46 @@
                                     (eqv? len2 64)))])
                         `(cast-from-bytes ,src ,target-type ,len2 ,expr))]
                   [(tenum ,src2 ,enum-name ,elt-name ,elt-name* ...)
-                   `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                   (strict-nanopass-case (Ltypes Field-Type) ftype1
+                     [(field-native)
+                      `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                     [(field-base ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub) (assert cannot-happen)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])]
+                     [(field-scalar ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub)
+                         `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])])]
                   [(tboolean ,src2)
-                   `(if ,src ,expr
-                        (safe-cast ,src ,target-type (tunsigned ,src 1) (quote ,src 1))
-                        (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0)))])]
+                   (strict-nanopass-case (Ltypes Field-Type) ftype1
+                     [(field-native)
+                      `(if ,src ,expr
+                           (safe-cast ,src ,target-type (tunsigned ,src 1) (quote ,src 1))
+                           (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0)))]
+                     [(field-base ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub) (assert cannot-happen)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])]
+                     [(field-scalar ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub)
+                         ;; This needs to be `cast-to-field` (`safe-cast` would be eliminated)
+                         ;; because Uint types and JubjubScalar are different types in ZKIR and we
+                         ;; need an opportunity to convert them in the backend.
+                         `(if ,src ,expr
+                              (cast-to-field ,src ,ftype1 (tunsigned ,src 1) (quote ,src 1))
+                              (cast-to-field ,src ,ftype1 (tunsigned ,src 0) (quote ,src 0)))]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])])])]
               [(tbytes ,src1 ,len1)
                (T source-type
                   [(tfield ,src2 ,ftype2)
