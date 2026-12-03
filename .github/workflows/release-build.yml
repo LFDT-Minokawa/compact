@@ -35,7 +35,6 @@ on:
         description: 'Include release notes in zipped files'
         required: true
         type: boolean
-        default: true
       release_notes_file:
         description: 'Path to release notes file'
         required: false
