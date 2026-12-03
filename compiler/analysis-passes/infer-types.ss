@@ -1890,11 +1890,19 @@
                                     (eqv? len2 64)))])
                         `(cast-from-bytes ,src ,target-type ,len2 ,expr))]
                   [(tenum ,src2 ,enum-name ,elt-name ,elt-name* ...)
-                   `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                   (and (nanopass-case (Ltypes Field-Type) ftype1
+                          [(field-native) #t]
+                          [(field-scalar (curve-jubjub)) #t]
+                          [else #f])
+                        `(cast-from-enum ,src ,target-type ,source-type ,expr))]
                   [(tboolean ,src2)
-                   `(if ,src ,expr
-                        (safe-cast ,src ,target-type (tunsigned ,src 1) (quote ,src 1))
-                        (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0)))])]
+                   (and (nanopass-case (Ltypes Field-Type) ftype1
+                          [(field-native) #t]
+                          [(field-scalar (curve-jubjub)) #t]
+                          [else #f])
+                        `(if ,src ,expr
+                             (safe-cast ,src ,target-type (tunsigned ,src 1) (quote ,src 1))
+                             (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0))))])]
               [(tbytes ,src1 ,len1)
                (T source-type
                   [(tfield ,src2 ,ftype2)

@@ -79677,6 +79677,191 @@ groups than for single tests.
         ))
     )
 
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FCurve25519Base: Curve25519Base;"
+      "export circuit test(b: Boolean): [] {"
+      "  FCurve25519Base = disclose(b) as Curve25519Base;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 21" "cannot cast from type ~a to type ~a" ("Boolean" "Curve25519Base")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FCurve25519Scalar: Curve25519Scalar;"
+      "export circuit test(b: Boolean): [] {"
+      "  FCurve25519Scalar = disclose(b) as Curve25519Scalar;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 23" "cannot cast from type ~a to type ~a" ("Boolean" "Curve25519Scalar")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FSecp256k1Base: Secp256k1Base;"
+      "export circuit test(b: Boolean): [] {"
+      "  FSecp256k1Base = disclose(b) as Secp256k1Base;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 20" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256k1Base")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FSecp256k1Scalar: Secp256k1Scalar;"
+      "export circuit test(b: Boolean): [] {"
+      "  FSecp256k1Scalar = disclose(b) as Secp256k1Scalar;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 22" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256k1Scalar")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FSecp256r1Base: Secp256r1Base;"
+      "export circuit test(b: Boolean): [] {"
+      "  FSecp256r1Base = disclose(b) as Secp256r1Base;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 20" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256r1Base")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FSecp256r1Scalar: Secp256r1Scalar;"
+      "export circuit test(b: Boolean): [] {"
+      "  FSecp256r1Scalar = disclose(b) as Secp256r1Scalar;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 22" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256r1Scalar")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FJubjubScalar: JubjubScalar;"
+      "export circuit test(b: Boolean): [] {"
+      "  FJubjubScalar = disclose(b) as JubjubScalar;"
+      "}"
+      )
+    (succeeds)
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FCurve25519Base: Curve25519Base;"
+      "enum E { a, b, c };"
+      "export circuit test(e: E): [] {"
+      "  FCurve25519Base = disclose(e) as Curve25519Base;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 21" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Curve25519Base")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FCurve25519Scalar: Curve25519Scalar;"
+      "enum E { a, b, c };"
+      "export circuit test(e: E): [] {"
+      "  FCurve25519Scalar = disclose(e) as Curve25519Scalar;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 23" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Curve25519Scalar")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FSecp256k1Base: Secp256k1Base;"
+      "enum E { a, b, c };"
+      "export circuit test(e: E): [] {"
+      "  FSecp256k1Base = disclose(e) as Secp256k1Base;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 20" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256k1Base")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FSecp256k1Scalar: Secp256k1Scalar;"
+      "enum E { a, b, c };"
+      "export circuit test(e: E): [] {"
+      "  FSecp256k1Scalar = disclose(e) as Secp256k1Scalar;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 22" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256k1Scalar")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FSecp256r1Base: Secp256r1Base;"
+      "enum E { a, b, c };"
+      "export circuit test(e: E): [] {"
+      "  FSecp256r1Base = disclose(e) as Secp256r1Base;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 20" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256r1Base")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FSecp256r1Scalar: Secp256r1Scalar;"
+      "enum E { a, b, c };"
+      "export circuit test(e: E): [] {"
+      "  FSecp256r1Scalar = disclose(e) as Secp256r1Scalar;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 22" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256r1Scalar")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger FJubjubScalar: JubjubScalar;"
+      "enum E { a, b, c };"
+      "export circuit test(e: E): [] {"
+      "  FJubjubScalar = disclose(e) as JubjubScalar;"
+      "}"
+      )
+    (succeeds)
+    )
+
   (test ; Casts involving JubjubScalar.
     `(
       "import CompactStandardLibrary;"

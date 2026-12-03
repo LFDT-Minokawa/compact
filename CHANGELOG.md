@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
 
+### Fixed
+
+- Casting a `Boolean` or enumeration type to one of the foreign field types is
+  properly signaled as a static compiler error.  These casts were not intended
+  to work and were inadvertently allowed by the type checker.  They would fail
+  in an impure circuit with a internal error.  This is a **breaking** bug fix
+  because circuits that would previously compile will now fail to compile.
+
+## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
+
 This release includes all changes for compiler versions in the range between
 0.36.100 and 0.37.0; language versions in the range between 0.28.100 and 0.29.0;
 and Compact runtime versions in the range between 0.21.100 and 0.22.0.
