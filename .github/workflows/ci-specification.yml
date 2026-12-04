@@ -18,9 +18,9 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         name: Cache cabal packages
         id: cache-cabal
         with:
@@ -32,7 +32,7 @@ jobs:
           key: ${{ runner.os }}-cabal-packages
 
       - name: Set up Haskell (GHC and Cabal)
-        uses: haskell-actions/setup@cd0d9bdd65b20557f41bea4dbe43d0b5fbbfe553 # v2.11.0
+        uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
         with:
           ghc-version: "9.4.8"
           cabal-version: "3.10.3.0"
@@ -48,37 +48,44 @@ jobs:
           cabal run
 
       - name: Set up Agda
+        working-directory: ${{ runner.temp }}
         run: |
-          cabal update
-          test -e ~/.cabal/bin/agda || cabal install Agda
-
+          curl --fail --location --silent --show-error --output agda.tar.xz \
+            https://github.com/agda/agda/releases/download/v2.8.0/Agda-v2.8.0-linux.tar.xz
+          echo '824081b8dcbe431289a50ac6bd83e451f390c51c3884ac7a8c4a5c0df2632faf  agda.tar.xz' | sha256sum --check
+          mkdir agda-bin
+          tar -xJf agda.tar.xz -C agda-bin agda
+          echo "$RUNNER_TEMP/agda-bin" >> "$GITHUB_PATH"
 
       - name: Check Agda Version
         run: agda --version
 
       - name: Checkout agda-stdlib-meta repo
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: agda/agda-stdlib-meta
+          ref: v2.3
           path: agda-stdlib-meta
           
       - name: Checkout agda-stdlib repo
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: agda/agda-stdlib
           ref: v2.3
           path: agda-stdlib
 
       - name: Checkout agda-stdlib-classes repo
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: agda/agda-stdlib-classes
+          ref: v2.3
           path: agda-stdlib-classes
 
       - name: Checkout iog-agda-prelude repo
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: input-output-hk/iog-agda-prelude
+          ref: ea68a1155976dd0ae9423632e108836e8956ebe6 # Compatible with standard-library 2.3
           path: iog-agda-prelude
 
       - name: Set agda configuration

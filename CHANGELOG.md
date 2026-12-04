@@ -5,6 +5,784 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
+
+This release includes all changes for compiler versions in the range between
+0.36.100 and 0.37.0; language versions in the range between 0.28.100 and 0.29.0;
+and Compact runtime versions in the range between 0.21.100 and 0.22.0.
+
+## [Toolchain 0.36.113, language 0.28.102, runtime 0.21.105]
+
+### Fixed
+
+- A cast of a constant `Field` or `Bytes` value to a `Uint` or enum type are
+  preserved when the constant is out-of-range.
+
+### Changed
+
+- Reporting of duplicate parameter names has been improved, specifically when
+  a pattern name conflicts with one of the non-pattern formal parameters.
+- Tracking of witness data through ledger calls involving ADTs is stricter
+  with nested Map accesses.  This is a breaking change because it can identify
+  additional undeclared disclosures.
+- Checking of shielded coin claims is now stricter.  This is a breaking change
+  because some calls that previously succeeded can now fail.
+- The arguments to a structure construction form were previously evaluated
+  in field order and are now evaluated in lexical order.  This is technically
+  a breaking change but unlikely to affect any contracts in practice.
+
+### Internal notes
+
+- Simplified the cast of `Uint` to `Boolean`.
+- Improved handling of certain constants in resolve-indices/simplify.
+- The frontend renames block locals to avoid conflicts in future passes.
+- Fixed a fab size computation error.
+
+## [Toolchain 0.36.112, language 0.28.101, runtime 0.21.104]
+
+### Changed
+
+- Pulls in onchain-runtime 4.0.2 and updates `zkir-v3-wasm` input to match
+  `zkir-v3`.
+
+## [Toolchain 0.36.111, language 0.28.101, runtime 0.21.103]
+
+### Changed
+
+- The compiler now complains if the constructor attempts to call an operation
+  that requires the contract's state to be already initialized. This includes some
+  natives and some ledger operations as listed in Compact language reference.
+  
+### Internal notes
+
+- There is now a single pass (`reject-constructor-forbidden-ops`) that
+  rejects some operations in the constructor, including contract calls, event emits,
+  and calls to forbidden ledger operations or natives.
+- To determine if an operation is forbidden in the constructor,
+  natives and ledgger operation now use
+  `(allowed-in-constructor b)` where `b` is a boolean literal in
+  `midnight-natives.ss` and `midnight-ledger.ss`, respectively
+- The `ledger-adt.mdx` spells out which operations cannot be called in a constructor
+  and is directly generated from `midnight-ledger.ss` upon running `./compiler/go`.
+  However, for the natives, this is documented manually in
+  `CompactStandardLibrary/exports.md`.
+
+## [Toolchain 0.36.110, language 0.28.100, runtime 0.21.103]
+
+### Fixed
+
+There are fixes for three small issues.
+
+- `sha512` now rejects inputs that contain opaque types.  This matches the other
+  byte-oriented hashing functions in the standard library (`persistentHash`,
+  `persistentCommit`, and `keccak256`).  `sha512` was inadvertently omitted from
+  the list.
+
+- The Compact runtime descriptor for `enum` types had a bug in `fromValue`
+  (deserialization).  The JS left shift uses the right operand mod 32.  This
+  function is hardened so that it (1) rejects encodings that are too long
+  outright, and (2) multiplies instead of bit shifting.  This issue could not be
+  triggered by a valid encoding of an enum unless it had more than 2^32
+  elements.
+
+- The Compact runtime used the `Field` descriptor for `JubjubScalar`.  This
+  allows encoding and decoding values outside the `JubjubScalar` range.  The
+  compiler is careful to avoid allowing such values but the runtime descriptor
+  did not prevent them.  A proper descriptor is implemented that rejects invalid
+  values on both encoding and decoding.
+
+## [Toolchain 0.36.109, language 0.28.100, runtime 0.21.102]
+
+### Added
+
+- The Compact language now allows casts in both directions between
+  `JubjubScalar` and `Bytes<32>`.  These follow the same rules as the foreign
+  field casts: casts to `Bytes<32>` cannot fail because every `JubjubScalar`
+  value is representable, and casts to `JubjubScalar` will reduce modulo the
+  field order if the represented value is too big.
+
+### Fixed
+
+- Serialization and deserialization of `JubjubScalar` failed, because they tried
+  to use `Bytes<32>` casts that were not supported in the language.  This change
+  fixes GitHub [issue #938](https://github.com/LFDT-Minokawa/compact/issues/938)
+  by adding the casts to the language rather than adding an internal-only
+  conversion facility.  This fits with the longer-term plan to make the
+  available casts more systematic and less ad hoc.
+
+## [Toolchain 0.36.108, language 0.28.0, runtime 0.21.102]
+
+### Fixed
+
+- Fix for GitHub [issue #943](https://github.com/LFDT-Minokawa/compact/issues/943).
+  A bug in `inline-circuits` could result in an internal error for calls to
+  `serialize` with certain deeply nested structures.
+
+## [Toolchain 0.36.107, language 0.28.0, runtime 0.21.102]
+
+### Changed
+
+- The standard library documentation for `serialize` and `deserialize` is
+  expanded to actually describe what is implemented and what programmers can and
+  should rely on.
+- There is a cosmetic change to the parameter name `x` to be more informative:
+  `value` for `serialize` and `bytes` for `deserialize`.  This was reflected in
+  the implementation in `midnight-natives.ss` for clarity.  This actually causes
+  a change in generated JS code so the compiler version is incremented.
+
+## [Toolchain 0.36.106, language 0.28.0, runtime 0.21.102]
+
+### Fixed
+
+- The compiler's check that exported circuits cannot modify `sealed` ledger
+  fields now looks inside tuple and vector literals and the arguments of `map`
+  and `fold`, including `for` loops over a computed vector.  Fixes issue
+  [#932](https://github.com/LFDT-Minokawa/compact/issues/932).
+
+## [Toolchain 0.36.105, language 0.28.0, runtime 0.21.102]
+
+### Fixed
+
+- Compact JavaScript runtime now treats every hex spelling of a contract
+  address as one contract. `createCircuitContext` and `crossContractCall` used
+  to key per-contract state and the re-entrancy guard by the address as it was
+  spelled, so a call into a contract that was already executing was not refused
+  when the two spellings differed in case, and ran against a second copy of
+  that contract's state. Both now use the lowercase spelling.
+
+### Changed
+
+- `createCircuitContext` rejects a `contractAddress` that is not a contract
+  address with a `CompactError`.
+
+### Added
+
+- The Compact runtime exports `canonicalContractAddress`, which checks that a
+  value is a contract address and returns its lowercase spelling.
+
+## [Toolchain 0.36.104, language 0.28.0, runtime 0.21.101]
+
+**This change was already released as 0.36.1.**
+
+### Fixed
+
+- Fix for [issue #616](https://github.com/LFDT-Minokawa/compact/issues/616).
+  This was an upstream bug in the ZKIR key-generation binary, it is fixed by
+  updating our ZKIR dependency version 3.2.1 which contains the fix.
+
+- Fix for [issue #856](https://github.com/LFDT-Minokawa/compact/issues/856).
+  A partial fix was made but it contained a bug that still triggered a typecheck
+  failure.
+
+## [Toolchain 0.36.103, language 0.28.0, runtime 0.21.101]
+
+### Fixed
+
+- Compact JavaScript runtime now accepts a shielded coin whose value does not
+  fit in 64 bits. It used to reject one when it created or looked up the coin's
+  commitment, although `ShieldedCoinInfo.value` is a `Uint<128>`, so a circuit
+  that received, merged or sent such a coin through the standard library failed
+  before it could be proven.
+
+## [Toolchain 0.36.102, language 0.28.0, runtime 0.21.100]
+
+### Fixed
+
+- The compiler no longer fails with an internal error when a circuit calls
+  `resetToDefault()` on a `MerkleTree` or `HistoricMerkleTree` of depth in
+  `[16, 32]`, or stores a default tree of such a depth in a `Map` with
+  `insertDefault()` or `insert()`.
+
+## [Toolchain 0.36.101, language 0.28.0, runtime 0.21.100]
+
+### Fixed
+
+- Compact JavaScript runtime now keeps a leading U+FEFF when it reads an
+  `Opaque<'string'>` value. It used to drop the character as a byte order
+  mark, so the string no longer matched the bytes stored on the ledger, and a
+  circuit that returned it, wrote it back, compared it with another string or
+  used it as a map key could not be proven.
+
+## [Toolchain 0.36.100, language 0.28.0, runtime 0.21.0]
+
+### Changed
+
+- `zkir-v3-natives.ss` and `zkir-v3-library.compact` and the mechanism to pull them
+  within scope in `expand-modules-and-types` pass have been removed. They are now
+  simply included in `midnight-natives.ss` and `standard-library.compact`. This
+  changes the `sources` of generated sourcemap `contract/index.js.map` when a contract
+  uses a functionality that was previously in `zkir-v3-library.compact`.
+
+## [Toolchain 0.36.0, language 0.28.0, runtime 0.21.0]
+
+This release includes all changes for compiler versions in the range between
+0.35.100 and 0.36.0; language versions in the range between 0.27.100 and 0.28.0;
+and Compact runtime versions in the range between 0.20.100 and 0.21.0.
+
+## [Toolchain 0.35.114, language 0.27.100, runtime 0.20.104]
+
+### Fixed
+
+- The compiler no longer fails with an internal error when a circuit
+  subtracts a foreign field value from itself, such as `k - k` for a
+  `Secp256k1Scalar` `k`, including when the two operands become the same
+  only after inlining.  Fixes issue
+  [#866](https://github.com/LFDT-Minokawa/compact/issues/866).
+
+## [Toolchain 0.35.113, language 0.27.100, runtime 0.20.104]
+
+### Fixed
+
+- The compiler no longer fails with an internal error on a cast to a foreign
+  field type (`Secp256k1Base`, `Secp256k1Scalar`, `Secp256r1Base`,
+  `Secp256r1Scalar`, `Curve25519Base` or `Curve25519Scalar`) when the cast is a
+  constant, such as `(1 as Bytes<32>) as Secp256k1Base`, or when its result is
+  never used, such as a struct field that is never read.
+
+## [Toolchain 0.35.112, language 0.27.100, runtime 0.20.104]
+
+### Fixed
+
+- The compiler no longer fails with an internal error for `*` or `+` on
+  operands of a nominal `Uint` type whose result range equals the type's own
+  range, such as `x * y` where `x` and `y` have type `Bit` declared by
+  `new type Bit = Uint<1>`.  Fixes issue
+  [#881](https://github.com/LFDT-Minokawa/compact/issues/881).
+
+## [Toolchain 0.35.111, language 0.27.100, runtime 0.20.104]
+
+### Fixed
+
+- Casting `Secp256k1Base`, `Secp256k1Scalar`, `Secp256r1Base`,
+  `Secp256r1Scalar`, `Curve25519Base`, or `Curve25519Scalar` to a `Uint` type
+  is now reported as a type error instead of failing with an internal error.
+  Fixes issue [#880](https://github.com/LFDT-Minokawa/compact/issues/880).
+- Casting any field type other than `Field`, including `JubjubScalar`, to an
+  enum type is now reported as a type error instead of failing with an
+  internal error.
+- Casting any field type other than `Field` to `Boolean` is now always a type
+  error. These casts used to be accepted in pure circuits, and failed when
+  compiled to a ZK circuit.
+
+## [Toolchain 0.35.110, language 0.27.100, runtime 0.20.104]
+
+### Changed
+
+- The `zkir-v3` binary shipped with the compiler now comes from the
+  midnight-zkir release candidate `zkir-3.2.0-rc.2`.
+
+## [Toolchain 0.35.109, language 0.27.100, runtime 0.20.104]
+
+### Changed
+
+- Every circuit declared in a contract type must have a proof, since a
+  cross-contract call is matched by the ledger against the called circuit's
+  proof. Marking a circuit declaration in a contract type `pure` is now a
+  compile-time error, since a pure circuit has no proof.
+  A `contract implements` declaration is likewise rejected when the
+  implementing circuit is declared `pure`. The arguments of every cross-contract
+  call must be disclosed and the exemption for calls declared `pure` is gone with
+  the declarations.
+- `compact-runtime`: conformance of a resolved module checks that every declared
+  circuit is implemented by a provable circuit (the `Provability` check) and
+  nothing about purity. The `PureInterfaceCircuit` failure kind and the `Purity`
+  conformance check are removed, as are the `pure` field of
+  `InterfaceCircuitDeclaration` and the never-read `pureCircuits` field of
+  `Module` (with the `PureCircuit` and `PureCircuits` types); `CircuitSignature`
+  keeps its `pure` field as information. The compiler no longer emits `pure` for
+  the circuits of a contract type in `declaredInterfaces` or in
+  `contract-info.json`.
+
+### Fixed
+
+- An exported circuit whose only public effect is a cross-contract call on an
+  address that is not read from the ledger (for example, an argument) now gets
+  a ZKIR and a verifier key. Previously the call's claim was emitted without a
+  proof to cover it, so the circuit could not be submitted or called.
+- A program that declares a contract type no longer has to import
+  `CompactStandardLibrary` for its cross-contract calls to compile. The call's
+  claim is made on the library's `kernel`, and without the import the compiler
+  failed with an internal error once the calling circuit needed a proof.
+
+## [Toolchain 0.35.108, language 0.27.0, runtime 0.20.103]
+
+### Fixed
+
+- The compiler no longer fails with an internal error when a circuit needs a
+  default value of type `Curve25519Base`, `Curve25519Scalar`, or
+  `Curve25519Point`, such as in `none<Curve25519Point>()` or the unused side
+  of an `Either`.  Fixes issue
+  [#868](https://github.com/LFDT-Minokawa/compact/issues/868).
+
+## [Toolchain 0.35.107, language 0.27.0, runtime 0.20.103]
+
+### Fixed
+
+- A cross-contract call's proof now binds the callee circuit named at the call
+  site. The compiler now emits the entry-point hash as a constant of the call
+  site.  Contracts that make cross-contract calls must be recompiled to get the
+  fix.
+
+## [Toolchain 0.35.106, language 0.27.0, runtime 0.20.102]
+
+- Fix issue [#847](https://github.com/LFDT-Minokawa/compact/issues/847).
+  When the witness-protect program encountered a tuple used as an array,
+  it used the first tuple value as a representative for all of the elements
+  of the the array, which when an atomic element is recognized as a Boolean
+  constant the actual value of which in some other elements might not have
+  the same Boolean value.
+
+## [Toolchain 0.35.105, language 0.27.0, runtime 0.20.102]
+
+### Removed
+
+- The ZKIR-v2 backend passes (`zkir-passes`) and the `--feature-zkir-v3` flag are
+  removed. The compiler now defaults to ZKIR-v3. Passing
+  `--feature-zkir-v3` is now an error. `--ledger-version` now always prints
+  the version of the `zkir-v3` dependency.
+  
+### Internal notes
+
+- For the devtool tests to pass, upon a final release of the toolchain,
+  the `tools/compact/output/compile/compact_help.txt` 
+  needs to be updated to drop `--feature-zkir-v3` flag.
+  
+## [Toolchain 0.35.104, language 0.27.0, runtime 0.20.102]
+
+### Fixed
+
+- Compact JavaScript runtime's conformance check for dynamically resolved
+  contract calls now recognizes the types `Secp256r1Base`, `Secp256r1Scalar`,
+  `Secp256r1Point`, `Curve25519Base`, `Curve25519Scalar` and
+  `Curve25519Point`. A call to a contract type that declares a circuit with
+  one of these types in its signature previously failed to resolve, reporting
+  the callee's module as unreadable, as though a newer compiler had built it.
+
+## [Toolchain 0.35.103, language 0.27.0, runtime 0.20.101]
+
+### Fixed
+
+- A circuit that returns a conditional expression whose else branch is `[]`,
+  such as `return b ? f() : [];`, now returns `[]` from the generated
+  JavaScript when the condition is false. It previously returned `undefined`.
+
+## [Toolchain 0.35.102, language 0.27.0, runtime 0.20.101]
+
+### Fixed
+
+- Compact JavaScript runtime's `assert` now returns `[]`, so a successful
+  `assert` produces the value `[]` in generated JavaScript, as the language
+  reference specifies. Wherever an assert's value was used, such as
+  `return assert(...)` or `[assert(...), x]`, it previously produced
+  `undefined`.
+- The compiler no longer fails with an internal error on a conditional
+  expression with an `assert` in one branch and a `[]` literal in the
+  other, such as `b ? assert(...) : []`.
+
+## [Toolchain 0.35.101, language 0.27.0, runtime 0.20.100]
+
+### Fixed
+
+- `serialize` and `deserialize` now work for values whose types are or contain
+  structural and nominal type aliases.
+
+- `serialize` and `deserialize` now raise an appropriate not-yet-implemented
+  exception when asked to operate on values whose types are or contain
+  `Secp256k1Point`, `Secp256r1Point`, or `Curve25519Point`.
+
+## [Toolchain 0.35.100, language 0.27.0, runtime 0.20.100]
+
+### Fixed
+
+- Compact JavaScript runtime now encodes every `Secp256k1Point` and
+  `Secp256r1Point` identity point the same way, with both coordinates 0,
+  whatever coordinates the JavaScript value carries.
+
+## [Toolchain 0.35.0, language 0.27.0, runtime 0.20.0]
+
+This release includes all changes for compiler versions in the range between
+0.34.100 and 0.35.0; language versions in the range between 0.26.100 and 0.27.0;
+and Compact runtime versions in the range between 0.19.100 and 0.20.0.
+
+## [Toolchain 0.34.113, language 0.26.106, runtime 0.19.106]
+
+### Changed
+
+- The `zkir-v3` binary shipped with the compiler now comes from the
+  midnight-zkir release candidate `zkir-3.1.0-rc.1`, whose binary encoding
+  puts every ZKIR 3.0 instruction and type where compactc 0.34.0 did and
+  appends the ZKIR 3.1 additions after them. The `zkir-v3` shipped since
+  0.34.103 put those additions in the middle, so a ZKIR 3.0 reader could not
+  decode the IR in its prover keys correctly. The release candidate also
+  restores the ZKIR 3.0 circuit for `encode` on `Bytes<32>`. Instruction
+  names and fields in `.zkir` files are unchanged.
+
+  **This change applies only with the flag `--feature-zkir-v3`.**
+
+### Fixed
+
+- `compactc --feature-zkir-v3 --ledger-version` prints the version of the
+  `zkir-v3` dependency, `zkir-3.1.0-rc.1`. Since 0.34.103 it printed the whole
+  `flake.nix` line declaring that dependency, because the version was read
+  from a `midnight-ledger/` URL and the dependency had moved to midnight-zkir.
+
+### Internal notes
+
+- `zkir-v3` and test-center's `zkir-v3-wasm` track the tag `zkir-3.1.0-rc.1`
+  rather than a revision.
+
+- The end-to-end smoke test also checks `--ledger-version` with
+  `--feature-zkir-v3`, and `LEDGER_VERSION_REGEX` is anchored, so output that
+  merely contains a version no longer passes.
+
+## [Toolchain 0.34.112, language 0.26.106, runtime 0.19.106]
+
+### Added
+
+- Compact reference and API documentation updates for the various new and modified
+  language features, including dynamic cross-contract calls and the new foreign
+  fields and points, plus various other documentation updates, corrections, and
+  clarifications.
+
+### Fixed
+
+- An issue in the type inferencer that could result in internal errors
+  rather than appropriately descriptive error messages for casts of foreign
+  field values to values of `Field` and `Uint` types.
+
+## [Toolchain 0.34.111, language 0.26.106, runtime 0.19.106]
+
+### Added
+
+- The standard library has a new circuit `secp256r1EcdsaVerify` that verifies
+  an ECDSA signature over the secp256r1 (also known as P256) curve and
+  returns a boolean value telling whether the verification succeeded.  Like
+  `secp256k1EcdsaVerify`, it asserts that the public key is not the identity.
+  A public key recovered off-circuit with the runtime's `secp256r1EcdsaRecover`
+  can now be verified in circuit.
+
+  **This feature requires the flag `--feature-zkir-v3`.**
+
+- The standard library has a new circuit `ed25519Verify<#n>` that verifies an
+  Ed25519 signature (RFC 8032) over an `n`-byte message and returns a boolean
+  value telling whether the verification succeeded.  The challenge is hashed
+  in-circuit with `sha512`.  It asserts that the public key is not the
+  identity.
+
+  **This feature requires the flag `--feature-zkir-v3`.**
+
+### Changed
+
+- Compiled contracts now also reject a `Curve25519Point` passed in from
+  JavaScript that is on the curve but outside the prime-order subgroup, that
+  is, one with a small-order component.  Circuits can only hold subgroup
+  points, so such a point used to be computed with off-circuit and then fail
+  at proving time; it is now a type error.  `isValidCurve25519Point` checks
+  subgroup membership as well.  secp256k1 and secp256r1 have cofactor 1, so
+  they need no such check.
+
+## [Toolchain 0.34.110, language 0.26.105, runtime 0.19.105]
+
+### Added
+
+- Add `secp256r1EcdsaRecover` to the Compact JavaScript runtime.  Given a
+  32-byte message hash, an ECDSA signature and a recovery id,
+  it returns the corresponding secp256r1 public key.
+
+  Recovery runs off-circuit, as it does for secp256k1.  The standard library
+  has no secp256r1 equivalent of `secp256k1EcdsaVerify` yet, so a recovered
+  secp256r1 key cannot be constrained in circuit.
+
+### Changed
+
+- Compiled contracts now reject invalid `Secp256k1Point`, `Secp256r1Point` and
+  `Curve25519Point` values passed in from JavaScript as circuit or constructor
+  arguments or as witness results.  A point is invalid if a coordinate is
+  outside the curve's base field, or if it is not on the curve. An
+  invalid point is now a type error instead of being computed with.
+
+## [Toolchain 0.34.109, language 0.26.105, runtime 0.19.104]
+
+### Added
+
+- `kernel.caller()` ledger operation returns the caller of a circuit invocation
+  as `Maybe<PublicAddress>`:
+  - `left(addr)` when called by contract `addr`;
+  - `right(addr)` when this is a top-level call and every unshielded input of
+    the containing intent is owned by user `addr` (their unshielded address);
+  - `none` otherwise, and always in a constructor.
+
+  The ledger derives the top-level value from the intent's unshielded inputs,
+  which the wallet adds when it balances the transaction, after the transcript
+  that read `caller` was fixed by proving. Off-chain execution records `none`
+  for a top-level call, so such a call fails on chain with a read mismatch
+  whenever the balanced intent's unshielded inputs all belong to one user.
+  `left(addr)` is reliable: the runtime sets the calling contract for callees
+  and the ledger gives a claiming contract precedence over the inputs. Until
+  an intent can explicitly set the top-level caller, read `kernel.caller()` only where
+  the call is known to come from a contract.
+- `PublicAddress` standard library type alias for
+  `Either<ContractAddress, UserAddress>`.
+
+## [Toolchain 0.34.108, language 0.26.104, runtime 0.19.104]
+
+### Added
+
+- There is one new cast available, from `Bytes<64>` to `Curve25519Scalar`.  The
+  semantics is the same as the other from-bytes casts for foreign fields---it
+  performs modular reduction by the field modulus of the value represented by
+  the byte vector.
+
+  **This feature requires the flag `--feature-zkir-v3`.**
+
+## [Toolchain 0.34.107, language 0.26.103, runtime 0.19.104]
+
+### Fixed
+
+- `compactc --version` now reports the release it was built from, including any
+  prerelease identifier and the commit. It previously reported only the
+  major.minor.bugfix triple, so every candidate for a release reported that release.
+
+  The version a build reports is now a fact about the build.
+  Builds that are not releases report `-dev`: the scheduled build
+  and the on-demand dev publish have no release to name, and a dev publish is
+  installable, so one reporting the same shape as a finished release could pass
+  for it. `-dev` sorts below every release of the same triple, so a version
+  check that wanted a release fails instead of passing. That is also the value
+  committed in `compiler/version-config.ss`, so a build nothing stamped cannot
+  pass for a release either.
+
+  The commit is reported beside the version rather than inside it --
+  `0.34.102-rc.2 (a1b2c3d4e 2026-09-10)` -- and is recorded in full in `contract-info.json` and
+  `contract-manifest.json` as a new `compiler-commit` field, leaving
+  `compiler-version` a valid semver string. That string is what gets pinned in
+  CI and compared by tooling, and semver build metadata is not reliably ignored
+  in comparison, so a version carrying it reads as a different version.
+
+  `compactc --version --verbose` reports `release`, `commit-hash`,
+  `commit-date`, `language-version` and `runtime-version` as separate fields,
+  so a script need not parse one out of the other and a bug report needs one
+  command rather than three. Fields the build did not record read `unknown`
+  rather than being dropped, so the set of fields does not depend on how the
+  compiler was built.
+
+  Release candidates still satisfy the same `pragma compiler_version`
+  constraints as the release they are candidates for.
+
+- The first of `--help`, `--version`, `--language-version`, `--ledger-version`
+  and `--runtime-version` on the command line is the one that acts. Flag
+  actions used to run mid-parse, so `--ledger-version --feature-zkir-v3`
+  reported the zkir-v2 ledger version -- the feature flag had not been seen
+  yet -- while the reverse order reported v3. Both orders now report v3.
+
+- `format-compact --version` and `fixup-compact --version` report the commit
+  and its date the same way as `compactc --version`: the three tools share one
+  version printer.
+
+## [Toolchain 0.34.106, language 0.26.103, runtime 0.19.104]
+
+### Added
+
+- The standard library now has support for `sha512` hashing.  The signature is
+  like `persistentHash` (that is, SHA-256) and `keccak256`, except that the
+  return type is `Bytes<64>`.  There is a corresponding function `sha512`
+  exported from the Compact runtime.
+
+  **This feature requires the flag `--feature-zkir-v3`.**
+
+## [Toolchain 0.34.105, language 0.26.102, runtime 0.19.103]
+
+### Added
+
+- The standard library now has support for the Curve25519 curve.  It exports two
+  new field types `Curve25519Base` and `Curve25519Scalar` and a new point type
+  `Curve25519Point`.  They are similer to the secp256k1 and secp256r1 foreign
+  curves, with the exception that the JavaScript point type does not have an
+  identity flag.  The curve is a twisted Edwards curve and the identity point is
+  `{ x: 0, y: 1 }`.
+
+  The fields and curve points support the same operations as the other foreign
+  fields and curve points.  The Compact runtime exports types, constants, and
+  functions analogous to the ones for the other foreign fields and curves.
+
+  **This feature requires the flag `--feature-zkir-v3`.**
+
+## [Toolchain 0.34.104, language 0.26.101, runtime 0.19.102]
+
+- Any call to the Compact standard library implementations of `jubjubSchnorrVerify`
+  and `secp256k1EcdsaVerify` that passes the identity point as the public key now
+  results in a failed assertion, because doing so is inherently unsafe.
+  This is a **breaking change**.
+
+## [Toolchain 0.34.103, language 0.26.100, runtime 0.19.102]
+
+### Added
+
+- The standard library now has support for the secp256r1 (also known as P256)
+  curve.  It exports two new field types, `Secp256r1Base` and `Secp256r1Scalar`,
+  and a new point type `Secp256r1Point`.  These behave exactly as the similar
+  secp256k1 curve.
+
+  The fields support equals and not-equals comparisons (not relational
+  comparisons) and the full set of arithmetic operations `+`, (binary) `-`, `*`,
+  `neg`, and `inv`.  The point cannot be constructed in Compact code but it has
+  accessors `secp256r1PointX` and `secp256r1PointY`.  The point type supports
+  `ecAdd`, `ecMul`, and `ecMulGenerator`.
+
+  The Compact runtime exports an interface `Secp256r1Point` for the point type.
+  The interface is identical to `Secp256k1Point`, with a read-only `identity`
+  boolean property to indicate the (additive) identity point.  There are also
+  descriptors and implementations of the arithmetic operations in the Compact
+  runtime.
+
+  The runtime also exports constants for the field modulus and the maximum field
+  values for the new field types.
+
+  **This feature requires the flag `--feature-zkir-v3`.**
+
+### Fixed
+
+- Fixed a bug in `default` values for secp256k1 field types in ZKIR.  A literal
+  0 was used, which has type `Scalar<BLS12-381>`, so the resulting ZKIR code was
+  not well-typed.  Instead, we need to cast that value (indirectly through
+  `Bytes<32>`) to the correct secp256k1 field type.
+
+### Removed
+
+- `SECP256K1_LOW_LIMB_BOUND` is removed.  It's purely an implementation detail that
+  does not need to be exposed by the runtime.  This feature was introduced in
+  Compact runtime 0.19.100, so it's not a breaking change with respect to the
+  released 0.19.0.
+
+## [Toolchain 0.34.102, language 0.26.0, runtime 0.19.101]
+
+### Fixed
+
+The `deserialize` operator now requires the byte representing a `Boolean`
+value to be either 0 or 1.
+
+## [Toolchain 0.34.101, language 0.26.0, runtime 0.19.101]
+
+### Added
+
+- Cross-contract calls now resolve their callee's implementation at run time
+  rather than importing it at compile time.
+  A caller no longer names the module implementing the contract deployed at the
+  call target: the application supplies one, and the runtime checks it against
+  both the caller's contract type and the chain before entering it. Deploying a
+  new implementation at an address no longer means recompiling its callers.
+- Every generated contract module gains two tables:
+  * `declaredInterfaces` — for each contract type the contract calls through,
+    the circuit signatures that type declares. Passed to `crossContractCall` at
+    the call site, because the descriptor lives in the caller's module and the
+    runtime is reached *from* it.
+  * `circuitSignatures` — one entry per external circuit name, carrying `pure`,
+    `provable`, `argumentTypes` and `resultType`. This is the callee side of
+    that comparison.
+    Both appear in the emitted `.d.ts`. The `expectedVk` table is unchanged, 
+    but is now checked past the called circuit — see below.
+- Adds the runtime machinery behind the above. New modules, all re-exported
+  from the package index:
+  * `providers.ts` — `ContractModuleProvider`, a user-supplied
+    `resolve(address)` returning a `ModuleThunk` for the module deployed there,
+    or `undefined` when the application has no binding for it. `resolve` is
+    synchronous and total; loading is deferred into the thunk.
+  * `module.ts` — `Module`, the exports the runtime needs from a callee, plus
+    `ContractCtor`, `ContractInstance`, `ProvableCircuit(s)`, `PureCircuit(s)`.
+  * `interface-descriptor.ts` — `SignatureType`, `InterfaceDescriptor`,
+    `CircuitSignature(s)`, `DeclaredInterfaces` and friends: the type language
+    the two emitted tables are written in.
+  * `conformance.ts` — `checkConformance` and `signatureTypesEqual`, which
+    compare a resolved module's signatures against the caller's contract type
+    under six rules (`Existence`, `Purity`, `Provability`, `Arity`,
+    `ArgumentType`, `ResultType`), plus `UnreadableSignature` for a type
+    constructor this runtime does not know.
+  * `verifier-key-hash.ts` — the branded `VerifierKeyHash` and
+    `isVerifierKeyHash` / `asVerifierKeyHash` / `verifierKeyHashOf`.
+  * `module-resolution.ts` — `ModuleResolutionError`, carrying a
+    `ModuleResolutionFailure` discriminated union with eleven kinds:
+    `ModuleProviderAbsent`, `PureInterfaceCircuit`, `OperationAbsent`,
+    `UnsupportedImplementation`, `ProviderThrew`, `NonconformantImplementation`,
+    `UnreadableModule`, `MalformedVerifierKeyHash`, `ImplementationMismatch`,
+    `ModuleLoadRejected` and `IncompleteModule`. A payload rather than an error
+    subclass, so it survives an application re-throwing through its own error
+    type. The last of these covers a module built before dynamic resolution: the
+    exports resolution reads are checked as the module loads, so a stale
+    artifact names itself instead of failing later as a type error inside
+    conformance checking.
+- Adds `CompactError.is`, which recognizes runtime errors and their subclasses
+  across duplicate installs of the package. A generated contract module resolves
+  its own copy of the runtime, so the copy that throws is not the copy an
+  application catches with, and `instanceof` fails.
+- Key agreement extends past the called circuit: its fingerprint is mandatory
+  and must match, and every other circuit present in both `expectedVk` and the
+  deployed operations must agree. One circuit is too weak a check, since two
+  versions of a contract agree on whatever they did not change; requiring the
+  module's whole set is too strong, since removing an entry point would make the
+  callee unusable for every other circuit.
+
+### Changed
+
+- **Breaking:** `createCircuitContext` takes a single `CircuitContextOptions`
+  object rather than eleven positional parameters. The two providers are grouped
+  under one optional `crossContract` member, so an execution either can make
+  cross-contract calls or cannot, with no half-provisioned combination in
+  between. `parentBlockHash` stays outside the group: it also reaches the VM's
+  block context.
+- **Breaking:** `crossContractCall` takes a `CrossContractCallOptions` object,
+  with two new required fields — `interfaceName` and `declaration`.
+- Conformance is checked before key agreement, so a module that does not
+  implement the contract type is diagnosed as such rather than as a key
+  mismatch.
+
+### Fixed
+
+- A coin commitment created before a cross-contract call is no longer lost when
+  the call returns. `createZswapOutput` recorded the commitment only on the live
+  call context, never on the per-address query-context map, so restoring the
+  caller rewound it and a later `update-with-coin-check` ledger op on that coin
+  failed with "Coin commitment not found". The same write-back also means a
+  second call into a contract resumes from the commitments its first turn made.
+
+### Removed
+
+- **Breaking:** the static dependency crawler, `contract-dependencies.ts`, and
+  its thirteen exports have been removed. These API elements have been used for
+  a while.
+- **Breaking:** generated contract modules no longer export
+  `contractReferenceLocations`, which existed to feed the dependency crawler.
+  It is gone from the emitted `.d.ts` as well.
+- **Breaking:** `ContractInterfaceMismatchError`, replaced by
+  `ModuleResolutionError` with an `ImplementationMismatch` failure.
+- **Breaking:** `reentrancyGuard`, from both `CrossContractInputs` and
+  `CircuitContext`. The guard is unconditional: the ledger can mis-apply a
+  re-entrant transcript, so there is no execution it is correct to skip it for.
+- **Breaking:** `isEncodedContractAddress`, which lost its last caller with the
+  dependency crawler.
+- The compiler no longer emits an import of the callee's module into a caller's
+  generated code, since that is what the provider now supplies.
+
+### Internal notes
+
+- The compiler's `print-contract-header` no longer takes `contract-type*`, and
+  `contract-import-binding`, `contract-import-path`, `get-self-contract-name`
+  and `print-contract-name` went with the callee import.
+- `test-center` gains a `TestChain` that implements `ContractModuleProvider`
+  alongside `ContractStateProvider`, binding each deployed address to its
+  module, plus an `overrideModule` hook so a test can hand the runtime a callee
+  that disagrees with the chain. Verifier keys are installed from one real
+  compiled key with its payload spliced per contract, committed under
+  `test-center/fixtures/verifier-keys/`.
+- `stage-javascript`'s `copy-file` now copies byte-for-byte. It read through a
+  textual port, so Chez transcoded UTF-8 and every invalid byte became U+FFFD —
+  harmless for the `.js` and `.zkir` files it had ever staged, and fatal the
+  first time it staged a `.verifier`.
+- The runtime's `tsconfig` `lib` moves to `es2022` for `Object.hasOwn`, and
+  gains a `typecheck` script that the `test` script runs.
+- `tests-e2e` type-checks for the first time: `moduleResolution` moves to
+  `bundler`, which drops the deprecated `baseUrl` and resolves `vite`'s
+  subpath imports without `skipLibCheck`, plus an explicit `rootDir`.
+
 ## [Toolchain 0.34.100, language 0.26.0, runtime 0.19.100]
 
 ### Fixed

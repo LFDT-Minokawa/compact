@@ -30,8 +30,12 @@ import * as runtime from '../src/index.js';
 /** An atom appended past the end of a value, to check chaining tolerance. */
 const junk = (): Uint8Array => new Uint8Array([9]);
 
-const IDENTITY: runtime.Secp256k1Point = runtime.secp256k1MulGenerator(0n);
-const G: runtime.Secp256k1Point = runtime.secp256k1MulGenerator(1n);
+const SECP256K1_IDENTITY: runtime.Secp256k1Point = runtime.secp256k1MulGenerator(0n);
+const SECP256K1_G: runtime.Secp256k1Point = runtime.secp256k1MulGenerator(1n);
+const SECP256R1_IDENTITY: runtime.Secp256r1Point = runtime.secp256r1MulGenerator(0n);
+const SECP256R1_G: runtime.Secp256r1Point = runtime.secp256r1MulGenerator(1n);
+const CURVE25519_IDENTITY: runtime.Curve25519Point = runtime.curve25519MulGenerator(0n);
+const CURVE25519_G: runtime.Curve25519Point = runtime.curve25519MulGenerator(1n);
 
 /** Structural test for the `CompactType` interface on an instance. */
 function isDescriptor(value: unknown): boolean {
@@ -45,11 +49,7 @@ function isDescriptorClass(value: unknown): boolean {
   if (typeof value !== 'function') return false;
   const proto = (value as { prototype?: Record<string, unknown> }).prototype;
   if (proto == null) return false;
-  return (
-    typeof proto.alignment === 'function' &&
-    typeof proto.toValue === 'function' &&
-    typeof proto.fromValue === 'function'
-  );
+  return typeof proto.alignment === 'function' && typeof proto.toValue === 'function' && typeof proto.fromValue === 'function';
 }
 
 /**
@@ -92,6 +92,11 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
     sample('Field (zero)', runtime.CompactTypeField, 0n),
     sample('Field (max)', runtime.CompactTypeField, runtime.MAX_FIELD),
   ],
+  CompactTypeJubjubScalar: [
+    sample('JubjubScalar', runtime.CompactTypeJubjubScalar, 12345678901234567890n),
+    sample('JubjubScalar (zero)', runtime.CompactTypeJubjubScalar, 0n),
+    sample('JubjubScalar (max)', runtime.CompactTypeJubjubScalar, runtime.MAX_JUBJUB_SCALAR),
+  ],
   CompactTypeBoolean: [
     sample('Boolean (true)', runtime.CompactTypeBoolean, true),
     sample('Boolean (false)', runtime.CompactTypeBoolean, false),
@@ -105,22 +110,24 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
   CompactTypeUnsignedInteger: [
     sample('Uint[<=255]', new runtime.CompactTypeUnsignedInteger(255n, 1), 200n),
     sample('Uint[<=255] (zero)', new runtime.CompactTypeUnsignedInteger(255n, 1), 0n),
-    sample(
-      'Uint[<=2^64-1]',
-      new runtime.CompactTypeUnsignedInteger(18446744073709551615n, 8),
-      18446744073709551615n,
-    ),
+    sample('Uint[<=2^64-1]', new runtime.CompactTypeUnsignedInteger(18446744073709551615n, 8), 18446744073709551615n),
   ],
-  CompactTypeEnum: [sample('Enum[<=7]', new runtime.CompactTypeEnum(7, 1), 5), sample('Enum[<=7] (zero)', new runtime.CompactTypeEnum(7, 1), 0)],
+  CompactTypeEnum: [
+    sample('Enum[<=7]', new runtime.CompactTypeEnum(7, 1), 5),
+    sample('Enum[<=7] (zero)', new runtime.CompactTypeEnum(7, 1), 0),
+  ],
   CompactTypeVector: [
     sample('Vector<3, Field>', new runtime.CompactTypeVector(3, runtime.CompactTypeField), [1n, 2n, 3n]),
     // A Vector of one element passes even when its element does not consume, so n >= 2 is the case that matters.
-    sample('Vector<2, Secp256k1Point>', new runtime.CompactTypeVector(2, runtime.CompactTypeSecp256k1Point), [G, IDENTITY]),
+    sample('Vector<2, Secp256k1Point>', new runtime.CompactTypeVector(2, runtime.CompactTypeSecp256k1Point), [
+      SECP256K1_G,
+      SECP256K1_IDENTITY,
+    ]),
     sample('Vector<2, Secp256k1Scalar>', new runtime.CompactTypeVector(2, runtime.CompactTypeSecp256k1Scalar), [1n, 2n]),
   ],
   CompactTypeJubjubPoint: [sample('JubjubPoint', runtime.CompactTypeJubjubPoint, { x: 11n, y: 22n })],
   CompactTypeSecp256k1Base: [
-    sample('Secp256k1Base', runtime.CompactTypeSecp256k1Base, G.x),
+    sample('Secp256k1Base', runtime.CompactTypeSecp256k1Base, SECP256K1_G.x),
     sample('Secp256k1Base (zero)', runtime.CompactTypeSecp256k1Base, 0n),
     sample('Secp256k1Base (max)', runtime.CompactTypeSecp256k1Base, runtime.MAX_SECP256K1_BASE),
   ],
@@ -130,8 +137,8 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
     sample('Secp256k1Scalar (max)', runtime.CompactTypeSecp256k1Scalar, runtime.MAX_SECP256K1_SCALAR),
   ],
   CompactTypeSecp256k1Point: [
-    sample('Secp256k1Point', runtime.CompactTypeSecp256k1Point, G),
-    sample('Secp256k1Point (identity)', runtime.CompactTypeSecp256k1Point, IDENTITY),
+    sample('Secp256k1Point', runtime.CompactTypeSecp256k1Point, SECP256K1_G),
+    sample('Secp256k1Point (identity)', runtime.CompactTypeSecp256k1Point, SECP256K1_IDENTITY),
     // The ZKIR representation subtracts one from each coordinate, so this encodes to five zero-length atoms. The atom
     // count is invariant, but the widths are not.
     sample('Secp256k1Point (all-empty atoms)', runtime.CompactTypeSecp256k1Point, {
@@ -139,6 +146,40 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
       y: 1n,
       identity: false,
     }),
+  ],
+  CompactTypeSecp256r1Base: [
+    sample('Secp256r1Base', runtime.CompactTypeSecp256r1Base, SECP256R1_G.x),
+    sample('Secp256r1Base (zero)', runtime.CompactTypeSecp256r1Base, 0n),
+    sample('Secp256r1Base (max)', runtime.CompactTypeSecp256r1Base, runtime.MAX_SECP256R1_BASE),
+  ],
+  CompactTypeSecp256r1Scalar: [
+    sample('Secp256r1Scalar', runtime.CompactTypeSecp256r1Scalar, 987654321n),
+    sample('Secp256r1Scalar (zero)', runtime.CompactTypeSecp256r1Scalar, 0n),
+    sample('Secp256r1Scalar (max)', runtime.CompactTypeSecp256r1Scalar, runtime.MAX_SECP256R1_SCALAR),
+  ],
+  CompactTypeSecp256r1Point: [
+    sample('Secp256r1Point', runtime.CompactTypeSecp256r1Point, SECP256R1_G),
+    sample('Secp256r1Point (identity)', runtime.CompactTypeSecp256r1Point, SECP256R1_IDENTITY),
+    sample('Secp256r1Point (all-empty atoms)', runtime.CompactTypeSecp256r1Point, {
+      x: 1n,
+      y: 1n,
+      identity: false,
+    }),
+  ],
+  CompactTypeCurve25519Base: [
+    sample('Curve25519Base', runtime.CompactTypeCurve25519Base, CURVE25519_G.x),
+    sample('Curve25519Base (zero)', runtime.CompactTypeCurve25519Base, 0n),
+    sample('Curve25519Base (max)', runtime.CompactTypeCurve25519Base, runtime.MAX_CURVE25519_BASE),
+  ],
+  CompactTypeCurve25519Scalar: [
+    sample('Curve25519Scalar', runtime.CompactTypeCurve25519Scalar, 987654321n),
+    sample('Curve25519Scalar (zero)', runtime.CompactTypeCurve25519Scalar, 0n),
+    sample('Curve25519Scalar (max)', runtime.CompactTypeCurve25519Scalar, runtime.MAX_CURVE25519_SCALAR),
+  ],
+  CompactTypeCurve25519Point: [
+    sample('Curve25519Point', runtime.CompactTypeCurve25519Point, CURVE25519_G),
+    sample('Curve25519Point (identity)', runtime.CompactTypeCurve25519Point, CURVE25519_IDENTITY),
+    sample('Curve25519Point (all-empty atoms)', runtime.CompactTypeCurve25519Point, { x: 1n, y: 1n }),
   ],
   CompactTypeMerkleTreeDigest: [sample('MerkleTreeDigest', runtime.CompactTypeMerkleTreeDigest, { field: 99n })],
   CompactTypeMerkleTreePathEntry: [
@@ -157,25 +198,20 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
     }),
     // The leaf is decoded before the path, so a bare curve point still has to chain here.
     // Reached from `MerkleTree<n, Secp256k1Point>.findPathForLeaf`.
-    sample(
-      'MerkleTreePath<2, Secp256k1Point>',
-      new runtime.CompactTypeMerkleTreePath(2, runtime.CompactTypeSecp256k1Point),
-      {
-        leaf: G,
-        path: [
-          { sibling: { field: 1n }, goes_left: true },
-          { sibling: { field: 2n }, goes_left: false },
-        ],
-      },
-    ),
+    sample('MerkleTreePath<2, Secp256k1Point>', new runtime.CompactTypeMerkleTreePath(2, runtime.CompactTypeSecp256k1Point), {
+      leaf: SECP256K1_G,
+      path: [
+        { sibling: { field: 1n }, goes_left: true },
+        { sibling: { field: 2n }, goes_left: false },
+      ],
+    }),
   ],
   CompactTypeOpaqueString: [
     sample('Opaque<"string">', runtime.CompactTypeOpaqueString, 'hello'),
     sample('Opaque<"string"> (empty)', runtime.CompactTypeOpaqueString, ''),
+    sample('Opaque<"string"> (leading U+FEFF)', runtime.CompactTypeOpaqueString, '\uFEFFhello'),
   ],
-  CompactTypeOpaqueUint8Array: [
-    sample('Opaque<"Uint8Array">', runtime.CompactTypeOpaqueUint8Array, new Uint8Array([7, 8, 9])),
-  ],
+  CompactTypeOpaqueUint8Array: [sample('Opaque<"Uint8Array">', runtime.CompactTypeOpaqueUint8Array, new Uint8Array([7, 8, 9]))],
 };
 
 describe('conformance coverage', () => {
@@ -295,8 +331,35 @@ describe('input validation', () => {
     expect(() => new runtime.CompactTypeEnum(3, 1).fromValue([new Uint8Array([9])])).toThrow(/expected Enum\[<=3\]/);
   });
 
+  test('Enum decodes valid values of 2^32 or more correctly', () => {
+    const e = new runtime.CompactTypeEnum(2 ** 32 + 10, 5);
+    expect(e.fromValue([new Uint8Array([0, 0, 0, 0, 1])])).toBe(2 ** 32);
+    expect(e.fromValue(e.toValue(2 ** 32 + 7))).toBe(2 ** 32 + 7);
+  });
+
+  test('Enum rejects an invalid encoding of a value of 2^32 or more', () => {
+    expect(() => new runtime.CompactTypeEnum(3, 1).fromValue([new Uint8Array([0, 0, 0, 0, 1])])).toThrow(/expected Enum\[<=3\]/);
+  });
+
   test('Enum rejects an out-of-range value on encode', () => {
     expect(() => new runtime.CompactTypeEnum(3, 1).toValue(9)).toThrow(/expected Enum\[<=3\]/);
+  });
+
+  test('JubjubScalar rejects values that are not less than the Jubjub scalar order', () => {
+    const r = runtime.JUBJUB_SCALAR_MODULUS;
+    const le = (n: bigint): Uint8Array => {
+      const a: number[] = [];
+      while (n > 0n) {
+        a.push(Number(n & 0xffn));
+        n >>= 8n;
+      }
+      return new Uint8Array(a);
+    };
+    for (const v of [r, r + 5n, runtime.MAX_FIELD]) {
+      expect(() => runtime.CompactTypeJubjubScalar.fromValue([le(v)])).toThrow(runtime.CompactError);
+      expect(() => runtime.CompactTypeJubjubScalar.toValue(v)).toThrow(runtime.CompactError);
+    }
+    expect(runtime.CompactTypeJubjubScalar.fromValue([le(r - 1n)])).toBe(r - 1n);
   });
 
   test('UnsignedInteger rejects an out-of-range value on encode', () => {
@@ -306,9 +369,7 @@ describe('input validation', () => {
   });
 
   test('Bytes rejects an over-long value on encode', () => {
-    expect(() => new runtime.CompactTypeBytes(4).toValue(new Uint8Array([1, 2, 3, 4, 5]))).toThrow(
-      /expected Bytes\[4\]/,
-    );
+    expect(() => new runtime.CompactTypeBytes(4).toValue(new Uint8Array([1, 2, 3, 4, 5]))).toThrow(/expected Bytes\[4\]/);
   });
 
   test('Bytes.fromValue does not alias the atom it decoded', () => {
@@ -320,20 +381,46 @@ describe('input validation', () => {
   });
 
   test('Secp256k1Point rejects an identity flag that is neither 0 nor 1', () => {
-    const encoded = runtime.CompactTypeSecp256k1Point.toValue(G);
+    const encoded = runtime.CompactTypeSecp256k1Point.toValue(SECP256K1_G);
     encoded[4] = new Uint8Array([2]);
     expect(() => runtime.CompactTypeSecp256k1Point.fromValue(encoded)).toThrow(/expected Secp256k1Point/);
   });
 
   test('Secp256k1Base rejects an out-of-range value on encode', () => {
-    expect(() => runtime.CompactTypeSecp256k1Base.toValue(runtime.SECP256K1_BASE_MODULUS)).toThrow(
-      /expected Secp256k1Base/,
-    );
+    expect(() => runtime.CompactTypeSecp256k1Base.toValue(runtime.SECP256K1_BASE_MODULUS)).toThrow(/expected Secp256k1Base/);
   });
 
   test('Secp256k1Scalar rejects an out-of-range value on encode', () => {
     expect(() => runtime.CompactTypeSecp256k1Scalar.toValue(runtime.SECP256K1_SCALAR_MODULUS)).toThrow(
       /expected Secp256k1Scalar/,
     );
+  });
+});
+
+describe('identity points', () => {
+  test('Secp256k1Point encodes every identity point with zero coordinates', () => {
+    const point = runtime.CompactTypeSecp256k1Point;
+    const other = { ...SECP256K1_G, identity: true };
+    expect(point.toValue(other)).toStrictEqual(point.toValue(SECP256K1_IDENTITY));
+    expect(point.fromValue(point.toValue(other))).toStrictEqual(SECP256K1_IDENTITY);
+  });
+
+  test('Secp256r1Point encodes every identity point with zero coordinates', () => {
+    const point = runtime.CompactTypeSecp256r1Point;
+    const other = { ...SECP256R1_G, identity: true };
+    expect(point.toValue(other)).toStrictEqual(point.toValue(SECP256R1_IDENTITY));
+    expect(point.fromValue(point.toValue(other))).toStrictEqual(SECP256R1_IDENTITY);
+  });
+});
+
+describe('opaque strings', () => {
+  test.each([
+    ['a leading U+FEFF', [0xef, 0xbb, 0xbf, 0x68, 0x69]],
+    ['two leading U+FEFFs', [0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, 0x68, 0x69]],
+    ['nothing but U+FEFF', [0xef, 0xbb, 0xbf]],
+  ])('Opaque<"string"> decoded from bytes with %s encodes back to those bytes', (_label, bytes) => {
+    const stored = new Uint8Array(bytes);
+    const decoded = runtime.CompactTypeOpaqueString.fromValue([stored]);
+    expect(runtime.CompactTypeOpaqueString.toValue(decoded)).toStrictEqual([stored]);
   });
 });
