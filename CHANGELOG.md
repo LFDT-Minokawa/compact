@@ -26,6 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `secp256k1EcdsaVerify` and `secp256r1EcdsaVerify` reject a signature whose
   `r` is zero, as step 1 of FIPS 186-5 section 6.4.2 requires.
 
+- The compiler loads a constant of a foreign field or curve with the ZKIR
+  `load_constant` instruction, where it used to compute the constant in the
+  circuit: the identity point, for one, was the generator multiplied by zero.
+  This covers a default value, a cast of constant bytes, and `ecMulGenerator`
+  of a constant 0 or 1, for the secp256k1, secp256r1 and Curve25519 types. A
+  circuit that uses such a constant is smaller, by about a quarter for a
+  `secp256k1EcdsaVerify`, and has different ZKIR and different prover and
+  verifier keys when it is recompiled. `load_constant` arrived in ZKIR 3.2
+  together with the `to_bytes` and `from_bytes` instructions that these
+  circuits already used, so they need no newer prover than before.
+
 - The circuits of `secp256k1EcdsaVerify` and `secp256r1EcdsaVerify` have
   changed, so a contract that calls either one has different ZKIR and
   different prover and verifier keys when it is recompiled.

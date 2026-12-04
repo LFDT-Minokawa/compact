@@ -60737,188 +60737,276 @@ groups than for single tests.
           (private_input "Scalar<Secp256k1>" %sig.46)
           (private_input "Scalar<Secp256k1>" %sig.41)
           (private_input "Point<Secp256k1>" %pk.1)
-          (to_bytes %tmp.103 0)
-          (from_bytes "Scalar<Secp256k1>" %tmp.104 %tmp.103)
-          (ec_mul_generator %identity.0 %tmp.104)
+          (load_constant "Point<Secp256k1>" %identity.0
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            1)
           (test_eq %t.2 %pk.1 %identity.0)
           (cond_select %t.3 %t.2 0 1)
           (assert %t.3)
           (copy %v.7 %d.4)
-          (div_mod_power_of_two %quo.105 %v.6 %d.5 8)
-          (div_mod_power_of_two %quo.106 %v.37 %quo.105 8)
-          (div_mod_power_of_two %quo.107 %v.36 %quo.106 8)
-          (div_mod_power_of_two %quo.108 %v.35 %quo.107 8)
-          (div_mod_power_of_two %quo.109 %v.34 %quo.108 8)
-          (div_mod_power_of_two %quo.110 %v.33 %quo.109 8)
-          (div_mod_power_of_two %quo.111 %v.32 %quo.110 8)
-          (div_mod_power_of_two %quo.112 %v.31 %quo.111 8)
-          (div_mod_power_of_two %quo.113 %v.30 %quo.112 8)
-          (div_mod_power_of_two %quo.114 %v.29 %quo.113 8)
-          (div_mod_power_of_two %quo.115 %v.28 %quo.114 8)
-          (div_mod_power_of_two %quo.116 %v.27 %quo.115 8)
-          (div_mod_power_of_two %quo.117 %v.26 %quo.116 8)
-          (div_mod_power_of_two %quo.118 %v.25 %quo.117 8)
-          (div_mod_power_of_two %quo.119 %v.24 %quo.118 8)
-          (div_mod_power_of_two %quo.120 %v.23 %quo.119 8)
-          (div_mod_power_of_two %quo.121 %v.22 %quo.120 8)
-          (div_mod_power_of_two %quo.122 %v.21 %quo.121 8)
-          (div_mod_power_of_two %quo.123 %v.20 %quo.122 8)
-          (div_mod_power_of_two %quo.124 %v.19 %quo.123 8)
-          (div_mod_power_of_two %quo.125 %v.18 %quo.124 8)
-          (div_mod_power_of_two %quo.126 %v.17 %quo.125 8)
-          (div_mod_power_of_two %quo.127 %v.16 %quo.126 8)
-          (div_mod_power_of_two %quo.128 %v.15 %quo.127 8)
-          (div_mod_power_of_two %quo.129 %v.14 %quo.128 8)
-          (div_mod_power_of_two %quo.130 %v.13 %quo.129 8)
-          (div_mod_power_of_two %quo.131 %v.12 %quo.130 8)
-          (div_mod_power_of_two %quo.132 %v.11 %quo.131 8)
-          (div_mod_power_of_two %quo.133 %v.10 %quo.132 8)
-          (div_mod_power_of_two %quo.134 %v.9 %quo.133 8)
-          (copy %v.8 %quo.134)
+          (div_mod_power_of_two %quo.93 %v.6 %d.5 8)
+          (div_mod_power_of_two %quo.94 %v.37 %quo.93 8)
+          (div_mod_power_of_two %quo.95 %v.36 %quo.94 8)
+          (div_mod_power_of_two %quo.96 %v.35 %quo.95 8)
+          (div_mod_power_of_two %quo.97 %v.34 %quo.96 8)
+          (div_mod_power_of_two %quo.98 %v.33 %quo.97 8)
+          (div_mod_power_of_two %quo.99 %v.32 %quo.98 8)
+          (div_mod_power_of_two %quo.100 %v.31 %quo.99 8)
+          (div_mod_power_of_two %quo.101 %v.30 %quo.100 8)
+          (div_mod_power_of_two %quo.102 %v.29 %quo.101 8)
+          (div_mod_power_of_two %quo.103 %v.28 %quo.102 8)
+          (div_mod_power_of_two %quo.104 %v.27 %quo.103 8)
+          (div_mod_power_of_two %quo.105 %v.26 %quo.104 8)
+          (div_mod_power_of_two %quo.106 %v.25 %quo.105 8)
+          (div_mod_power_of_two %quo.107 %v.24 %quo.106 8)
+          (div_mod_power_of_two %quo.108 %v.23 %quo.107 8)
+          (div_mod_power_of_two %quo.109 %v.22 %quo.108 8)
+          (div_mod_power_of_two %quo.110 %v.21 %quo.109 8)
+          (div_mod_power_of_two %quo.111 %v.20 %quo.110 8)
+          (div_mod_power_of_two %quo.112 %v.19 %quo.111 8)
+          (div_mod_power_of_two %quo.113 %v.18 %quo.112 8)
+          (div_mod_power_of_two %quo.114 %v.17 %quo.113 8)
+          (div_mod_power_of_two %quo.115 %v.16 %quo.114 8)
+          (div_mod_power_of_two %quo.116 %v.15 %quo.115 8)
+          (div_mod_power_of_two %quo.117 %v.14 %quo.116 8)
+          (div_mod_power_of_two %quo.118 %v.13 %quo.117 8)
+          (div_mod_power_of_two %quo.119 %v.12 %quo.118 8)
+          (div_mod_power_of_two %quo.120 %v.11 %quo.119 8)
+          (div_mod_power_of_two %quo.121 %v.10 %quo.120 8)
+          (div_mod_power_of_two %quo.122 %v.9 %quo.121 8)
+          (copy %v.8 %quo.122)
           (copy %t.38 %v.6)
-          (reconstitute_field %div.135 %v.37 %v.36 8)
-          (reconstitute_field %div.136 %div.135 %v.35 8)
-          (reconstitute_field %div.137 %div.136 %v.34 8)
-          (reconstitute_field %div.138 %div.137 %v.33 8)
-          (reconstitute_field %div.139 %div.138 %v.32 8)
-          (reconstitute_field %div.140 %div.139 %v.31 8)
-          (reconstitute_field %div.141 %div.140 %v.30 8)
-          (reconstitute_field %div.142 %div.141 %v.29 8)
-          (reconstitute_field %div.143 %div.142 %v.28 8)
-          (reconstitute_field %div.144 %div.143 %v.27 8)
-          (reconstitute_field %div.145 %div.144 %v.26 8)
-          (reconstitute_field %div.146 %div.145 %v.25 8)
-          (reconstitute_field %div.147 %div.146 %v.24 8)
-          (reconstitute_field %div.148 %div.147 %v.23 8)
-          (reconstitute_field %div.149 %div.148 %v.22 8)
-          (reconstitute_field %div.150 %div.149 %v.21 8)
-          (reconstitute_field %div.151 %div.150 %v.20 8)
-          (reconstitute_field %div.152 %div.151 %v.19 8)
-          (reconstitute_field %div.153 %div.152 %v.18 8)
-          (reconstitute_field %div.154 %div.153 %v.17 8)
-          (reconstitute_field %div.155 %div.154 %v.16 8)
-          (reconstitute_field %div.156 %div.155 %v.15 8)
-          (reconstitute_field %div.157 %div.156 %v.14 8)
-          (reconstitute_field %div.158 %div.157 %v.13 8)
-          (reconstitute_field %div.159 %div.158 %v.12 8)
-          (reconstitute_field %div.160 %div.159 %v.11 8)
-          (reconstitute_field %div.161 %div.160 %v.10 8)
-          (reconstitute_field %div.162 %div.161 %v.9 8)
-          (reconstitute_field %div.163 %div.162 %v.8 8)
-          (reconstitute_field %t.39 %div.163 %v.7 8)
-          (bytes_from_natives %tmp.164 32 %t.39 %t.38)
-          (from_bytes "Scalar<Secp256k1>" %z.45 %tmp.164)
-          (to_bytes %tmp.165 0)
-          (from_bytes "Scalar<Secp256k1>" %zero.40 %tmp.165)
-          (bytes_from_natives %tmp.166 32 1 0)
-          (from_bytes "Scalar<Secp256k1>" %one.43 %tmp.166)
+          (reconstitute_field %div.123 %v.37 %v.36 8)
+          (reconstitute_field %div.124 %div.123 %v.35 8)
+          (reconstitute_field %div.125 %div.124 %v.34 8)
+          (reconstitute_field %div.126 %div.125 %v.33 8)
+          (reconstitute_field %div.127 %div.126 %v.32 8)
+          (reconstitute_field %div.128 %div.127 %v.31 8)
+          (reconstitute_field %div.129 %div.128 %v.30 8)
+          (reconstitute_field %div.130 %div.129 %v.29 8)
+          (reconstitute_field %div.131 %div.130 %v.28 8)
+          (reconstitute_field %div.132 %div.131 %v.27 8)
+          (reconstitute_field %div.133 %div.132 %v.26 8)
+          (reconstitute_field %div.134 %div.133 %v.25 8)
+          (reconstitute_field %div.135 %div.134 %v.24 8)
+          (reconstitute_field %div.136 %div.135 %v.23 8)
+          (reconstitute_field %div.137 %div.136 %v.22 8)
+          (reconstitute_field %div.138 %div.137 %v.21 8)
+          (reconstitute_field %div.139 %div.138 %v.20 8)
+          (reconstitute_field %div.140 %div.139 %v.19 8)
+          (reconstitute_field %div.141 %div.140 %v.18 8)
+          (reconstitute_field %div.142 %div.141 %v.17 8)
+          (reconstitute_field %div.143 %div.142 %v.16 8)
+          (reconstitute_field %div.144 %div.143 %v.15 8)
+          (reconstitute_field %div.145 %div.144 %v.14 8)
+          (reconstitute_field %div.146 %div.145 %v.13 8)
+          (reconstitute_field %div.147 %div.146 %v.12 8)
+          (reconstitute_field %div.148 %div.147 %v.11 8)
+          (reconstitute_field %div.149 %div.148 %v.10 8)
+          (reconstitute_field %div.150 %div.149 %v.9 8)
+          (reconstitute_field %div.151 %div.150 %v.8 8)
+          (reconstitute_field %t.39 %div.151 %v.7 8)
+          (bytes_from_natives %tmp.152 32 %t.39 %t.38)
+          (from_bytes "Scalar<Secp256k1>" %z.45 %tmp.152)
+          (load_constant "Scalar<Secp256k1>" %zero.40
+            6277101735386680763403369036642006759249934578069066367296
+            18446744073709551615)
+          (load_constant "Scalar<Secp256k1>" %one.43 0 0)
           (test_eq %t.42 %sig.41 %zero.40)
-          (cond_select %t.167 %t.42 %one.43 %sig.41)
-          (inv %w.44 %t.167)
-          (mul %u1.47 %z.45 %w.44)
-          (mul %u2.168 %sig.46 %w.44)
-          (test_eq %t.48 %u1.47 %zero.40)
-          (cond_select %t.169 %t.48 0 1)
-          (cond_select %t.170 %t.48 %one.43 %u1.47)
-          (ec_mul_generator %u1G.53 %t.170)
-          (ec_mul %u2Pk.50 %pk.1 %u2.168)
-          (add %t.49 %u1G.53 %u2Pk.50)
-          (cond_select %point.51 %t.48 %u2Pk.50 %t.49)
-          (test_eq %t.52 %point.51 %identity.0)
-          (cond_select %t.171 %t.52 %u1G.53 %point.51)
-          (into_coordinates %t.54 %ignore.172 %t.171)
-          (to_bytes %tmp.173 %t.54)
-          (bytes_into_natives (%t.56 %t.55) %tmp.173)
-          (bytes_from_natives %tmp.174 32 %t.56 %t.55)
-          (from_bytes "Scalar<Secp256k1>" %x.65 %tmp.174)
-          (test_eq %t.57 %sig.46 %zero.40)
-          (cond_select %t.60 %t.42 0 1)
-          (cond_select %t.61 %t.57 0 %t.60)
-          (cond_select %t.63 %t.52 0 1)
-          (cond_select %t.64 %t.61 %t.63 0)
-          (test_eq %t.66 %x.65 %sig.46)
-          (cond_select %t.67 %t.64 %t.66 0)
-          (assert %t.67)
-          (private_input "Scalar<Secp256k1>" %sig.79)
-          (private_input "Scalar<Secp256k1>" %sig.75)
-          (private_input "Point<Secp256k1>" %pk.69)
-          (to_bytes %tmp.175 0)
-          (from_bytes "Scalar<Secp256k1>" %tmp.176 %tmp.175)
-          (ec_mul_generator %identity.68 %tmp.176)
-          (test_eq %t.70 %pk.69 %identity.68)
-          (cond_select %t.71 %t.70 0 1)
-          (assert %t.71)
-          (copy %t.72 %v.6)
-          (reconstitute_field %div.177 %v.37 %v.36 8)
-          (reconstitute_field %div.178 %div.177 %v.35 8)
-          (reconstitute_field %div.179 %div.178 %v.34 8)
-          (reconstitute_field %div.180 %div.179 %v.33 8)
-          (reconstitute_field %div.181 %div.180 %v.32 8)
-          (reconstitute_field %div.182 %div.181 %v.31 8)
-          (reconstitute_field %div.183 %div.182 %v.30 8)
-          (reconstitute_field %div.184 %div.183 %v.29 8)
-          (reconstitute_field %div.185 %div.184 %v.28 8)
-          (reconstitute_field %div.186 %div.185 %v.27 8)
-          (reconstitute_field %div.187 %div.186 %v.26 8)
-          (reconstitute_field %div.188 %div.187 %v.25 8)
-          (reconstitute_field %div.189 %div.188 %v.24 8)
-          (reconstitute_field %div.190 %div.189 %v.23 8)
-          (reconstitute_field %div.191 %div.190 %v.22 8)
-          (reconstitute_field %div.192 %div.191 %v.21 8)
-          (reconstitute_field %div.193 %div.192 %v.20 8)
-          (reconstitute_field %div.194 %div.193 %v.19 8)
-          (reconstitute_field %div.195 %div.194 %v.18 8)
-          (reconstitute_field %div.196 %div.195 %v.17 8)
-          (reconstitute_field %div.197 %div.196 %v.16 8)
-          (reconstitute_field %div.198 %div.197 %v.15 8)
-          (reconstitute_field %div.199 %div.198 %v.14 8)
-          (reconstitute_field %div.200 %div.199 %v.13 8)
-          (reconstitute_field %div.201 %div.200 %v.12 8)
-          (reconstitute_field %div.202 %div.201 %v.11 8)
-          (reconstitute_field %div.203 %div.202 %v.10 8)
-          (reconstitute_field %div.204 %div.203 %v.9 8)
-          (reconstitute_field %div.205 %div.204 %v.8 8)
-          (reconstitute_field %t.73 %div.205 %v.7 8)
-          (bytes_from_natives %tmp.206 32 %t.73 %t.72)
-          (from_bytes "Scalar<Secp256k1>" %z.78 %tmp.206)
-          (to_bytes %tmp.207 0)
-          (from_bytes "Scalar<Secp256k1>" %zero.74 %tmp.207)
-          (test_eq %t.76 %sig.75 %zero.74)
-          (cond_select %t.208 %t.76 %one.43 %sig.75)
-          (inv %w.77 %t.208)
-          (mul %u1.80 %z.78 %w.77)
-          (mul %u2.209 %sig.79 %w.77)
-          (test_eq %t.81 %u1.80 %zero.74)
-          (cond_select %t.210 %t.81 0 1)
-          (cond_select %t.211 %t.81 %one.43 %u1.80)
-          (ec_mul_generator %u1G.86 %t.211)
-          (ec_mul %u2Pk.83 %pk.69 %u2.209)
-          (add %t.82 %u1G.86 %u2Pk.83)
-          (cond_select %point.84 %t.81 %u2Pk.83 %t.82)
-          (test_eq %t.85 %point.84 %identity.68)
-          (cond_select %t.212 %t.85 %u1G.86 %point.84)
-          (into_coordinates %t.87 %ignore.213 %t.212)
-          (to_bytes %tmp.214 %t.87)
-          (bytes_into_natives (%t.89 %t.88) %tmp.214)
-          (bytes_from_natives %tmp.215 32 %t.89 %t.88)
-          (from_bytes "Scalar<Secp256k1>" %x.98 %tmp.215)
-          (test_eq %t.90 %sig.79 %zero.74)
-          (cond_select %t.93 %t.76 0 1)
-          (cond_select %t.94 %t.90 0 %t.93)
-          (cond_select %t.96 %t.85 0 1)
-          (cond_select %t.97 %t.94 %t.96 0)
-          (test_eq %t.99 %x.98 %sig.79)
-          (cond_select %t.100 %t.97 %t.99 0)
-          (assert %t.100)
-          (public_input "Scalar<BLS12-381>" %t.101)
+          (cond_select %t.153 %t.42 %one.43 %sig.41)
+          (inv %w.44 %t.153)
+          (mul %u1.154 %z.45 %w.44)
+          (mul %u2.155 %sig.46 %w.44)
+          (ec_mul_generator %t.156 %u1.154)
+          (ec_mul %t.157 %pk.1 %u2.155)
+          (add %point.47 %t.156 %t.157)
+          (test_eq %isIdentity.48 %point.47 %identity.0)
+          (load_constant "Point<Secp256k1>" %t.49
+            2099555776082152715959984918052470658229899869495865382807
+            8772561819708210092
+            2296155722730244661782892549812466823803139066887912084663
+            5204712524664259685
+            0)
+          (cond_select %t.158 %isIdentity.48 %t.49 %point.47)
+          (into_coordinates %t.50 %ignore.159 %t.158)
+          (to_bytes %tmp.160 %t.50)
+          (bytes_into_natives (%t.52 %t.51) %tmp.160)
+          (bytes_from_natives %tmp.161 32 %t.52 %t.51)
+          (from_bytes "Scalar<Secp256k1>" %x.60 %tmp.161)
+          (test_eq %t.53 %sig.46 %zero.40)
+          (cond_select %t.56 %t.42 0 1)
+          (cond_select %t.57 %t.53 0 %t.56)
+          (cond_select %t.58 %isIdentity.48 0 1)
+          (cond_select %t.59 %t.57 %t.58 0)
+          (test_eq %t.61 %x.60 %sig.46)
+          (cond_select %t.62 %t.59 %t.61 0)
+          (assert %t.62)
+          (private_input "Scalar<Secp256k1>" %sig.74)
+          (private_input "Scalar<Secp256k1>" %sig.70)
+          (private_input "Point<Secp256k1>" %pk.64)
+          (load_constant "Point<Secp256k1>" %identity.63
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            1)
+          (test_eq %t.65 %pk.64 %identity.63)
+          (cond_select %t.66 %t.65 0 1)
+          (assert %t.66)
+          (copy %t.67 %v.6)
+          (reconstitute_field %div.162 %v.37 %v.36 8)
+          (reconstitute_field %div.163 %div.162 %v.35 8)
+          (reconstitute_field %div.164 %div.163 %v.34 8)
+          (reconstitute_field %div.165 %div.164 %v.33 8)
+          (reconstitute_field %div.166 %div.165 %v.32 8)
+          (reconstitute_field %div.167 %div.166 %v.31 8)
+          (reconstitute_field %div.168 %div.167 %v.30 8)
+          (reconstitute_field %div.169 %div.168 %v.29 8)
+          (reconstitute_field %div.170 %div.169 %v.28 8)
+          (reconstitute_field %div.171 %div.170 %v.27 8)
+          (reconstitute_field %div.172 %div.171 %v.26 8)
+          (reconstitute_field %div.173 %div.172 %v.25 8)
+          (reconstitute_field %div.174 %div.173 %v.24 8)
+          (reconstitute_field %div.175 %div.174 %v.23 8)
+          (reconstitute_field %div.176 %div.175 %v.22 8)
+          (reconstitute_field %div.177 %div.176 %v.21 8)
+          (reconstitute_field %div.178 %div.177 %v.20 8)
+          (reconstitute_field %div.179 %div.178 %v.19 8)
+          (reconstitute_field %div.180 %div.179 %v.18 8)
+          (reconstitute_field %div.181 %div.180 %v.17 8)
+          (reconstitute_field %div.182 %div.181 %v.16 8)
+          (reconstitute_field %div.183 %div.182 %v.15 8)
+          (reconstitute_field %div.184 %div.183 %v.14 8)
+          (reconstitute_field %div.185 %div.184 %v.13 8)
+          (reconstitute_field %div.186 %div.185 %v.12 8)
+          (reconstitute_field %div.187 %div.186 %v.11 8)
+          (reconstitute_field %div.188 %div.187 %v.10 8)
+          (reconstitute_field %div.189 %div.188 %v.9 8)
+          (reconstitute_field %div.190 %div.189 %v.8 8)
+          (reconstitute_field %t.68 %div.190 %v.7 8)
+          (bytes_from_natives %tmp.191 32 %t.68 %t.67)
+          (from_bytes "Scalar<Secp256k1>" %z.73 %tmp.191)
+          (load_constant "Scalar<Secp256k1>" %zero.69
+            6277101735386680763403369036642006759249934578069066367296
+            18446744073709551615)
+          (test_eq %t.71 %sig.70 %zero.69)
+          (cond_select %t.192 %t.71 %one.43 %sig.70)
+          (inv %w.72 %t.192)
+          (mul %u1.193 %z.73 %w.72)
+          (mul %u2.194 %sig.74 %w.72)
+          (ec_mul_generator %t.195 %u1.193)
+          (ec_mul %t.196 %pk.64 %u2.194)
+          (add %point.75 %t.195 %t.196)
+          (test_eq %isIdentity.76 %point.75 %identity.63)
+          (load_constant "Point<Secp256k1>" %t.77
+            2099555776082152715959984918052470658229899869495865382807
+            8772561819708210092
+            2296155722730244661782892549812466823803139066887912084663
+            5204712524664259685
+            0)
+          (cond_select %t.197 %isIdentity.76 %t.77 %point.75)
+          (into_coordinates %t.78 %ignore.198 %t.197)
+          (to_bytes %tmp.199 %t.78)
+          (bytes_into_natives (%t.80 %t.79) %tmp.199)
+          (bytes_from_natives %tmp.200 32 %t.80 %t.79)
+          (from_bytes "Scalar<Secp256k1>" %x.88 %tmp.200)
+          (test_eq %t.81 %sig.74 %zero.69)
+          (cond_select %t.84 %t.71 0 1)
+          (cond_select %t.85 %t.81 0 %t.84)
+          (cond_select %t.86 %isIdentity.76 0 1)
+          (cond_select %t.87 %t.85 %t.86 0)
+          (test_eq %t.89 %x.88 %sig.74)
+          (cond_select %t.90 %t.87 %t.89 0)
+          (assert %t.90)
+          (public_input "Scalar<BLS12-381>" %t.91)
           (impact 1 48)
           (impact 1 80 1 1 0)
-          (impact 1 12 1 8 %t.101)
-          (add %t.102 %t.101 1)
-          (constrain_bits %t.102 64)
-          (copy %tmp.216 %t.102)
+          (impact 1 12 1 8 %t.91)
+          (add %t.92 %t.91 1)
+          (constrain_bits %t.92 64)
+          (copy %tmp.201 %t.92)
           (impact 1 16 1 1 1 0)
-          (impact 1 17 1 1 8 %tmp.216)
+          (impact 1 17 1 1 8 %tmp.201)
+          (impact 1 145))))
+    )
+
+  ;; A constant of a foreign field or curve is loaded with `load_constant`: a default
+  ;; value, a cast of constant bytes, and the generator multiplied by a constant 0 or 1.
+  ;; Any other multiple of the generator is still computed.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger s: Secp256k1Scalar;"
+      "export ledger p: Secp256r1Point;"
+      ""
+      "export circuit constants(): [] {"
+      "  s = default<Secp256k1Scalar>;"
+      "  s = (1 as Field as Bytes<32>) as Secp256k1Scalar;"
+      "  p = default<Secp256r1Point>;"
+      "  p = ecMulGenerator(default<Secp256r1Scalar>);"
+      "  p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256r1Scalar);"
+      "  p = ecMulGenerator((2 as Field as Bytes<32>) as Secp256r1Scalar);"
+      "}"
+      )
+    (pass-returns reduce-to-zkir
+      (program
+        (circuit (constants) ()
+          ()
+          (load_constant "Scalar<Secp256k1>" %t.0
+            6277101735386680763403369036642006759249934578069066367296
+            18446744073709551615)
+          (encode (%fld.1 %fld.2) %t.0)
+          (impact 1 16 1 1 1 0)
+          (impact 1 17 1 2 24 8 %fld.1 %fld.2)
+          (impact 1 145)
+          (load_constant "Scalar<Secp256k1>" %tmp.3 0 0)
+          (encode (%fld.4 %fld.5) %tmp.3)
+          (impact 1 16 1 1 1 0)
+          (impact 1 17 1 2 24 8 %fld.4 %fld.5)
+          (impact 1 145)
+          (load_constant "Point<Secp256r1>" %tmp.6
+            79228162514264337593543950334
+            18446744069414584321
+            79228162514264337593543950334
+            18446744069414584321
+            1)
+          (encode (%fld.7 %fld.8 %fld.9 %fld.10 %fld.11) %tmp.6)
+          (impact 1 16 1 1 1 1)
+          (impact 1 17 1 5 24 8 24 8 -2 %fld.7 %fld.8 %fld.9 %fld.10 %fld.11)
+          (impact 1 145)
+          (load_constant "Scalar<Secp256r1>" %t.12
+            6277101735386680763746601232132340725505247534258992653648
+            18446744069414584320)
+          (load_constant "Point<Secp256r1>" %tmp.13
+            79228162514264337593543950334
+            18446744069414584321
+            79228162514264337593543950334
+            18446744069414584321
+            1)
+          (encode (%fld.14 %fld.15 %fld.16 %fld.17 %fld.18) %tmp.13)
+          (impact 1 16 1 1 1 1)
+          (impact 1 17 1 5 24 8 24 8 -2 %fld.14 %fld.15 %fld.16 %fld.17 %fld.18)
+          (impact 1 145)
+          (load_constant "Scalar<Secp256r1>" %t.19 0 0)
+          (load_constant "Point<Secp256r1>" %tmp.20
+            6099035517230155242609171499450231825021331682018394161813
+            7716867327612699207
+            3504043306016436884234838970674372189138811540596173263348
+            5756518291402817435
+            0)
+          (encode (%fld.21 %fld.22 %fld.23 %fld.24 %fld.25) %tmp.20)
+          (impact 1 16 1 1 1 1)
+          (impact 1 17 1 5 24 8 24 8 -2 %fld.21 %fld.22 %fld.23 %fld.24 %fld.25)
+          (impact 1 145)
+          (load_constant "Scalar<Secp256r1>" %t.26 1 0)
+          (ec_mul_generator %tmp.27 %t.26)
+          (encode (%fld.28 %fld.29 %fld.30 %fld.31 %fld.32) %tmp.27)
+          (impact 1 16 1 1 1 1)
+          (impact 1 17 1 5 24 8 24 8 -2 %fld.28 %fld.29 %fld.30 %fld.31 %fld.32)
           (impact 1 145))))
     )
 
@@ -87146,6 +87234,86 @@ groups than for single tests.
         "    expect(await invalid.guarded(false)).toEqual(false);"
         "  });"
         "}"
+        ))
+    )
+
+  ;; Each constant that the circuit loads is the value that the runtime computes, which
+  ;; the check of every call against its ZKIR establishes.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger k1s: Secp256k1Scalar;"
+      "export ledger k1b: Secp256k1Base;"
+      "export ledger k1p: Secp256k1Point;"
+      "export ledger r1s: Secp256r1Scalar;"
+      "export ledger r1b: Secp256r1Base;"
+      "export ledger r1p: Secp256r1Point;"
+      "export ledger c5s: Curve25519Scalar;"
+      "export ledger c5b: Curve25519Base;"
+      "export ledger c5p: Curve25519Point;"
+      "export circuit defaults(): [] {"
+      "  k1s = default<Secp256k1Scalar>; k1b = default<Secp256k1Base>; k1p = default<Secp256k1Point>;"
+      "  r1s = default<Secp256r1Scalar>; r1b = default<Secp256r1Base>; r1p = default<Secp256r1Point>;"
+      "  c5s = default<Curve25519Scalar>; c5b = default<Curve25519Base>; c5p = default<Curve25519Point>;"
+      "}"
+      "export circuit ones(): [] {"
+      "  k1s = (1 as Field as Bytes<32>) as Secp256k1Scalar; k1b = (1 as Field as Bytes<32>) as Secp256k1Base;"
+      "  r1s = (1 as Field as Bytes<32>) as Secp256r1Scalar; r1b = (1 as Field as Bytes<32>) as Secp256r1Base;"
+      "  c5s = (1 as Field as Bytes<32>) as Curve25519Scalar; c5b = (1 as Field as Bytes<32>) as Curve25519Base;"
+      "}"
+      "// 2^256 - 1 exceeds every one of these field orders, therefore each cast reduces it."
+      "circuit ones32(): Bytes<32> {"
+      "  return Bytes[255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255];"
+      "}"
+      "export circuit reduced(): [] {"
+      "  k1s = ones32() as Secp256k1Scalar; k1b = ones32() as Secp256k1Base;"
+      "  r1s = ones32() as Secp256r1Scalar; r1b = ones32() as Secp256r1Base;"
+      "  c5s = ones32() as Curve25519Scalar; c5b = ones32() as Curve25519Base;"
+      "}"
+      "export circuit identities(): [] {"
+      "  k1p = ecMulGenerator(default<Secp256k1Scalar>);"
+      "  r1p = ecMulGenerator(default<Secp256r1Scalar>);"
+      "  c5p = ecMulGenerator(default<Curve25519Scalar>);"
+      "}"
+      "export circuit generators(): [] {"
+      "  k1p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256k1Scalar);"
+      "  r1p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256r1Scalar);"
+      "  c5p = ecMulGenerator((1 as Field as Bytes<32>) as Curve25519Scalar);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('constants of the foreign fields and curves', async () => {"
+        "  const [contract, context] = await startContract(contractCode, {}, 0);"
+        "  const ledger = async (circuit: keyof typeof contract.circuits) =>"
+        "    contractCode.ledger("
+        "      (await contract.circuits[circuit](context)).context.callContext.currentQueryContext.state);"
+        "  const fields = (l: Awaited<ReturnType<typeof ledger>>) =>"
+        "    [l.k1s, l.k1b, l.r1s, l.r1b, l.c5s, l.c5b];"
+        "  const points = (l: Awaited<ReturnType<typeof ledger>>) => [l.k1p, l.r1p, l.c5p];"
+        "  const orders = ["
+        "    secp256k1.Point.Fn.ORDER, secp256k1.Point.Fp.ORDER,"
+        "    p256.Point.Fn.ORDER, p256.Point.Fp.ORDER,"
+        "    ed25519.Point.Fn.ORDER, ed25519.Point.Fp.ORDER,"
+        "  ];"
+        "  const identities = ["
+        "    runtime.secp256k1MulGenerator(0n),"
+        "    runtime.secp256r1MulGenerator(0n),"
+        "    runtime.curve25519MulGenerator(0n),"
+        "  ];"
+        "  const defaults = await ledger('defaults');"
+        "  expect(fields(defaults)).toEqual([0n, 0n, 0n, 0n, 0n, 0n]);"
+        "  expect(points(defaults)).toEqual(identities);"
+        "  expect(fields(await ledger('ones'))).toEqual([1n, 1n, 1n, 1n, 1n, 1n]);"
+        "  const max = (1n << 256n) - 1n;"
+        "  expect(fields(await ledger('reduced'))).toEqual(orders.map((order) => max % order));"
+        "  expect(points(await ledger('identities'))).toEqual(identities);"
+        "  expect(points(await ledger('generators'))).toEqual(["
+        "    runtime.secp256k1MulGenerator(1n),"
+        "    runtime.secp256r1MulGenerator(1n),"
+        "    runtime.curve25519MulGenerator(1n),"
+        "  ]);"
+        "});"
         ))
     )
 

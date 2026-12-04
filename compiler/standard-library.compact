@@ -428,7 +428,7 @@ circuit reverseBytes32(b: Bytes<32>): Bytes<32> {
 // This is FIPS 186-5 section 6.4.2 from step 3 on; step 2, hashing, is left to the
 // caller.  A signature the algorithm rejects makes the circuit return false rather
 // than fail, so a call on an untaken branch stays provable.
-// 
+//
 // Both low-s and high-s signatures are accepted.  FIPS 186-5, the Digital Signature
 // Standard, constrains s only to the interval [1, n - 1] in section 6.4.2 (ECDSA
 // Signature Verification Algorithm) and imposes no low-s requirement; that rule
@@ -459,13 +459,11 @@ export circuit secp256k1EcdsaVerify(
   const w: Secp256k1Scalar = inv(s == zero ? one : s);
   const u1: Secp256k1Scalar = z * w;
   const u2: Secp256k1Scalar = r * w;
-  // A zero `u1` is multiplied as 1, therefore `u1G` is never the identity.
-  const u1G: Secp256k1Point = ecMulGenerator(u1 == zero ? one : u1);
-  const u2Pk: Secp256k1Point = ecMul(pk, u2);
-  const point: Secp256k1Point = u1 == zero ? u2Pk : ecAdd(u1G, u2Pk);
-  // The identity has no x-coordinate, therefore `u1G` stands in for it and it is rejected in the result.
-  const x: Secp256k1Scalar = (secp256k1PointX(point == identity ? u1G : point) as Bytes<32>) as Secp256k1Scalar;
-  return r != zero && s != zero && point != identity && x == r;
+  const point: Secp256k1Point = ecAdd(ecMulGenerator(u1), ecMul(pk, u2));
+  const isIdentity: Boolean = point == identity;
+  // The identity has no x-coordinate, therefore the generator stands in for it and it is rejected in the result.
+  const x: Secp256k1Scalar = (secp256k1PointX(isIdentity ? ecMulGenerator(one) : point) as Bytes<32>) as Secp256k1Scalar;
+  return r != zero && s != zero && !isIdentity && x == r;
 }
 
 // Reverse the byte order of a Secp256k1Base.  Casting to Bytes<32> gives a little-endian
@@ -559,13 +557,11 @@ export circuit secp256r1EcdsaVerify(
   const w: Secp256r1Scalar = inv(s == zero ? one : s);
   const u1: Secp256r1Scalar = z * w;
   const u2: Secp256r1Scalar = r * w;
-  // A zero `u1` is multiplied as 1, therefore `u1G` is never the identity.
-  const u1G: Secp256r1Point = ecMulGenerator(u1 == zero ? one : u1);
-  const u2Pk: Secp256r1Point = ecMul(pk, u2);
-  const point: Secp256r1Point = u1 == zero ? u2Pk : ecAdd(u1G, u2Pk);
-  // The identity has no x-coordinate, therefore `u1G` stands in for it and it is rejected in the result.
-  const x: Secp256r1Scalar = (secp256r1PointX(point == identity ? u1G : point) as Bytes<32>) as Secp256r1Scalar;
-  return r != zero && s != zero && point != identity && x == r;
+  const point: Secp256r1Point = ecAdd(ecMulGenerator(u1), ecMul(pk, u2));
+  const isIdentity: Boolean = point == identity;
+  // The identity has no x-coordinate, therefore the generator stands in for it and it is rejected in the result.
+  const x: Secp256r1Scalar = (secp256r1PointX(isIdentity ? ecMulGenerator(one) : point) as Bytes<32>) as Secp256r1Scalar;
+  return r != zero && s != zero && !isIdentity && x == r;
 }
 
 // Ed25519 signature: the commitment point R and the response s.  The type of `s`
