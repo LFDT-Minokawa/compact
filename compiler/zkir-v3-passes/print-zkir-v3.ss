@@ -37,7 +37,8 @@
       (define (var->string var)
         (let ([a (eq-hashtable-cell ht var #f)])
           (or (cdr a)
-              (let ([str (format "%~s.~d" (id-sym var) counter)])
+              ; ~a prints a local renamed by rename-block-locals by its source name
+              (let ([str (format "%~a.~d" (id-sym var) counter)])
                 (set! counter (fx+ counter 1))
                 (set-cdr! a str)
                 str)))))

@@ -215,8 +215,12 @@
   (Kernel-Declaration : Kernel-Declaration (ir) -> Kernel-Declaration ())
   (Ledger-Declaration : Ledger-Declaration (ir) -> Ledger-Declaration ())
   (ADT-Op : ADT-Op (ir) -> ADT-Op ()
-    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...) ((,var-name* ,[Type : type* -> type*]) ...) ,[Type : type -> type] ,vm-code)
-     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,(map id-sym var-name*) ...) (,type* ...) ,type ,vm-code)])
+    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...)
+       ((,var-name* ,[Type : type* -> type*]) ...) ,[Type : type -> type]
+       ((,popeq-name* ,[Type : popeq-type* -> popeq-type*]) ...)
+       ,vm-code)
+     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,(map id-sym var-name*) ...)
+        (,type* ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)])
   (ADT-Op-Class : ADT-Op-Class (ir) -> ADT-Op-Class ())
   (Type->Wump : Type (ir) -> * (wump) ; produces a wump of Primitive-Types
     [(tvector ,src ,len ,[Type->Wump : type -> * wump])
@@ -405,7 +409,8 @@
              [(curve-curve25519)
               (list `(= ,test ,var-name (bytes->field ,src ,ftype ,len ,triv* ...)))]
              [(curve-jubjub)
-              (assertf cannot-happen "cannot cast byte vector to JubjubScalar")]
+              (assert (= (length triv*) 2))
+              (list `(= ,test ,var-name (bytes->field ,src ,ftype ,len ,triv* ...)))]
              [(curve-secp256k1)
               (assert (= (length triv*) 2))
               (list `(= ,test ,var-name (bytes->field ,src ,ftype ,len ,triv* ...)))]
@@ -515,7 +520,8 @@
                          (values var-name (cons var-name var-name*))))
                      '()
                      (nanopass-case (Lcircuit ADT-Op) adt-op
-                       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                          ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                         (Type->Wump type)]))])
        (hashtable-set! var-ht var-name wump)
        (let ([triv* (fold-right wump->elts '() actual-wump*)])
