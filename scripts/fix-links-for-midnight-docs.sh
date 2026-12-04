@@ -31,6 +31,7 @@ set -o pipefail
 # Substitution list: "compact link|midnight-docs link"
 SUBSTITUTIONS=(
   "api/CompactStandardLibrary/exports.md|../standard-library/exports.md"
+  "../../ledger-adt.mdx|../reference/ledger-adt.mdx"
 )
 
 fix() {
