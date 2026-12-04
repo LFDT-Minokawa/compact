@@ -1,6 +1,6 @@
 ---
 CoIP: X
-Title: Contract-defined Ledger-state Types
+Title: Inline Impact
 Authors:
   - Kevin Millikin (kmillikin)
 Status: Draft
@@ -266,31 +266,112 @@ ledger struct Counter {
 
 ## Specification
 
-`ledger struct` declarations
+This section specifies the inline Impact language.  It defines:
 
-`ledger` fields
+- **inline impact blocks** containing embedded Impact code,
+- **registers and register types**
+- **string interpolation and paths**
+- **zippers**
+- **control flow**
+- a detailed **instruction reference**
 
-`function` operations with Compact signatures
+### Inline Impact blocks
 
-`impact` block expressions
+There is a new expression form in Compact, inline Impact blocks.
+Syntactically, an inline Impact block looks like a structure creation expression, such as `S<T> { ... }`,
+with the reserved word `impact` in place of the structure name.
+It is not a structure creation expression, but it has the same precedence.
 
-- contain a comma-separated sequence of strings
-- string interpolation (what is the JS term for it?) for Compact values
+Inline Impact blocks are expressions and so they evaluate to a value.
+They have a return type annotation after the keyword `impact`, which is a Compact type enclosed in angle brackets `<` and `>`.
+Inline Impact blocks without a `ret` instruction evaluate to the empty tuple value `[]`, and so must have return type `[]`.
+For convenience, an omitted return type annotation (no angle brackets after `impact`) is shorthand for `impact<[]>`.
+That is, the return type for inline Impact blocks is **not inferred**.
 
-Register impact:
-- register assignments
-- special registers for state, context, and effects
-- instructions are the non-administrative Impact instructions
-- inputs and results are named
-- labels or explicit if/then?
-- ret (for "popeq")
+Inline Impact blocks have a body enclosed in curly braces `{` and `}`.
+The body is a sequence of inline Impact instructions, each terminated by a semicolon `;`.
+The body is not Compact code: it is parsed by a separate parser for inline Impact.
+Inline Impact uses the same conventions as Compact for identifiers, braces, semicolons, and comments.
 
-- Translation to stack Impact
-- Type-directed translation of Compact expressions.  They cannot refer to registers so
-  they can all be evaluated before the Impact code (unless they are conditional?).
+Inline Impact bodies can contain **interpolations**, delimited by `${` and a matching `}`.
+An interpolation contains Compact code.
+Interpolations can **only** appear in inline Impact bodies, they are not Compact expressions.
 
-Describe the proposed solution in sufficient technical detail that it could be
-implemented.  The intended behavior should be clearly described and unambiguous.
+An example of an inline Impact block is an AMM guard:
+
+```compact
+ledger reserveX: Uint<64>;
+ledger reserveY: Uint<64>;
+
+export circuit swap(dx: Uint<64>, dy: Uint<64>, X: Uint<64>, Y: Uint<64>): [] {
+  // The circuit proves the bounds justify the price: dx*Y - dy*X >= dx*dy.
+  assert(dx * Y >= dy * X + dx * dy, "the bounds do not justify the price");
+
+  const inRange = impact<Boolean> {
+    // The chain checks that the reserves are within the bounds.
+    xHigh := lt ${disclose(X)}, ${reserveX};    // X < x
+    yLow := lt ${reserveY}, ${disclose(Y)};     // y < Y
+    outside := or xHigh, yLow;
+    inside := neg outside;
+    ret inside;
+
+    // Then updates the reserves without recording them.
+    x, zipx := idx ${reserveX};
+    x := add x, ${disclose(dx)};
+    ins zipx, x;
+    y, zipy := idx ${reserveY};
+    y := sub y, ${disclose(dy)};
+    ins zipy, y;
+  };
+  assert(inRange, "the price has moved past the limit");
+}
+```
+
+The rest of the specification explains the features used in the example, in detail.
+
+The circuit `swap` exchanges `dx` of one asset for `dy` of another in a constant-product AMM.
+Instead of proving the trade against the AMM's exact reserves, which would conflict with every other trade,
+the circuit proves the trade is fair for any reserves within the bounds `X` and `Y`,
+and a custom Impact guard checks on-chain that the reserves are within those bounds.
+
+Like a built-in ledger operation, an inline Impact block runs twice:
+off-chain, against a local copy of the ledger state, where its returned values are recorded in the transcript,
+and on-chain, when the transaction is applied, where the same values are checked.
+
+The block has type `Boolean` so it must evaluate to a `Boolean` value with the `ret` (return) instruction.
+
+The first part of the block is the guard.
+Names like `xHigh` and `inside` are registers.
+They are not declared.
+A register is introduced by assigning to it and its type is determined by its assignments.
+
+Compact code enclosed in `${` and `}` is an interpolation.
+Two kinds of interpolations are illustrated here.
+`${disclose(X)}` contains a Compact expression that is evaluated off-chain, giving a value that is embedded in the Impact code.
+`${reserveX}` refers to a ledger field.
+It is not evaluated as Compact code.
+The Impact code instead contains a **path** to the ledger field.
+Unlike the value of `X`, which is computed once and embedded in the code,
+the field is read each time the block runs: off-chain against the local copy of the ledger state, and on-chain against the actual state.
+
+`lt a, b` is an Impact instruction that computes `a < b`, so `xHigh` is true when the reserve `x` is above its bound,
+and `yLow` is true when the reserve `y` is below its bound.
+`ret inside` gives the result of the Impact block expression.
+
+The returned value is the only thing that this block records in the transaction's public transcript.
+The transaction fails if `inside` has a different value on-chain than it had when the block was run off-chain.
+So this swap conflicts with another transaction only if that transaction moves a reserve past one of its bounds.
+
+The second part of the block updates the reserves.
+`idx ${reserveX}` with two outputs **decomposes** the ledger state at the field `reserveX`.
+The outputs are the field's current value in register `x`, and a **zipper** in register `zipx`.
+The zipper is the ledger state with a **hole** where the field was.
+`ins zipx, x` **plugs** the hole with a new value, updating the ledger.
+The reserves are read and written both off- and on-chain, but their values are not recorded in the transcript, so they cannot cause conflicts.
+If `sub` would make `y` negative, the transaction fails.
+
+The final `assert` is an off-chain check of the value computed for `inRange`.
+The on-chain check is the value recorded in the public transcript for the `ret` instruction.
 
 ## Rationale
 
