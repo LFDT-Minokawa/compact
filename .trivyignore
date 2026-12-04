@@ -1,0 +1,27 @@
+# Read by trivy in .github/workflows/scan.yml. One id per line; a trailing
+# exp: date makes the entry lapse. Applies to the whole repository.
+#
+# tar@7 in nix/dry-install/package-lock.json: required by pacote@22 and
+# node-gyp@13, which break under the tar 8 API that fixes these. dry-install
+# only unpacks tarballs the nix build produces from this repository's own
+# packages. See nix/dry-install/osv-scanner.toml for the full reasoning; remove
+# both sets of entries together once pacote and node-gyp support tar 8.
+CVE-2026-140230 exp:2027-02-01
+CVE-2026-140231 exp:2027-02-01
+CVE-2026-140234 exp:2027-02-01
+CVE-2026-140235 exp:2027-02-01
+CVE-2026-140236 exp:2027-02-01
+CVE-2026-140238 exp:2027-02-01
+CVE-2026-140239 exp:2027-02-01
+CVE-2026-140240 exp:2027-02-01
+CVE-2026-140241 exp:2027-02-01
+CVE-2026-140242 exp:2027-02-01
+CVE-2026-140244 exp:2027-02-01
+CVE-2026-140245 exp:2027-02-01
+CVE-2026-140246 exp:2027-02-01
+CVE-2026-140247 exp:2027-02-01
+CVE-2026-140248 exp:2027-02-01
+CVE-2026-140249 exp:2027-02-01
+CVE-2026-140250 exp:2027-02-01
+CVE-2026-140251 exp:2027-02-01
+CVE-2026-140252 exp:2027-02-01

@@ -44,8 +44,6 @@
             (let ([atom (car alignment*)])
               (nanopass-case (Lflattened Alignment) atom
                 [(anative ,zkir-type) (guard (string=? zkir-type "JubjubScalar"))
-                 ;; This doesn't have its own descriptor in `runtime/src/compact-types.ts.  It's
-                 ;; just a native field but it needs a ZKIR conversion instruction.
                  (let ([fld (make-temp-id src 'fld)])
                    (loop (cdr alignment*) (cdr triv*)
                      (with-output-language (Lzkir Instruction)
@@ -295,7 +293,11 @@
       (assert-nibble lo)
       (fxlogor (fxsll hi 4) lo))
 
+    ;; Rather that threading a state through the assembler, we allow the assembly of an Impact
+    ;; instruction to side-effect these parameters.
     (define zkir-instr* (make-parameter '()))
+    (define multi-popeq-type* (make-parameter '()))
+    (define result-var-name* (make-parameter '()))
 
     ;; Encode a VM operand, collecting codes in reverse.
     (define (assemble-operand-acc code* rand)
@@ -389,27 +391,6 @@
                (append (make-list count 0)
                  (map assemble-alignment-atom (reverse alignment*))
                  (cons (length alignment*) code*)))]
-            [(VMmax-sizeof type)
-             ;; There's room to tighten this in the future, we just need to be careful to keep it
-             ;; in sync with the Rust version.
-             ;; This code is a version of the ZKIR v2 implementation, simplified by standard
-             ;; call-by-value reasoning.
-             (nanopass-case (Lflattened Type) type
-               [(ty (,alignment* ...) (,primitive-type* ...))
-                (cons (if (null? alignment*)
-                          2
-                          (fold-left
-                            (lambda (sum atom)
-                              (+ sum
-                                (nanopass-case (Lflattened Alignment) atom
-                                  [(abytes ,nat)
-                                   (if (zero? nat)
-                                       3
-                                       (+ 2 nat (ceiling (/ (integer-length nat) 8))))]
-                                  [else 34])))
-                            (1+ (ceiling (/ (integer-length (length alignment*)) 8)))
-                            alignment*))
-                  code*)])]
             [(VMvalue->int x)
              (let ([var* (zkir-val-input* x)])
                (assert (and (list? var*) (= 1 (length var*))))
@@ -518,7 +499,7 @@
          (assert cannot-happen)]))
 
     ;; Map an impact instruction to a list of ZKIR Impact operands.
-    (define (assemble1 impact-instr test-val primitive-type* alignment* var-name*)
+    (define (assemble1 impact-instr test-val)
       (define (suppress? rand)
         (and (VMop? rand)
              (VMop-case rand [(VMsuppress) #t] [else #f])))
@@ -552,25 +533,31 @@
           ;; popeq  --> 0x0c result
           ;; popeqc --> 0x0d result
           [("popeq")
-           ;; The public inputs are not yet bound in ZKIR.  Insert `public_input` instructions for
-           ;; them.
-           (assertf (= (length var-name*) (length primitive-type*))
-             "mismatched lists of public input names and types")
-           (for-each
-             (lambda (var-name primitive-type)
-               (zkir-instr*
-                 (cons
-                   (make-public-input test-val var-name (type->string primitive-type))
-                   (zkir-instr*))))
-             var-name*
-             primitive-type*)
-           (let-values ([(alignment* var-name* instr*)
-                         (circuit-alignment-for default-src alignment* var-name* (zkir-instr*))])
-             (zkir-instr* instr*)
-             (cons*
-               (if (cdr (assoc "cached" rands)) #xd #xc)
-               (length alignment*)
-               (append (map assemble-alignment-atom alignment*) var-name*)))]
+           ;; The head of `(multi-popeq-type*)` describes this `popeq`.
+           (assert (not (null? (multi-popeq-type*))))
+           (nanopass-case (Lflattened Type) (car (multi-popeq-type*))
+             [(ty (,alignment* ...) (,primitive-type* ...))
+              (let* ([len (length primitive-type*)]
+                     [var-name* (list-head (result-var-name*) len)])
+                (multi-popeq-type* (cdr (multi-popeq-type*)))
+                (result-var-name* (list-tail (result-var-name*) len))
+                ;; The public inputs are not yet bound in ZKIR.  Insert `public_input` instructions for
+                ;; them.
+                (for-each
+                  (lambda (var-name primitive-type)
+                    (zkir-instr*
+                      (cons
+                        (make-public-input test-val var-name (type->string primitive-type))
+                        (zkir-instr*))))
+                  var-name*
+                  primitive-type*)
+                (let-values ([(alignment* var-name* instr*)
+                              (circuit-alignment-for default-src alignment* var-name* (zkir-instr*))])
+                  (zkir-instr* instr*)
+                  (cons*
+                    (if (cdr (assoc "cached" rands)) #xd #xc)
+                    (length alignment*)
+                    (append (map assemble-alignment-atom alignment*) var-name*))))])]
 
           ;; addi --> 0x0e state
           [("addi")
@@ -656,24 +643,27 @@
            (zkir-field-rep? (car code*))
            (<= #xc (car code*) #xd)))
 
-    (define (assemble test-val primitive-type* alignment* var-name* src path env vm-code instr*)
-      (parameterize ([zkir-instr* instr*])
-        (let* ([result-type (with-output-language (Lflattened Type)
-                              `(ty (,alignment* ...) (,primitive-type* ...)))]
-               [code (expand-vm-code src path #f
-                       (cons (cons 'result_type result-type) env)
-                       (vm-code-code vm-code))]
-               [op** (map (lambda (c)
-                            (assemble1 c test-val primitive-type* alignment* var-name*))
-                       code)])
-          (with-output-language (Lzkir Instruction)
-            (fold-left
-              (lambda (acc op*)
-                (if (null? op*)
-                    acc
-                    (cons `(impact ,test-val ,op* ...) acc)))
-              (zkir-instr*)
-              op**)))))
+    (define (assemble test-val primitive-type* alignment* popeq-type* var-name* src path env vm-code instr*)
+      (let ([result-type (with-output-language (Lflattened Type)
+                           `(ty (,alignment* ...) (,primitive-type* ...)))])
+        (parameterize ([zkir-instr* instr*]
+                       [multi-popeq-type* (if (null? popeq-type*)
+                                              (list result-type)
+                                              popeq-type*)]
+                       [result-var-name* var-name*])
+          (let* ([code (expand-vm-code src path #f
+                         (cons (cons 'result_type result-type) env)
+                         (vm-code-code vm-code))]
+                 [op** (maplr (lambda (c) (assemble1 c test-val)) code)])
+            (assert (null? (result-var-name*)))
+            (with-output-language (Lzkir Instruction)
+              (fold-left
+                (lambda (acc op*)
+                  (if (null? op*)
+                      acc
+                      (cons `(impact ,test-val ,op* ...) acc)))
+                (zkir-instr*)
+                op**))))))
 
     ;; ==== Per-circuit state ====
     (define default-src)
@@ -853,7 +843,7 @@
             [env (list (cons 'emit-version event-version)
                        (cons 'emit-tag     event-tag)
                        (cons 'emit-payload (make-zkir-val payload-primitive-type* payload-alignment* triv*)))])
-       (assemble test '() '() '() src '() env vm-code instr*))]
+       (assemble test '() '() '() '() src '() env vm-code instr*))]
     [(= ,test (,var-name) (default ,zkir-type))
      (with-output-language (Lzkir Instruction)
        ;; Emit instructions for a default value for a 32-byte field, by casting
@@ -920,7 +910,7 @@
          [(field-scalar ,ctype)
           (strict-nanopass-case (Lflattened Curve-Type) ctype
             [(curve-curve25519) (handle-bytes32-field)]
-            [(curve-jubjub) (assert cannot-happen)]
+            [(curve-jubjub) (handle-bytes32-field)]
             [(curve-secp256k1) (handle-bytes32-field)]
             [(curve-secp256r1) (handle-bytes32-field)])]))]
     [(= ,test (,var-name0 ,var-name1) (div-mod-power-of-two ,triv ,bits))
@@ -941,15 +931,18 @@
                            ,src^ ,adt-op ,triv* ...))
      (nanopass-case (Lflattened ADT-Op) adt-op
        [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,ledger-op-formal* ...)
-          (,type* ...) (ty (,alignment* ...) (,primitive-type* ...)) ,vm-code)
+          (,type* ...) (ty (,alignment* ...) (,primitive-type* ...)) ((,popeq-name* ,popeq-type*) ...)
+          ,vm-code)
         (let (;; Expansion of the Impact code needs an environment mapping the formals to their
               ;; values.  The arguments triv* are flat but they need to be nested according to the
               ;; structure of type*.
               [env
                 ;; Walk in lockstep down type* and formal*, peeling off triv*s.
                 (let outer ([type* type*] [formal* ledger-op-formal*] [triv* triv*]
-                            ;; Start with an environment that has the ADT formals.
-                            [env (map cons adt-formal* adt-arg*)])
+                            ;; Start with an environment that has the ADT formals and the `results`
+                            ;; declaration.
+                            [env (append (map cons popeq-name* popeq-type*)
+                                         (map cons adt-formal* adt-arg*))])
                   (if (null? type*)
                       (begin
                         (assert (and (null? formal*) (null? triv*)))
@@ -969,7 +962,8 @@
                              (cons (cons (car formal*)
                                      (make-zkir-val primitive-type* alignment* var*))
                                env)))])))])
-          (assemble test primitive-type* alignment* var-name* src (map Path-Element path-elt*)
+          (assemble test primitive-type* alignment* popeq-type* var-name* src
+            (map Path-Element path-elt*)
             env
             vm-code
             instr*))])]
@@ -1055,7 +1049,7 @@
                     `(bytes_from_natives ,tmp 64 ,(reverse triv*) ...)
                     instr*))]
                [else (assert cannot-happen)])]
-            [(curve-jubjub) (assert cannot-happen)]
+            [(curve-jubjub) (handle-bytes32-field)]
             [(curve-secp256k1) (handle-bytes32-field)]
             [(curve-secp256r1) (handle-bytes32-field)])]))]
     [(vector->bytes ,triv ,triv* ...)

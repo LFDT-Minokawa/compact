@@ -7,25 +7,20 @@ on:
         description: 'Branch to grab docs from'
         required: true
         type: string
-        default: 'release/midnight'
       docs_branch:
         description: 'Branch to merge with in midnight-docs'
         required: true
         type: string
-        default: 'main'
       pr_description:
         description: 'PR description for docs'
         required: true
         type: string
-        default: 'Example PR description for midnight-docs'
       draft_pr:
         description: 'Create PR as draft'
         required: false
         type: boolean
         default: false
     secrets:
-      MIDNIGHTCI_PACKAGES_READ:
-        required: true
       MIDNIGHTCI_PACKAGES_WRITE:
         required: true
       ATTIC_CACHE_TOKEN:
