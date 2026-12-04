@@ -24,7 +24,6 @@
 ;;; a full description of the pass and how it works is in ../compiler.md.
 
 (define-syntax standard-library-path (identifier-syntax "compiler/standard-library.compact"))
-(define-syntax zkir-v3-library-path (identifier-syntax "compiler/zkir-v3-library.compact"))
 
 (define-pass expand-modules-and-types : Lpreexpand (ir) -> Lexpanded ()
   (definitions
@@ -38,7 +37,7 @@
                  x*))
              (list x)
              passes))]))
-    (module (zkir-v3-library-pelt* standard-library-pelt*)
+    (module (standard-library-pelt*)
       (define standard-library-pelt*
         (let-syntax ([a (nanopass-case (Lpreexpand Program) (run-passes
                                                               frontend-passes
@@ -51,22 +50,8 @@
                                          [sfd (datum->syntax #'* (source-object-sfd src))])
                              (lambda (ignore) #'(begin (register-stdlib-sfd! 'sfd) '(pelt ...))))])])
           a))
-      (define zkir-v3-library-pelt*
-        (let-syntax ([a (nanopass-case (Lpreexpand Program) (run-passes
-                                                              frontend-passes
-                                                              (run-passes
-                                                                parser-passes
-                                                                zkir-v3-library-path))
-                          [(program ,src ,pelt* ...)
-                           (#%$require-include zkir-v3-library-path)
-                           (with-syntax ([(pelt ...) (datum->syntax #'* pelt*)]
-                                         [sfd (datum->syntax #'* (source-object-sfd src))])
-                             (lambda (ignore) #'(begin (register-stdlib-sfd! 'sfd) '(pelt ...))))])])
-          a))
       (unless (member standard-library-path (registered-source-pathnames))
-        (register-source-pathname! standard-library-path))
-      (unless (member zkir-v3-library-path (registered-source-pathnames))
-        (register-source-pathname! zkir-v3-library-path)))
+        (register-source-pathname! standard-library-path)))
     (define program-src)
     (module (make-instance-table instance-table-cell)
       (define (combine hash*)
@@ -81,44 +66,58 @@
           [,type (type-hash type)]))
       (define (type-hash type)
         (define max-tuple-elts-to-hash 10)
-        (nanopass-case (Lexpanded Type) type
+        (strict-nanopass-case (Lexpanded Type) type
           [(tboolean ,src) 1]
           [(tfield ,src ,ftype)
-           (nanopass-case (Lexpanded Field-Type) ftype
+           (strict-nanopass-case (Lexpanded Field-Type) ftype
              [(field-native) 2]
-             [(field-scalar (curve-jubjub)) 3]
-             [(field-base (curve-secp256k1)) 4]
-             [(field-scalar (curve-secp256k1)) 5])]
-          [(tunsigned ,src ,nat) (+ 6 nat)]
-          [(tbytes ,src ,len) (+ 7 len)]
-          [(topaque ,src ,opaque-type) (+ 8 (string-hash opaque-type))]
+             [(field-base ,ctype)
+              (strict-nanopass-case (Lexpanded Curve-Type) ctype
+                [(curve-curve25519) 3]
+                [(curve-jubjub)
+                 ;; The base field of Jubjub is the native field type.
+                 (assertf cannot-happen
+                   "(field-base (curve-jubjub)) should not occur, use (field-native)")]
+                [(curve-secp256k1) 4]
+                [(curve-secp256r1) 5])]
+             [(field-scalar ,ctype)
+              (strict-nanopass-case (Lexpanded Curve-Type) ctype
+                [(curve-curve25519) 6]
+                [(curve-jubjub) 7]
+                [(curve-secp256k1) 8]
+                [(curve-secp256r1) 9])])]
+          [(tunsigned ,src ,nat) (+ 10 nat)]
+          [(tbytes ,src ,len) (+ 11 len)]
+          [(topaque ,src ,opaque-type) (+ 12 (string-hash opaque-type))]
           ;; arrange for equivalent vectors and tuples to hash to same value with same elements,
           ;; limiting the cost in the case of large vectors
           [(tvector ,src ,len ,type)
-           (+ 9 (combine (make-list (min len max-tuple-elts-to-hash) (type-hash type))))]
+           (+ 13 (combine (make-list (min len max-tuple-elts-to-hash) (type-hash type))))]
           [(ttuple ,src ,type* ...)
-           (+ 9 (combine (map type-hash
-                              (if (fx<= (length type*) max-tuple-elts-to-hash)
-                                  type*
-                                  (list-head type* max-tuple-elts-to-hash)))))]
+           (+ 13 (combine (map type-hash
+                            (if (fx<= (length type*) max-tuple-elts-to-hash)
+                                type*
+                                (list-head type* max-tuple-elts-to-hash)))))]
           [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-           (+ 11 (combine (list (symbol-hash contract-name)
+           (+ 14 (combine (list (symbol-hash contract-name)
                             ;; contract elts are unordered, so just add their hashes
                             (apply + (map symbol-hash elt-name*)))))]
           [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
-           (+ 12 (combine (map symbol-hash (cons struct-name elt-name*))))]
+           (+ 15 (combine (map symbol-hash (cons struct-name elt-name*))))]
           [(tenum ,src ,enum-name ,elt-name ,elt-name* ...)
-           (+ 13 (combine (map symbol-hash (cons* enum-name elt-name elt-name*))))]
+           (+ 16 (combine (map symbol-hash (cons* enum-name elt-name elt-name*))))]
           [(tadt ,src ,adt-name ([,adt-formal* ,generic-value*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
-           (+ 14 (combine (cons (symbol-hash adt-name) (map gv-hash generic-value*))))]
+           (+ 17 (combine (cons (symbol-hash adt-name) (map gv-hash generic-value*))))]
           [(talias ,src ,nominal? ,type-name ,type)
            (if nominal?
-               (+ 15 (combine (list (symbol-hash type-name) (type-hash type))))
+               (+ 18 (combine (list (symbol-hash type-name) (type-hash type))))
                (type-hash type))]
           [(tpoint ,src ,ctype)
-           (nanopass-case (Lexpanded Curve-Type) ctype
-             [(curve-jubjub) 16]
-             [(curve-secp256k1) 17])]
+           (strict-nanopass-case (Lexpanded Curve-Type) ctype
+             [(curve-curve25519) 19]
+             [(curve-jubjub) 20]
+             [(curve-secp256k1) 21]
+             [(curve-secp256r1) 22])]
           [else (internal-errorf 'type-hash "unrecognized type ~s" type)]))
       (define (targ-info-hash info*)
         (combine
@@ -206,7 +205,23 @@
     (define empty-env (string #\m #\t))
     (define outer-module-rib (make-hashtable equal-hash equal?))
     (define outer-module-next-seqno '(0 -1))
-    (define Cell-ADT-env #f)
+    (define force-kernel-binding!
+      (let ([forced? #f])
+        (lambda (src)
+          (unless forced?
+            ; the kernel binding is established merely by importing the standard library
+            (do-import src 'CompactStandardLibrary '() "" '() empty-env)))))
+    (define Cell-ADT-env
+      (let ([p #f])
+        (lambda (src)
+          (or p
+              (let ([p^ (add-rib empty-env)])
+                (do-import src 'CompactStandardLibrary '() ""
+                           (list (with-output-language (Lpreexpand Import-Element)
+                                   `(,src __compact_Cell __compact_Cell)))
+                           p^)
+                (set! p p^)
+                p^)))))
     (define (env-insert! p src sym info)
       (assert (env? p))
       (let ([a (hashtable-cell (env-rib p) sym #f)])
@@ -301,7 +316,11 @@
                          elt-name1* pure-dcl1* type1** type1*))
                 elt-name2* pure-dcl2* type2** type2*))
       (define (same-curve-type? ctype1 ctype2)
-        (nanopass-case (Lexpanded Curve-Type) ctype1
+        (strict-nanopass-case (Lexpanded Curve-Type) ctype1
+          [(curve-curve25519)
+           (nanopass-case (Lexpanded Curve-Type) ctype2
+             [(curve-curve25519) #t]
+             [else #f])]
           [(curve-jubjub)
            (nanopass-case (Lexpanded Curve-Type) ctype2
              [(curve-jubjub) #t]
@@ -309,9 +328,13 @@
           [(curve-secp256k1)
            (nanopass-case (Lexpanded Curve-Type) ctype2
              [(curve-secp256k1) #t]
+             [else #f])]
+          [(curve-secp256r1)
+           (nanopass-case (Lexpanded Curve-Type) ctype2
+             [(curve-secp256r1) #t]
              [else #f])]))
       (define (same-field-type? ftype1 ftype2)
-        (nanopass-case (Lexpanded Field-Type) ftype1
+        (strict-nanopass-case (Lexpanded Field-Type) ftype1
           [(field-native)
            (nanopass-case (Lexpanded Field-Type) ftype2
              [(field-native) #t]
@@ -643,10 +666,12 @@
                      (record-alias! src tvar-name aliased-name))
                  (retry info)]
                 [else (context-oops src tvar-name info)]))))))
+    ;; rename-block-locals renames block locals to gensyms named after the source name
+    (define (source-name sym) (string->symbol (symbol->string sym)))
     (define (context-oops src name info)
       (source-errorf src "invalid context for reference to ~a name ~s"
                      (describe-info info)
-                     name))
+                     (source-name name)))
     (define (export-oops src name info)
       (source-errorf src "cannot export ~a (~s) from the top level"
                      (describe-info info)
@@ -672,11 +697,7 @@
                                   (let ([info (Info-module
                                                 '()
                                                 (append standard-library-pelt*
-                                                        (if (feature-zkir-v3) zkir-v3-library-pelt* '())
-                                                        (let-values ([(native* zkir-v3-native*) (native-declarations)])
-                                                          (if (feature-zkir-v3)
-                                                              (append native* zkir-v3-native*)
-                                                              native*))
+                                                        (native-declarations)
                                                         (event-declarations)
                                                         (inline-declarations)
                                                         (map (lambda (adt-defn)
@@ -842,6 +863,8 @@
                   [(witness ,src ,exported? ,function-name (,type-param* ...) (,arg* ...) ,type)
                    (handle-fun src 'witness pelt exported? function-name type-param*)]
                   [(external-contract ,src ,exported? ,contract-name (,src* ,pure-dcl* ,function-name* ((,src** ,var-name** ,type**) ...) ,type*) ...)
+                   ; desugar-contract-calls counts on the binding of kernel to the Kernel ledger type to be available
+                   (force-kernel-binding! src)
                    (let ([info (Info-contract src contract-name (map make-ecdecl-circuit function-name* pure-dcl* type** type*) p)])
                      (env-insert! p src contract-name info)
                      (set! ecdecl* (cons (cons pelt p) ecdecl*))
@@ -942,7 +965,8 @@
         (let ([adt-op* (fold-right
                          (lambda (adt-op adt-op*)
                            (nanopass-case (Lpreexpand ADT-Op) adt-op
-                             [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,adt-op-cond* ...)
+                             [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type
+                                ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok? ,adt-op-cond* ...)
                               (if (andmap (let ([alist (map cons adt-formal* info*)])
                                             (lambda (adt-op-cond)
                                               (nanopass-case (Lpreexpand ADT-Op-Condition) adt-op-cond
@@ -956,12 +980,17 @@
                                                    [else (assert cannot-happen)])])))
                                           adt-op-cond*)
                                   (cons
-                                    (let ([var-name* (map (lambda (var-name) (make-source-id src var-name)) var-name*)]
-                                          [type* (map (lambda (type) (Type type p)) type*)]
-                                          [type (Type type p)]
-                                          [op-class (ADT-Op-Class op-class)])
+                                    (let* ([var-name* (map (lambda (var-name)
+                                                            (make-source-id src var-name))
+                                                        var-name*)]
+                                           [f (lambda (type) (Type type p))]
+                                           [type* (map f type*)]
+                                           [type (f type)]
+                                           [popeq-type* (map f popeq-type*)]
+                                           [op-class (ADT-Op-Class op-class)])
                                       (with-output-language (Lexpanded ADT-Op)
-                                        `(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code)))
+                                        `(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...)
+                                           ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)))
                                     adt-op*)
                                   adt-op*)]))
                          '()
@@ -1160,15 +1189,8 @@
      `(public-ledger-declaration ,src ,id
         ,(if (public-adt? type)
              type
-             (let ([p (or Cell-ADT-env
-                          (let ([p (add-rib empty-env)])
-                            (do-import src 'CompactStandardLibrary '() ""
-                                       (list (with-output-language (Lpreexpand Import-Element)
-                                               `(,src __compact_Cell __compact_Cell)))
-                                       p)
-                            (set! Cell-ADT-env p)
-                            p))])
-               (handle-type-ref src 'Cell (list (Info-type src type)) p (lookup p src '__compact_Cell)))))]
+             (handle-type-ref src 'Cell (list (Info-type src type)) p
+               (lookup (Cell-ADT-env src) src '__compact_Cell))))]
     [(constructor ,src (,[arg*] ...) ,expr)
      (let ([var-id* (map arg->id arg*)] [p (add-rib p)])
        (for-each
@@ -1196,7 +1218,7 @@
        [(Info-ledger ledger-field-name) `(ledger-ref ,src ,ledger-field-name)]
        [(Info-bogus)
         (source-errorf src "identifier ~s might be referenced before it is assigned"
-                       var-name)])]
+                       (source-name var-name))])]
     [(block ,src (,var-name* ...) ,expr)
      (let ([p (add-rib p)])
        (for-each

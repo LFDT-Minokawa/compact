@@ -55,6 +55,29 @@
                  pattern*
                  elt-name*)))])))
     (define (do-circuit src parg* blck)
+      (let ([ht (make-hashtable symbol-hash eq?)] [dup* '()])
+        (define (record-pattern-names! pattern)
+          (nanopass-case (Lsingleconst Pattern) pattern
+            [,var-name
+             (let ([a (hashtable-cell ht var-name 'unseen)])
+               (case (cdr a)
+                 [(unseen) (set-cdr! a 'seen)]
+                 [(seen) (set! dup* (cons var-name dup*)) (set-cdr! a 'dup)]))]
+            [(tuple ,src ,pattern?* ...)
+             (for-each record-pattern-names! (remq #f pattern?*))]
+            [(struct ,src (,pattern* ,elt-name*) ...)
+             (for-each record-pattern-names! pattern*)]))
+        (for-each
+          (lambda (parg)
+            (nanopass-case (Lsingleconst Pattern-Argument) parg
+              [(,src ,pattern ,type) (record-pattern-names! pattern)]))
+          parg*)
+        (unless (null? dup*)
+          (source-errorf src
+                         "duplicate parameter name~p~?"
+                         (length dup*)
+                         "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]"
+                         (sort (lambda (x y) (string<? (symbol->string x) (symbol->string y))) dup*))))
       (let-values ([(arg* stmt*) (let f ([parg* parg*])
                                    (if (null? parg*)
                                        (values '() '())
