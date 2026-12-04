@@ -28,21 +28,29 @@
     (define ndecl*)
     (define native-src (make-source-object (get-stdlib-sfd) 0 0 1 1))
 
+    (define-syntax declare-native-type
+      (lambda (q)
+        (syntax-case q ()
+          [(_ name type-kind modifier ...)
+           #`(set! ndecl*
+               (cons
+                 (with-output-language (Lpreexpand Native-Type-Declaration)
+                   `(native-type ,native-src #t name
+                      (type-kind ,native-src modifier ...)))
+                 ndecl*))])))
+
     (define-syntax declare-native-entry
       (lambda (q)
-        (define (f class name type-param* function argument-name* argument-type* disclosure* result-type)
+        (define (f class name type-param* function argument-name* argument-type* disclosure* result-type constructor-ok?)
           (define (convert-outer-type type)
             (define (convert-native-type type)
               (define (convert-native-targ targ)
                 #`(targ-type ,native-src #,(convert-native-type targ)))
-              (syntax-case type (TypeRef Boolean Bytes Field JubjubScalar Secp256k1Base Secp256k1Scalar Void)
+              (syntax-case type (TypeRef Boolean Bytes Field Void)
                 [(TypeRef id targ ...) #`(type-ref ,native-src id #,@(map convert-native-targ #'(targ ...)))]
                 [Boolean #'(tboolean ,native-src)]
                 [(Bytes nat) (field? (datum nat)) #`(tbytes ,native-src (type-size ,native-src ,nat))]
                 [Field #'(tfield ,native-src (field-native))]
-                [JubjubScalar #'(tfield ,native-src (field-scalar (curve-jubjub)))]
-                [Secp256k1Base #'(tfield ,native-src (field-base (curve-secp256k1)))]
-                [Secp256k1Scalar #'(tfield ,native-src (field-scalar (curve-secp256k1)))]
                 [Void #`(ttuple ,native-src)]
                 [other (syntax-error #'other "unrecognized native type")]))
             (syntax-case type ()
@@ -78,21 +86,20 @@
                              [(witness) class]
                              [else (syntax-error class "invalid class")])
                         '#,(map parse-disclosure disclosure*)
-                        '#,(map maybe-type-param (append argument-type* (list result-type))))
+                        '#,(map maybe-type-param (append argument-type* (list result-type)))
+                        #,constructor-ok?)
                      (#,@(map convert-type-param type-param*))
                      (#,@(map convert-native-argument argument-name* argument-type*))
                      #,(convert-outer-type result-type)))
                 ndecl*)))
-        (syntax-case q ()
-          [(_ class name [type-param ...] function ([argument-name argument-type disclosure] ...) result-type)
-           (f #'class #'name #'(type-param ...) #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type)]
-          [(_ class name function ([argument-name argument-type disclosure] ...) result-type)
-           (f #'class #'name '() #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type)])))
+        (define (check-boolean x) (unless (boolean? (syntax->datum x)) (syntax-error x "not a boolean")))
+        (syntax-case q (allowed-in-constructor)
+          [(_ class name [type-param ...] function (allowed-in-constructor constructor-ok?) ([argument-name argument-type disclosure] ...) result-type)
+           (f #'class #'name #'(type-param ...) #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type #'constructor-ok?)]
+          [(_ class name function (allowed-in-constructor constructor-ok?) ([argument-name argument-type disclosure] ...) result-type)
+           (f #'class #'name '() #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type #'constructor-ok?)])))
     (values
       (fluid-let ([ndecl* '()])
         (include "midnight-natives.ss")
-        (reverse ndecl*))
-      (fluid-let ([ndecl* '()])
-        (include "zkir-v3-natives.ss")
         (reverse ndecl*))))
 )

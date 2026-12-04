@@ -23,45 +23,36 @@
   };
 
   inputs = {
-    zkir = {
-      # dependency for compact-runtime release
-      # this is using a tag to pull in the correct zkir version from the ledger
-      # if for releasing the runtime, running nix flake update causes errors for authorization of cargo, use
-      # the commit hash instead of the tag for this.
-      # NOTE: if this is an internal release (uses -alpha, -beta, or -rc) do NOT update the package.json in runtime
-      # since npm can only access public releases. For the compact-runtime release nix will pull in the correct
-      # version from this url.
-      url = "github:midnightntwrk/midnight-ledger/ledger-9.1.0.0-rc.3"; # zkir-v2
-      inputs.zkir.follows = "zkir";
+    # fenix dropped x86_64-darwin in e659899 (2026-09-28); pin to a rev before that.
+    # This is the revision of the last good x86_64-darwin build on our CI.  There
+    # are newer revisions than this before 2026-09-28 but they are not known good.
+    # This freezes zkir-v3's Rust toolchain at whatever stable version that fenix
+    # revision pulled in.
+    fenix-zkir = {
+      url = "github:nix-community/fenix/c957e2d0e505ad7be04c7f2f2f3d7885fb9e242c";
+      inputs.nixpkgs.follows = "nixpkgs-zkir";
     };
     onchain-runtime-v4 = {
-      # dependency for compact-runtime release
-      # all notes for the zkir input applies to onchain-runtime input too.
-      # NOTE: ledger-9.1.0.0-rc.2 is the first tag packaging the wasm under the
-      # published npm scope `@midnightntwrk` (earlier tags used `@midnight-ntwrk`,
-      # which was never published); it builds onchain-runtime-v4@4.0.0-rc.2.
-      url = "github:midnightntwrk/midnight-ledger/ledger-9.1.0.0-rc.3";
-      inputs.zkir.follows = "zkir";
-    };
-    zkir-wasm = {
-      # dependency for test-center
-      url = "github:midnightntwrk/midnight-ledger/ledger-9.1.0.0-rc.3";
-      inputs.zkir.follows = "zkir";
+      # dependency for Compact runtime release
+      url = "github:midnightntwrk/midnight-ledger/ledger-9.1.0.2";
     };
     zkir-v3 = {
-      # zkir-v3 binary for v3 IR format
-      url = "github:midnightntwrk/midnight-ledger/b17df9d100812bfb2621a3e342108158e3c6b412"; # zkir-v3
-      inputs.zkir.follows = "zkir";
+      # zkir-v3 key-generation binary for v3 IR format
+      url = "github:midnightntwrk/midnight-zkir/zkir-3.2.1"; # zkir-v3
+      inputs.nixpkgs.follows = "nixpkgs-zkir";
+      inputs.fenix.follows = "fenix-zkir";
     };
     zkir-v3-wasm = {
       # zkir-v3-wasm for test-center v3 support
-      url = "github:midnightntwrk/midnight-ledger/b17df9d100812bfb2621a3e342108158e3c6b412";
-      inputs.zkir.follows = "zkir";
+      url = "github:midnightntwrk/midnight-zkir/zkir-3.2.1";
     };
     n2c.url = "github:nlewo/nix2container";
     chez-exe.url = "github:tkerber/chez-exe";
 
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # The release ships both zkir binaries for x86_64-darwin but nixpkgs-unstable dropped that
+    # platform, so they are built from 26.05, which supports it until the end of 2026.
+    nixpkgs-zkir.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
     utils.url = "github:numtide/flake-utils";
     inclusive.url = "github:input-output-hk/nix-inclusive";
     npmlock2nix = {
@@ -72,9 +63,7 @@
 
   outputs = {
     self,
-    zkir,
     onchain-runtime-v4,
-    zkir-wasm,
     zkir-v3,
     zkir-v3-wasm,
     nixpkgs,
@@ -90,9 +79,10 @@
           # hack to get npmlock2nix working, by pretending we're using an old
           # node version
           nodejs-16_x = final.nodejs;
-          nodejs = final.nodejs_latest;
+          nodejs = final.nodejs_24;
         });
         isDarwin = pkgs.lib.hasSuffix "-darwin" system;
+        libcrypto = if isDarwin then null else "${pkgs.openssl.out}/lib/libcrypto.so";
         chez = if isDarwin then pkgs.chez.override {
           stdenv = pkgs.llvmPackages_18.stdenv;
         } else pkgs.chez;
@@ -199,14 +189,8 @@
             src = ./test-center;
 
             nixDependenciesMap = {
-              "@midnightntwrk/zkir-v2" = let
-                pkg = zkir-wasm.packages.${system}.zkir-wasm;
-              in {
-                tarPath = "${pkg}/lib/midnight-zkir-v2-${pkg.version}.tgz";
-                libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v2";
-              };
               "@midnightntwrk/zkir-v3" = let
-                pkg = zkir-v3-wasm.packages.${system}.zkir-v3-wasm;
+                pkg = zkir-v3-wasm.packages.${system}.zkir-wasm;
               in {
                 tarPath = "${pkg}/lib/midnight-zkir-v3-${pkg.version}.tgz";
                 libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v3";
@@ -226,7 +210,7 @@
 
           packages.compactc = pkgs.stdenv.mkDerivation {
             name = "compactc";
-            version = "0.33.111"; # NB: also update compiler-version in compiler/compiler-version.ss
+            version = "0.37.0"; # NB: also update compiler-version in compiler/compiler-version.ss
             src = inclusive.lib.inclusive ./. [
               ./compiler
               ./examples
@@ -239,6 +223,7 @@
             ];
 
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps::obj/compiler";
+            COMPACT_LIBCRYPTO = libcrypto;
 
             NODE_PATH = "${packages.runtime.node-modules}/node_modules";
 
@@ -248,7 +233,7 @@
               packages.runtime.package
               packages.runtime.node-modules
               chez
-            ];
+            ] ++ pkgs.lib.optional (!isDarwin) pkgs.openssl;
 
             buildPhase = ''
               mkdir -p obj/compiler
@@ -353,11 +338,11 @@
           # which is the name the compiler invokes.
           packages.zkir-v3-bin = pkgs.runCommand "zkir-v3-bin" {} ''
             mkdir -p $out/bin
-            ln -s ${zkir-v3.packages.${system}.zkir-v3}/bin/zkir $out/bin/zkir-v3
+            ln -s ${zkir-v3.packages.${system}.zkir}/bin/zkir $out/bin/zkir-v3
           '';
 
           packages.compactc-binaryWrapperScript-nixos = pkgs.writeShellScriptBin "run-compactc" ''
-            PATH=${pkgs.lib.makeBinPath [ packages.compactc-binary-nixos zkir.packages.${system}.zkir packages.zkir-v3-bin ]} \
+            PATH=${pkgs.lib.makeBinPath [ packages.compactc-binary-nixos packages.zkir-v3-bin ]} \
             compactc $@
           '';
 
@@ -370,10 +355,8 @@
               mkdir -p $out/bin $out/lib
               cp bin/compactc $out/bin
               mv $out/bin/compactc $out/bin/compactc.bin
-              cp ${zkir.packages.${system}.zkir}/bin/zkir $out/lib/zkir
-              cp ${zkir-v3.packages.${system}.zkir-v3}/bin/zkir $out/lib/zkir-v3
+              cp ${zkir-v3.packages.${system}.zkir}/bin/zkir $out/lib/zkir-v3
 
-              chmod +w $out/lib/zkir
               chmod +w $out/lib/zkir-v3
 
               touch $out/bin/compactc
@@ -391,7 +374,6 @@
                 chmod +x "$out/bin/$exe"
               done
             '' + (if isDarwin then ''
-              install_name_tool -change ${inputs.zkir.inputs.nixpkgs.legacyPackages.${system}.darwin.libiconv}/lib/libiconv.2.dylib /usr/lib/libiconv.2.dylib "$out/lib/zkir"
               install_name_tool -change ${inputs.zkir-v3.inputs.nixpkgs.legacyPackages.${system}.darwin.libiconv}/lib/libiconv.2.dylib /usr/lib/libiconv.2.dylib "$out/lib/zkir-v3"
             '' else "");
 
@@ -422,7 +404,6 @@
               Env = [
                 "PATH=${pkgs.lib.makeBinPath [
                   compactc
-                  zkir.packages.${system}.zkir
                   zkir-v3-bin
                 ]}"
               ];
@@ -431,7 +412,6 @@
               (nix2container.buildLayer {
                 deps = [
                   compactc
-                  zkir.packages.${system}.zkir
                   zkir-v3-bin
                 ];
               })
@@ -523,7 +503,6 @@
             meta.mainProgram = "compactc";
             paths = [
               packages.compactc
-              zkir.packages.${system}.zkir
               packages.zkir-v3-bin
               packages.compact-vscode-extension
             ];
@@ -546,6 +525,7 @@
             shellHook = combined-shell-hook;
 
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
+            COMPACT_LIBCRYPTO = libcrypto;
             WASM_BINDGEN_WEAKREF = 1;
             WASM_BINDGEN_EXTERNREF = 1;
           };
@@ -561,12 +541,12 @@
               packages.runtime.node-modules
               packages.test-center.package
               packages.test-center.node-modules
-              zkir.packages.${system}.zkir
               packages.zkir-v3-bin
             ];
             shellHook = combined-shell-hook;
 
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
+            COMPACT_LIBCRYPTO = libcrypto;
           };
 
           devShells.compiler = pkgs.mkShell {
@@ -575,11 +555,11 @@
               pkgs.git
               packages.compactc
               pkgs.yarn
-              zkir.packages.${system}.zkir
               packages.zkir-v3-bin
             ];
 
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
+            COMPACT_LIBCRYPTO = libcrypto;
           };
           devShells.test-contracts = pkgs.mkShell {
             inputsFrom = with packages; [compactc];
@@ -587,12 +567,12 @@
               packages.compactc
               packages.runtime.package
               pkgs.yarn
-              zkir.packages.${system}.zkir
               packages.zkir-v3-bin
             ];
 
             COMPACT_RUNTIME_PKG = "${packages.runtime.package}/lib/node_modules/@midnight-ntwrk/compact-runtime";
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
+            COMPACT_LIBCRYPTO = libcrypto;
           };
 
           devShells.runtime = packages.runtime.mkShell {
@@ -610,7 +590,6 @@
               packages.compactc
               packages.runtime.package
               packages.runtime.node-modules
-              zkir.packages.${system}.zkir
               packages.zkir-v3-bin
               pkgs.nodejs
               pkgs.yarn

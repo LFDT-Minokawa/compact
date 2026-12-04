@@ -28,7 +28,7 @@
           Lhoisted unparse-Lhoisted Lhoisted-pretty-formats
           Lexpr unparse-Lexpr Lexpr-pretty-formats
           Lnoandornot unparse-Lnoandornot Lnoandornot-pretty-formats
-          native-entry? make-native-entry native-entry-function native-entry-class native-entry-disclosure* native-entry-maybe-type-param*
+          native-entry? make-native-entry native-entry-function native-entry-class native-entry-disclosure* native-entry-maybe-type-param* native-entry-constructor-ok?
           Lpreexpand unparse-Lpreexpand Lpreexpand-pretty-formats
           id-counter make-source-id make-temp-id id? id-src id-sym id-uniq id-refcount id-refcount-set! id-temp? id-exported? id-exported?-set! id-pure? id-pure?-set! id-sealed? id-sealed?-set! id-prefix
           Lexpanded unparse-Lexpanded Lexpanded-pretty-formats
@@ -308,12 +308,7 @@
       (targ-type src type)                   => type
       )
     (Field-Type (ftype)
-      (field-native)
-      (field-base ctype)
-      (field-scalar ctype))
-    (Curve-Type (ctype)
-      (curve-jubjub)
-      (curve-secp256k1))
+      (field-native))
   )
 
   (define-language/pretty Lnoinclude (extends Lsrc)
@@ -409,22 +404,28 @@
 
   (define-record-type native-entry
     (nongenerative)
-    (fields function class disclosure* maybe-type-param*))
+    (fields function class disclosure* maybe-type-param* constructor-ok?))
 
   (define-language/pretty Lpreexpand (extends Lnoandornot)
     (terminals
-      (- (symbol (var-name name module-name function-name contract-name struct-name enum-name tvar-name tsize-name elt-name ledger-field-name type-name))
+      (- (boolean (exported sealed pure-dcl nominal))
+         (symbol (var-name name module-name function-name contract-name struct-name enum-name tvar-name tsize-name elt-name ledger-field-name type-name))
          (string (prefix mesg opaque-type file)))
-      (+ (symbol (var-name name module-name function-name contract-name struct-name enum-name tvar-name tsize-name elt-name ledger-field-name ledger-op ledger-op-class adt-name adt-formal type-name))
+      (+ (symbol (var-name name module-name function-name contract-name struct-name enum-name tvar-name tsize-name elt-name ledger-field-name ledger-op ledger-op-class adt-name adt-formal type-name popeq-name))
+         (boolean (exported sealed pure-dcl nominal constructor-ok))
          (string (prefix mesg opaque-type file discloses))
          (procedure (result-type runtime-code))
          (vm-expr (vm-expr))
          (vm-code (vm-code))
          (native-entry (native-entry))))
     (Program-Element (pelt)
-      (+ ndecl
+      (+ ntdecl
+         ndecl
          adt-defn
          fixup-alias-defn))
+    (Native-Type-Declaration (ntdecl)
+      (+ (native-type src exported? type-name type) =>
+           (native-type type-name type)))
     (Native-Declaration (ndecl)
       (+ (native src exported? function-name native-entry (type-param* ...) (arg* ...) type) =>
            (native function-name (type-param* ...) (arg* 0 ...) 4 type)))
@@ -437,8 +438,8 @@
       (+ (ledger-op ((var-name* type*) ...) result-type runtime-code) =>
            ledger-op))
     (ADT-Op (adt-op)
-      (+ (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type vm-code adt-op-cond* ...) =>
-           ledger-op))
+      (+ (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code constructor-ok? adt-op-cond* ...) => ledger-op))
     (ADT-Op-Class (op-class)
       (+ ledger-op-class
          (ledger-op-class nat nat^)))
@@ -450,6 +451,16 @@
     (Expression (expr index)
       (+ (serialize src tsize type expr)      => (serialize tsize type expr)
          (deserialize src tsize type expr)    => (deserialize tsize type expr)))
+    (Type (type popeq-type)
+      (+ (tpoint src ctype)                   => (tpoint ctype)))
+    (Field-Type (ftype)
+      (+ (field-base ctype))
+      (+ (field-scalar ctype)))
+    (Curve-Type (ctype)
+      (+ (curve-curve25519))
+      (+ (curve-jubjub))
+      (+ (curve-secp256k1))
+      (+ (curve-secp256r1)))
     )
 
   (module (id-counter make-source-id make-temp-id id? id-src id-sym id-uniq id-refcount id-refcount-set! id-temp? id-exported? id-exported?-set! id-pure? id-pure?-set! id-sealed? id-sealed?-set! id-prefix)
@@ -496,11 +507,11 @@
   (define-language/pretty Lexpanded (extends Lpreexpand)
     (terminals
       (+ (len (len)))
-      (- (symbol (var-name name module-name function-name contract-name struct-name enum-name tvar-name tsize-name elt-name ledger-field-name ledger-op ledger-op-class adt-name adt-formal type-name))
-         (boolean (exported sealed pure-dcl nominal))
+      (- (symbol (var-name name module-name function-name contract-name struct-name enum-name tvar-name tsize-name elt-name ledger-field-name ledger-op ledger-op-class adt-name adt-formal type-name popeq-name))
+         (boolean (exported sealed pure-dcl nominal constructor-ok))
          (string (prefix mesg opaque-type file discloses)))
-      (+ (symbol (export-name contract-name struct-name enum-name type-name tvar-name elt-name opaque-type-name ledger-op ledger-op-class adt-name adt-formal symbolic-function-name generic-kind))
-         (boolean (pure-dcl nominal))
+      (+ (symbol (export-name contract-name struct-name enum-name type-name tvar-name elt-name opaque-type-name ledger-op ledger-op-class adt-name adt-formal symbolic-function-name generic-kind popeq-name))
+         (boolean (pure-dcl nominal constructor-ok))
          (id (name var-name function-name ledger-field-name))
          (string (mesg opaque-type file discloses))))
     (Program (p)
@@ -516,9 +527,12 @@
          structdef
          enumdef
          tdefn
+         ntdecl
          adt-defn
          fixup-alias-defn)
       (+ export-tdefn))
+    (Native-Type-Declaration (ntdecl)
+      (- (native-type src exported? type-name type)))
     (ADT-Definition (adt-defn)
       (- (define-adt src exported? adt-name (type-param* ...) vm-expr (adt-op* ...) (adt-rt-op* ...))))
     (Fixup-Alias-Definition (fixup-alias-defn)
@@ -570,9 +584,10 @@
       (+ (ledger-op (arg* ...) result-type runtime-code) =>
            ledger-op))
     (ADT-Op (adt-op)
-      (- (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type vm-code adt-op-cond* ...))
-      (+ (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type vm-code) =>
-           ledger-op))
+      (- (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code constructor-ok? adt-op-cond* ...))
+      (+ (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code constructor-ok?) => ledger-op))
     (ADT-Op-Condition (adt-op-cond)
       (- (= tvar-name type)))
     (Type-Param (type-param)
@@ -605,13 +620,13 @@
     (Generic-Value (generic-value)
       (+ nat
          type))
-    (Type (type)
+    (Type (type popeq-type)
       (- tref
          (tunsigned src tsize)
          (tunsigned src tsize tsize^)
          (tvector src tsize type)
          (tbytes src tsize))
-      (+ tvar-name
+      (+ tvar-name ; should appear only in external type declarations
          (tunsigned src nat)    => (tunsigned nat) ; nat = max value
          (tvector src len type) => (tvector len type)
          (tbytes src len)       => (tbytes len)
@@ -639,8 +654,8 @@
       (len (len))
       (bits (bits))
       (maybe-bits (mbits))
-      (symbol (export-name contract-name struct-name enum-name type-name tvar-name elt-name ledger-op ledger-op-class adt-name adt-formal))
-      (boolean (pure-dcl nominal))
+      (symbol (export-name contract-name struct-name enum-name type-name tvar-name elt-name ledger-op ledger-op-class adt-name adt-formal popeq-name))
+      (boolean (pure-dcl nominal constructor-ok))
       (id (name var-name function-name ledger-field-name))
       (string (mesg opaque-type file discloses sugar))
       (datum (datum))
@@ -680,8 +695,8 @@
       (ledger-op (arg* ...) result-type runtime-code) =>
         ledger-op)
     (ADT-Op (adt-op)
-      (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type vm-code) =>
-        ledger-op)
+      (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+        vm-code constructor-ok?) => ledger-op)
     (ADT-Op-Class (op-class)
       ledger-op-class
       (ledger-op-class nat nat^))
@@ -718,9 +733,9 @@
       ; only to have some Uint type
       (bytes-ref src type expr index)         => (bytes-ref #f expr #f index)
       (bytes-slice src type expr index len)   => (bytes-slice #f expr #f index #f len)
-      (+ src mbits expr1 expr2)               => (+ mbits expr1 expr2)
-      (- src mbits expr1 expr2)               => (- mbits expr1 expr2)
-      (* src mbits expr1 expr2)               => (* mbits expr1 expr2)
+      (+ src type expr1 expr2 )               => (+ type expr1 expr2)
+      (- src type expr1 expr2)                => (- type expr1 expr2)
+      (* src type expr1 expr2)                => (* type expr1 expr2)
       (< src bits expr1 expr2)                => (< expr1 expr2)
       (<= src bits expr1 expr2)               => (<= expr1 3 expr2)
       (> src bits expr1 expr2)                => (> expr1 expr2)
@@ -775,11 +790,12 @@
     (Function (fun)
       (fref src function-name)               => function-name
       (circuit src (arg* ...) type expr)     => (circuit (arg* 0 ...) 4 type #f expr))
-    (Type (type)
-      tvar-name
+    (Type (type popeq-type)
+      tvar-name ; should appear only in external type declarations
       (tboolean src)                         => (tboolean)
       (tfield src ftype)                     => (tfield ftype)
       (tunsigned src nat)                    => (tunsigned nat)
+      (tpoint src ctype)                     => (tpoint ctype)
       (tbytes src len)                       => (tbytes len)
       (topaque src opaque-type)              => (topaque opaque-type)
       (tvector src len type)                 => (tvector len type)
@@ -800,15 +816,17 @@
       (field-base ctype)
       (field-scalar ctype))
     (Curve-Type (ctype)
+      (curve-curve25519)
       (curve-jubjub)
-      (curve-secp256k1))
+      (curve-secp256k1)
+      (curve-secp256r1))
     (Contract-Type (contract-type)
       (tcontract src contract-name (elt-name* pure-dcl* (type** ...) type*) ...) =>
         (tcontract contract-name #f (elt-name* pure-dcl* (type** ...) #f type*) ...))
     )
 
   (define-language/pretty Lnotundeclared (extends Ltypes)
-    (Type (type)
+    (Type (type popeq-type)
       (- (tundeclared))))
 
   (define-language/pretty Loneledger (extends Lnotundeclared)
@@ -845,7 +863,14 @@
 
   (define-language/pretty Lwithpaths0 (extends Lnodca)
     (terminals
-      (+ (path-index (path-index))))
+      (- (boolean (pure-dcl nominal constructor-ok)))
+      (+ (boolean (pure-dcl nominal))
+         (path-index (path-index))))
+    (ADT-Op (adt-op)
+      (- (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code constructor-ok?))
+      (+ (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code) => ledger-op))
     (Ledger-Declaration (ldecl)
       (- (public-ledger-declaration public-binding* ... lconstructor))
       (+ (public-ledger-declaration pl-array lconstructor) =>
@@ -869,9 +894,12 @@
       (+ (public-ledger src ledger-field-name (maybe sugar) (path-elt ...) src^ adt-op expr* ...) =>
            (public-ledger ledger-field-name (path-elt ...) adt-op #f expr* ...)))
     (ADT-Op (adt-op)
-      (- (ledger-op op-class ((var-name* type* (maybe discloses?)) ...) type vm-code))
-      (+ (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...) ((var-name* type* (maybe discloses?)) ...) type vm-code) =>
-           ledger-op))
+      (- (ledger-op op-class
+           ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code))
+      (+ (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...)
+           ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code) => ledger-op))
     (Ledger-Accessor (accessor)
       (- (src ledger-op expr* ...)))
     (Path-Element (path-elt)
@@ -880,9 +908,12 @@
 
   (define-language/pretty Lnodisclose (extends Lwithpaths)
     (ADT-Op (adt-op)
-      (- (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...) ((var-name* type* (maybe discloses?)) ...) type vm-code))
-      (+ (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...) ((var-name* type*) ...) type vm-code) =>
-         ledger-op))
+      (- (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...)
+           ((var-name* type* (maybe discloses?)) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code))
+      (+ (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...)
+           ((var-name* type*) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code) => ledger-op))
     (Expression (expr index)
       (- (disclose src expr))))
 
@@ -944,8 +975,8 @@
 
   (define-language/pretty Lposttypescript (extends Lloweredemit)
     (terminals
-      (- (symbol (export-name contract-name struct-name enum-name type-name tvar-name elt-name ledger-op ledger-op-class adt-name adt-formal)))
-      (+ (symbol (export-name contract-name struct-name enum-name elt-name ledger-op ledger-op-class adt-name adt-formal)))
+      (- (symbol (export-name contract-name struct-name enum-name type-name tvar-name elt-name ledger-op ledger-op-class adt-name adt-formal popeq-name)))
+      (+ (symbol (export-name contract-name struct-name enum-name elt-name ledger-op ledger-op-class adt-name adt-formal popeq-name)))
       (- (boolean (pure-dcl nominal)))
       (+ (boolean (pure-dcl)))
       (- (procedure (result-type runtime-code))))
@@ -968,7 +999,7 @@
          (cast-from-bytes src type len expr))
       (+ (elt-ref src expr elt-name)       => (elt-ref expr elt-name)
          (bytes->field src ftype len expr) => (bytes->field ftype len expr)))
-    (Type (type)
+    (Type (type popeq-type)
       (- tvar-name
          (talias src nominal? type-name type)
          (tadt src adt-name ([adt-formal* adt-arg*] ...) vm-expr (adt-op* ...) (adt-rt-op* ...)))
@@ -977,13 +1008,13 @@
 
   (define-language/pretty Lnoenums (extends Lposttypescript)
     (terminals
-      (- (symbol (export-name contract-name struct-name enum-name elt-name ledger-op ledger-op-class adt-name adt-formal)))
-      (+ (symbol (export-name contract-name struct-name elt-name ledger-op ledger-op-class adt-name adt-formal))))
+      (- (symbol (export-name contract-name struct-name enum-name elt-name ledger-op ledger-op-class adt-name adt-formal popeq-name)))
+      (+ (symbol (export-name contract-name struct-name elt-name ledger-op ledger-op-class adt-name adt-formal popeq-name))))
     (Expression (expr index)
       (- (enum-ref src type elt-name)
          (cast-from-enum src type type^ expr)
          (cast-to-enum src type type^ expr)))
-    (Type (type)
+    (Type (type popeq-type)
       (- (tenum src enum-name elt-name elt-name* ...))))
 
   (define-language/pretty Lunrolled (extends Lnoenums)
@@ -1030,7 +1061,7 @@
       (bits (bits))
       (maybe-bits (mbits))
       (boolean (pure-dcl))
-      (symbol (export-name struct-name contract-name elt-name ledger-op ledger-op-class adt-name adt-formal))
+      (symbol (export-name struct-name contract-name elt-name ledger-op ledger-op-class adt-name adt-formal popeq-name))
       (id (name var-name function-name ledger-field-name))
       (string (mesg opaque-type file sugar))
       (datum (datum))
@@ -1062,8 +1093,9 @@
       (src ledger-field-name (path-index* ...) type) => (ledger-field-name #f (path-index* ...) #f type)
       )
     (ADT-Op (adt-op)
-      (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...) ((var-name* type*) ...) type vm-code) =>
-        ledger-op)
+      (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...)
+        ((var-name* type*) ...) type ((popeq-name* popeq-type*) ...)
+        vm-code) => ledger-op)
     (ADT-Op-Class (op-class)
       ledger-op-class
       (ledger-op-class nat nat^))
@@ -1078,9 +1110,9 @@
     (Rhs (rhs)
       triv
       (default type)
-      (+ mbits triv1 triv2)
-      (- mbits triv1 triv2)
-      (* mbits triv1 triv2)
+      (+ type triv1 triv2)
+      (- type triv1 triv2)
+      (* type triv1 triv2)
       (< bits triv1 triv2)
       (== triv1 triv2)                       => (== triv1 3 triv2)
       (select triv0 triv1 triv2)             => (select triv0 triv1 triv2)
@@ -1116,10 +1148,11 @@
     (Path-Element (path-elt)
       path-index
       (src type triv) => (type triv))
-    (Type (type)
+    (Type (type popeq-type)
       (tboolean src)                         => (tboolean)
       (tfield src ftype)                     => (tfield ftype)
       (tunsigned src nat)                    => (tunsigned nat)
+      (tpoint src ctype)                     => (tpoint ctype)
       (tbytes src len)                       => (tbytes len)
       (topaque src opaque-type)              => (topaque opaque-type)
       (tvector src len type)                 => (tvector len type)
@@ -1136,18 +1169,22 @@
       (field-base ctype)
       (field-scalar ctype))
     (Curve-Type (ctype)
+      (curve-curve25519)
       (curve-jubjub)
-      (curve-secp256k1))
+      (curve-secp256k1)
+      (curve-secp256r1))
     )
 
   (define-language/pretty Lflattened (extends Lcircuit)
     (terminals
-      (- (symbol (export-name struct-name contract-name elt-name ledger-op ledger-op-class adt-name adt-formal))
+      (- (symbol (export-name struct-name contract-name elt-name ledger-op ledger-op-class adt-name adt-formal popeq-name))
          (boolean (pure-dcl))
-         (datum (datum)))
-      (+ (symbol (export-name contract-name elt-name ledger-op ledger-op-class adt-name adt-formal ledger-op-formal))
+         (datum (datum))
+         (string (mesg opaque-type file sugar)))
+      (+ (symbol (export-name contract-name elt-name ledger-op ledger-op-class adt-name adt-formal ledger-op-formal popeq-name))
          (boolean (pure-dcl safe))
-         (field-bytes (nb))))
+         (field-bytes (nb))
+         (string (mesg opaque-type file sugar zkir-type))))
     (Circuit-Definition (cdefn)
       (- (circuit src function-name (arg* ...) type stmt* ... triv))
       (+ (circuit src function-name (arg* ...) type stmt* ... (triv* ...)) =>
@@ -1157,9 +1194,12 @@
       (+ (src ledger-field-name (path-index* ...) primitive-type) =>
            (ledger-field-name #f (path-index* ...) #f primitive-type)))
     (ADT-Op (adt-op)
-      (- (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...) ((var-name* type*) ...) type vm-code))
-      (+ (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...) (ledger-op-formal* ...) (type* ...) type vm-code) =>
-           ledger-op))
+      (- (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...)
+           ((var-name* type*) ...) type ((popeq-name* popeq-type*) ...)
+           vm-code))
+      (+ (ledger-op op-class (adt-name (adt-formal* adt-arg*) ...) (ledger-op-formal* ...)
+           (type* ...) type ((popeq-name* popeq-type*) ...)
+           vm-code) => ledger-op))
     (Public-Ledger-ADT-Arg (adt-arg)
       (- type)
       (+ type))
@@ -1175,9 +1215,9 @@
     (Rhs (rhs)
       (- triv
          (default type)
-         (+ mbits triv1 triv2)
-         (- mbits triv1 triv2)
-         (* mbits triv1 triv2)
+         (+ type triv1 triv2)
+         (- type triv1 triv2)
+         (* type triv1 triv2)
          (< bits triv1 triv2)
          (== triv1 triv2)
          (select triv0 triv1 triv2)
@@ -1198,14 +1238,14 @@
          (downcast-unsigned src nat2 nat1 triv)))
     (Single (single)
       (+ triv
-         (+ mbits triv1 triv2)
-         (- mbits triv1 triv2)
-         (* mbits triv1 triv2)
+         (+ primitive-type triv1 triv2)
+         (- primitive-type triv1 triv2)
+         (* primitive-type triv1 triv2)
          (< bits triv1 triv2)
          (== triv1 triv2)                            => (== triv1 3 triv2)
          (select triv0 triv1 triv2)                  => (select triv0 triv1 triv2)
          (bytes-ref triv nat)
-         (bytes->field src ftype len triv1 triv2)    => (bytes->field ftype len #f triv1 #f triv2)
+         (bytes->field src ftype len triv* ...)      => (bytes->field ftype len #f triv* ...)
          (vector->bytes triv triv* ...)              => (vector->bytes triv triv* ...) ; result holds one field's worth of bytes
          (cast-to-field ftype primitive-type triv)
          (cast-from-field src safe nat ftype triv)   => (cast-from-field safe nat ftype triv)
@@ -1213,7 +1253,7 @@
          ))
     (Multiple (multiple)
       (+ (call src function-name triv* ...)        => (call function-name #f triv* ...)
-         (default opaque-type)
+         (default zkir-type)
          (field->bytes src len ftype triv)         => (field->bytes len ftype #f triv)
          (bytes->vector triv)                      => (bytes->vector #f triv) ; triv holds one field's worth of bytes
          (div-mod-power-of-two triv bits)
@@ -1240,11 +1280,12 @@
          (abytes nat)
          (afield)
          (aadt)
-         (anative opaque-type)))
-    (Type (type)
+         (anative zkir-type)))
+    (Type (type popeq-type)
       (- (tboolean src)
          (tfield src ftype)
          (tunsigned src nat)
+         (tpoint src ctype)
          (tbytes src len)
          (topaque src opaque-type)
          (tvector src len type)
@@ -1256,6 +1297,7 @@
     (Primitive-Type (primitive-type)
       (+ (tfield ftype)
          (tunsigned nat)
+         (tpoint ctype)
          (topaque opaque-type)
          (tcontract contract-name (elt-name* pure-dcl* (type** ...) type*) ...) =>
            (tcontract contract-name #f (elt-name* pure-dcl* (type** ...) #f type*) ...)
@@ -1270,6 +1312,8 @@
       (id (var-name))
       (symbol (name))
       (string (zkir-type))
+      ;; TODO(661) Implement alignment in this language instead of using it from an earlier one.
+      ;; https://github.com/LFDT-Minokawa/compact/issues/661
       (Lflattened-Alignment (alignment)))
     (Program (p)
       (program src cdefn* ...) => (program #f cdefn* ...))
@@ -1279,8 +1323,8 @@
     (Instruction (instr)
       (add outp inp0 inp1)
       (assert inp)
-      (bytes32_from_low_high outp inp0 inp1)
-      (bytes32_into_low_high outp0 outp1 inp)
+      (bytes_from_natives outp imm inp* ...)
+      (bytes_into_natives (outp* ...) inp)
       (cond_select outp inp0 inp1 inp2)
       (constrain_bits inp imm)
       (constrain_eq inp0 inp1)
@@ -1290,11 +1334,10 @@
       (ec_mul outp inp0 inp1)
       (ec_mul_generator outp0 inp)
       (encode (outp* ...) inp)
-      (from_bytes32 zkir-type outp inp)
+      (from_bytes zkir-type outp inp)
       (from_coordinates outp inp0 inp1)
       (hash_to_curve outp inp* ...)
       (impact inp inp* ...)
-      (into_bytes32 outp inp)
       (into_coordinates outp0 outp1 inp)
       (inv outp inp)
       (jubjub_scalar_from_native outp inp)
@@ -1305,14 +1348,18 @@
       (not outp inp)
       (output inp* ...)
       (persistent_hash outp (alignment* ...) inp* ...)
-      (private_input zkir-type outp)
       (private_input zkir-type outp inp)
-      (public_input zkir-type outp)
+      (private_input zkir-type outp)
       (public_input zkir-type outp inp)
+      (public_input zkir-type outp)
       (reconstitute_field outp inp0 inp1 imm)
       (reverse_bytes outp inp)
+      (sha512 outp (alignment* ...) inp* ...)
+      (slice outp inp imm0 imm1)
       (test_eq outp inp0 inp1)
-      (transient_hash outp inp* ...))
+      (to_bytes outp inp)
+      (transient_hash outp inp* ...)
+      )
     (Input (inp)
       fr
       var-name)

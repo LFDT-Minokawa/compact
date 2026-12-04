@@ -13,18 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Result } from 'execa';
 import { describe, expect, test } from 'vitest';
-import {
-    AssertContract,
-    buildPathTo,
-    compile,
-    compilerDefaultOutput,
-    createTempFolder,
-    expectCompilerResult,
-    expectFiles,
-    getFileContent,
-} from '@';
+import { AssertContract, buildPathTo, compile, createTempFolder, expectCompilerResult, expectFiles, getFileContent } from '@';
 
 type ZkirInstruction = {
     op: string;
@@ -35,25 +25,19 @@ type ZkirCircuit = {
     instructions: ZkirInstruction[];
 };
 
-const CONTRACTS_ROOT = buildPathTo('/bugs/issue-226/');
+const CONTRACT = buildPathTo('/bugs/issue-226/conditional-downcast.compact');
 
-function getZkir(outputDir: string, circuitName: string): ZkirCircuit {
-    return JSON.parse(getFileContent(`${outputDir}/zkir/${circuitName}.zkir`)) as ZkirCircuit;
-}
-
-describe('[Bugs] [Issue #226] conditional downcasts are safe in generated ZKIR', () => {
-    test('conditional Uint<32> to Uint<8> downcast should not emit an unconditional Uint<8> constraint', async () => {
+describe('[Bugs] [Issue #226] Guarded downcasts in generated ZKIR', () => {
+    test('avoids an unconditional 8-bit constraint when narrowing Uint<32> to Uint<8>', async () => {
         const circuitName = 'guarded_downcast';
-        const filePath = CONTRACTS_ROOT + 'conditional-downcast.compact';
-
         const outputDir = createTempFolder();
-        const result: Result = await compile([filePath, outputDir]);
+        const result = await compile([CONTRACT, outputDir]);
 
-        expectCompilerResult(result).toBeSuccess(/Compiling 1 circuits:/, compilerDefaultOutput());
-        expectFiles(outputDir).thatGeneratedJSCodeIsValid();
+        expectCompilerResult(result).toCompileWithoutErrors();
+        expectFiles(result).thatGeneratedJSCodeIsValid();
         new AssertContract().expect(outputDir).thatCircuitIsImpureExported(circuitName);
 
-        const instructions = getZkir(outputDir, circuitName).instructions;
+        const { instructions } = JSON.parse(getFileContent(`${outputDir}/zkir/${circuitName}.zkir`)) as ZkirCircuit;
 
         expect(instructions).toContainEqual(expect.objectContaining({ op: 'less_than', bits: 32 }));
         expect(instructions).toContainEqual(expect.objectContaining({ op: 'cond_select' }));

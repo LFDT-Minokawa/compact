@@ -17,7 +17,9 @@
 
 (define-pass remove-disclose : Lwithpaths (ir) -> Lnodisclose ()
   (ADT-Op : ADT-Op (ir) -> ADT-Op ()
-    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...) ((,var-name* ,[type*] ,discloses?*) ...) ,[type] ,vm-code)
-     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)])
+    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...)
+       ((,var-name* ,[type*] ,discloses?*) ...) ,[type] ((,popeq-name* ,[popeq-type*]) ...) ,vm-code)
+     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+        ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)])
   (Expression : Expression (ir) -> Expression ()
     [(disclose ,src ,[expr]) expr]))

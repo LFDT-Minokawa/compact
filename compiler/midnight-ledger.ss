@@ -81,6 +81,12 @@
             (type-ref UserAddress))
   "UnshieldedRecipient")
 
+(declare-ledger-type PublicAddress ()
+  (type-ref Either
+            (type-ref ContractAddress)
+            (type-ref UserAddress))
+  "PublicAddress")
+
 (declare-ledger-type TokenType ()
   (type-ref Either
             (primitive-type Bytes 32)
@@ -95,12 +101,19 @@
 ;; syntax:
 ;;   (declare-ledger-adt ADT-name (ADT-arg-name ...) description (initial-value init) clause ...)
 ;; clause:
-;;   (function class function-name ([input-name input-type] ...) result-type
+;;   (function class op-name (allowed-in-constructor b) ([input-name input-type] ...) result-type
 ;;     description
 ;;     (vm-op ...))
 ;;   (when scheme-expression clause ...)
 ;; op:
 ;;   (op-name [op-arg-name op-arg-value] ...)
+;;
+;; (allowed-in-constructor b) is required, where b is the literal #t or #f:
+;;   #t   a contract constructor may call the function.
+;;   #f   a constructor may not call the function, directly or indirectly;
+;;        use it for operations that require the contract to be initialized first.
+;;
+;;   (allowed-in-constructor does not apply to js-only functions.)
 ;;
 ;; class is one of:
 ;;   read       information is extracted from the ledger
@@ -131,8 +144,9 @@
 ;;
 ;; The following variables should be instantiated at compile time to the context
 ;; where the form is being used:
-;; - f, the path to the field being operated on, and
-;; - f-cached, a boolean indicating if f is guaranteed to be in cache.
+;; - f, the path to the field being operated on,
+;; - f-cached, a boolean indicating if f is guaranteed to be in cache, and
+;; - result_type, the declared result type of the operation.
 ;;
 ;; A path is a list of either aligned value instances, or the symbol 'stack.
 ;; Aligned value literals are created with the (align value bytes) literal, which
@@ -149,7 +163,6 @@
 ;; Finally, the following runtime functions should emit code to the corresponding runtime effect
 ;; - (rt-aligned-concat value ...) concatenate the value ... AlignedValues into one.
 ;; - (rt-null type) output the default instance of the type
-;; - (rt-max-sizeof type) output the maximum serialized size of a value of the given type
 ;; - (rt-value->int aligned-value) outputs an integer represented by an aligned-value
 ;; - (rt-coin-commit coin) outputs a coin commitment
 ;; - (rt-leaf-hash value) outputs the leaf to be placed in a merkle tree for value
@@ -159,40 +172,96 @@
 (declare-ledger-adt Kernel ()
   "a special ADT defining various built-in operations and valid only as a top-level ADT type"
   (initial-value #f)
-  (function update claimZswapNullifier
+  (function update claimZswapNullifier (allowed-in-constructor #f)
             ([nul Bytes32 (discloses "a link between a claim of nullifier and the coin with the nullifier given by")])
             Void
     "Requires the presence of a nullifier in the containing transaction and \
-    that no other call claims it."
+    that no other call claims it. Fails if this call has already claimed it."
+    ;; [context, effects, state]
     ((swap [n 0])
+     ;; [context, state, effects]
      (idx [cached #t] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, state, effects, path, claimed_nullifiers]
      (push [storage #f] [value (state-value 'cell nul)])
-     (push [storage #f] [value (state-value 'null)])
+     ;; [context, state, effects, path, claimed_nullifiers, nul]
+     (push [storage #f] [value (state-value 'array ((state-value 'null)))])
+     ;; [context, state, effects, path, claimed_nullifiers, nul, [null]]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_nullifiers, nul, [null], claimed_nullifiers]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_nullifiers, nul, [null], claimed_nullifiers, nul]
+     (member)
+     ;; [context, state, effects, path, claimed_nullifiers, nul, [null], is_member]
+     (idx [cached #t] [pushPath #f] [path (list 'stack)])
+     ;; [context, state, effects, path, claimed_nullifiers, nul, null]
+     ;;   but `is_member` = 1 is out of bounds, therefore a repeated claim fails here;
+     ;;   otherwise the array's `null` is the value `ins` stores
      (ins [cached #t] [n 2])
-     (swap [n 0])))
-  (function update claimZswapCoinSpend
+     ;; [context, state, effects]
+     (swap [n 0])
+     ;; [context, effects, state]
+     ))
+  (function update claimZswapCoinSpend (allowed-in-constructor #f)
             ([note Bytes32 (discloses "a link between a coin spend and the coin with the commitment given by")])
             Void
     "Requires the presence of a commitment in the containing transaction and \
-    that no other call claims it as a spend."
+    that no other call claims it as a spend. Fails if this call has already \
+    claimed it as a spend."
+    ;; [context, effects, state]
     ((swap [n 0])
+     ;; [context, state, effects]
      (idx [cached #t] [pushPath #t] [path (list (align 2 1))])
+     ;; [context, state, effects, path, claimed_shielded_spends]
      (push [storage #f] [value (state-value 'cell note)])
-     (push [storage #f] [value (state-value 'null)])
+     ;; [context, state, effects, path, claimed_shielded_spends, note]
+     (push [storage #f] [value (state-value 'array ((state-value 'null)))])
+     ;; [context, state, effects, path, claimed_shielded_spends, note, [null]]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_shielded_spends, note, [null], claimed_shielded_spends]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_shielded_spends, note, [null], claimed_shielded_spends, note]
+     (member)
+     ;; [context, state, effects, path, claimed_shielded_spends, note, [null], is_member]
+     (idx [cached #t] [pushPath #f] [path (list 'stack)])
+     ;; [context, state, effects, path, claimed_shielded_spends, note, null]
+     ;;   but `is_member` = 1 is out of bounds, therefore a repeated claim fails here;
+     ;;   otherwise the array's `null` is the value `ins` stores
      (ins [cached #t] [n 2])
-     (swap [n 0])))
-  (function update claimZswapCoinReceive
+     ;; [context, state, effects]
+     (swap [n 0])
+     ;; [context, effects, state]
+     ))
+  (function update claimZswapCoinReceive (allowed-in-constructor #f)
             ([note Bytes32 (discloses "a link between a coin receive and the coin with the commitment given by")])
             Void
     "Requires the presence of a commitment in the containing transaction and \
-    that no other call claims it as a receive."
+    that no other call claims it as a receive. Fails if this call has already \
+    claimed it as a receive."
+    ;; [context, effects, state]
     ((swap [n 0])
+     ;; [context, state, effects]
      (idx [cached #t] [pushPath #t] [path (list (align 1 1))])
+     ;; [context, state, effects, path, claimed_shielded_receives]
      (push [storage #f] [value (state-value 'cell note)])
-     (push [storage #f] [value (state-value 'null)])
+     ;; [context, state, effects, path, claimed_shielded_receives, note]
+     (push [storage #f] [value (state-value 'array ((state-value 'null)))])
+     ;; [context, state, effects, path, claimed_shielded_receives, note, [null]]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_shielded_receives, note, [null], claimed_shielded_receives]
+     (dup [n 2])
+     ;; [context, state, effects, path, claimed_shielded_receives, note, [null], claimed_shielded_receives, note]
+     (member)
+     ;; [context, state, effects, path, claimed_shielded_receives, note, [null], is_member]
+     (idx [cached #t] [pushPath #f] [path (list 'stack)])
+     ;; [context, state, effects, path, claimed_shielded_receives, note, null]
+     ;;   but `is_member` = 1 is out of bounds, therefore a repeated claim fails here;
+     ;;   otherwise the array's `null` is the value `ins` stores
      (ins [cached #t] [n 2])
-     (swap [n 0])))
-  (function update claimContractCall
+     ;; [context, state, effects]
+     (swap [n 0])
+     ;; [context, effects, state]
+     ))
+  (function update claimContractCall (allowed-in-constructor #f)
             ([addr Bytes32 (discloses "the address of a contract being called given by")]
              [entry_point Bytes32 (discloses "the hash of the contract's circuit being called given by")]
              [comm Field (discloses nothing)])
@@ -209,11 +278,11 @@
      (push [storage #f] [value (state-value 'null)])
      (ins [cached #t] [n 2])
      (swap [n 0])))
-  (function update checkpoint () Void
+  (function update checkpoint (allowed-in-constructor #f) () Void
     "Marks all execution up to this point as being a single atomic unit, \
     allowing partial transaction failures to be split across it."
     ((ckpt)))
-  (function update mintShielded
+  (function update mintShielded (allowed-in-constructor #f)
             ([domain_sep Bytes32 (discloses "the domain separator of the token being minted given by")]
              [amount Uint64 (discloses "the value of a token mint given by")])
             Void
@@ -253,12 +322,61 @@
     (swap [n 0])
     ;; [context, effects, state]
     ))
-  (function read self () ContractAddress
+  (function read self (allowed-in-constructor #f) () ContractAddress
     "Returns the current contract's address.  ContractAddress is defined in CompactStandardLibrary."
     ((dup [n 2])
      (idx [cached #t] [pushPath #f] [path (list (align 0 1))])
      (popeq [cached #t] [result (void)])))
-  (function update mintUnshielded
+  (function read caller (allowed-in-constructor #t) () (Maybe PublicAddress)
+    (results (is_some Boolean) (value PublicAddress))
+    "Returns the caller of this circuit invocation: `left(addr)` when called by \
+     contract `addr`; `right(addr)` when this is a top-level call whose intent's \
+     unshielded inputs all belong to user `addr`; `none` otherwise, and always in \
+     a constructor. Off-chain execution cannot yet know a top-level caller and \
+     records `none`, so a top-level call that reads `caller` fails on chain \
+     whenever the intent's unshielded inputs turn out to belong to one user, as \
+     they do when the user pays unshielded tokens to the contract. Read `caller` \
+     only where the call is known to come from a contract. Maybe, Either, \
+     ContractAddress, UserAddress and PublicAddress are defined in \
+     CompactStandardLibrary."
+    ;; [context, effects, state]
+    ((dup [n 2])
+     ;; [context, effects, state, context]
+     ;; The context array is built by `From<&QueryContext> for VmValue` in the
+     ;; ledger's onchain-runtime/src/context.rs: [own_address, com_indices,
+     ;; tblock, tblock_err, parent_block_hash, balance, caller,
+     ;; last_block_time], so caller is at index 6 (cf. self at 0, block time
+     ;; at 2, balance at 5 elsewhere in this file).
+     (idx [cached #t] [pushPath #f] [path (list (align 6 1))])
+     ;; [context, effects, state, caller_slot]
+     ;;   caller_slot is Cell(PublicAddress) or Null
+     (dup [n 0])
+     ;; [context, effects, state, caller_slot, caller_slot]
+     (type)
+     ;; [context, effects, state, caller_slot, type_tag]
+     ;;   type_tag = 0 if Cell (some), 1 if Null (none)
+     (branch [skip 2])
+     ;; some-branch:
+     ;; [context, effects, state, caller_slot=public_address]
+     (push [storage #f] [value (state-value 'cell (align 1 1))])
+     ;; [context, effects, state, public_address, is_some=1]
+     (jmp [skip 3])
+     ;; none-branch:
+     ;; [context, effects, state, caller_slot=null]
+     (pop)
+     ;; [context, effects, state]
+     (push [storage #f] [value (state-value 'cell (rt-null value))])
+     ;; [context, effects, state, default_public_address]
+     (push [storage #f] [value (state-value 'cell (align 0 1))])
+     ;; [context, effects, state, default_public_address, is_some=0]
+     ;; merge:
+     ;; [context, effects, state, public_address_or_default is_some]
+     (popeq [cached #t] [result (void)])
+     ;; [context, effects, state, public_address_or_default]
+     (popeq [cached #t] [result (void)])
+     ;; [context, effects, state]
+     ))
+  (function update mintUnshielded (allowed-in-constructor #f)
             ([domain_sep Bytes32 (discloses "the domain separator of the unshielded token being minted given by")]
              [amount Uint64 (discloses "the amount of the unshielded token being minted given by")])
             Void
@@ -298,7 +416,7 @@
     (swap [n 0])
     ;; [context, effects, state]
     ))
-  (function update claimUnshieldedCoinSpend
+  (function update claimUnshieldedCoinSpend (allowed-in-constructor #f)
             ([token_type TokenType (discloses "the type of the unshielded token being transferred given by")]
              [address UnshieldedRecipient (discloses "the recipient of the unshielded token being transferred given by")]
              [amount Uint128 (discloses "the amount of the unshielded token being transferred given by")])
@@ -339,7 +457,7 @@
     (swap [n 0])
     ;; [context, effects, state]
     ))
-  (function update incUnshieldedOutputs
+  (function update incUnshieldedOutputs (allowed-in-constructor #f)
             ([token_type TokenType (discloses "the type of the unshielded token being spent given by")]
              [amount Uint128 (discloses "the amount of the unshielded token being spent given by")])
             Void
@@ -378,7 +496,7 @@
     (swap [n 0])
     ;; [context, effects, state]
     ))
-  (function update incUnshieldedInputs
+  (function update incUnshieldedInputs (allowed-in-constructor #f)
             ([token_type TokenType (discloses "the type of the unshielded token being received given by")]
              [amount Uint128 (discloses "the amount of the unshielded token being received given by")])
             Void
@@ -417,7 +535,7 @@
     (swap [n 0])
     ;; [context, effects, state]
     ))
-  (function read balance
+  (function read balance (allowed-in-constructor #t)
             ([token_type TokenType (discloses "the type of the unshielded token having its balanced checked given by")])
             Uint128
     "Returns the current contract's balance of the unshielded token of the given token type. The balance is not updated \
@@ -446,7 +564,7 @@
     ;; [context, effects, state, balance | 0]
     (popeq [cached #t] [result (void)])
     ))
-  (function read balanceLessThan
+  (function read balanceLessThan (allowed-in-constructor #t)
               ([token_type TokenType (discloses "the type of the unshielded token having its balanced checked given by")]
                [amount Uint128 (discloses "the upper bound of the balance of the unshielded token being checked")])
               Boolean
@@ -479,7 +597,7 @@
     (popeq [cached #t] [result (void)])
     ;; [context, effects, state]
     ))
-  (function read balanceGreaterThan
+  (function read balanceGreaterThan (allowed-in-constructor #t)
                 ([token_type TokenType (discloses "the type of the unshielded token having its balanced checked given by")]
                  [amount Uint128 (discloses "the lower bound of the balance of the unshielded token being checked")])
                 Boolean
@@ -512,7 +630,7 @@
     (popeq [cached #t] [result (void)])
     ;; [context, effects, state]
     ))
-  (function read blockTimeLessThan
+  (function read blockTimeLessThan (allowed-in-constructor #f)
                   ([time Uint64 (discloses "the lower bound of the time being checked")])
                   Boolean
       "Checks whether the current block time (measured in seconds since the Unix epoch) is less than the given amount."
@@ -526,7 +644,7 @@
       (lt)
       ;; [context, effects, state, tblock < time]
       (popeq [cached #t] [result (void)])))
-  (function read blockTimeGreaterThan
+  (function read blockTimeGreaterThan (allowed-in-constructor #f)
                   ([time Uint64 (discloses "the upper bound of the time being checked")])
                   Boolean
       "Checks whether the current block time (measured in seconds since the Unix epoch) is greater than the given amount."
@@ -544,19 +662,19 @@
 (declare-ledger-adt Cell ([Type value_type])
   "a single Cell containing a value of type value_type and is used implicitly when the ledger field type is an ordinary Compact type. Programmers cannot write Cell explicitly when declaring a ledger field."
   (initial-value (state-value 'cell (rt-null value_type)))
-  (function read read () value_type
+  (function read read (allowed-in-constructor #t) () value_type
     "Returns the current contents of this Cell."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (popeq [cached f-cached] [result (void)])))
-  (function write write ([value value_type]) Void
+  (function write write (allowed-in-constructor #t) ([value value_type]) Void
     "Overwrites the content of this Cell with the given value."
     ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
      (push [storage #f] [value (state-value 'cell (car (reverse f)))])
      (push [storage #t] [value (state-value 'cell value)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
-  (function remove resetToDefault () Void
+  (function remove resetToDefault (allowed-in-constructor #t) () Void
     "Resets this Cell to the default value of its type."
     ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
      (push [storage #f] [value (state-value 'cell (car (reverse f)))])
@@ -564,7 +682,8 @@
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
   (when (= value_type QualifiedShieldedCoinInfo)
-    (function (update-with-coin-check 0 1) writeCoin ([coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
+    (function (update-with-coin-check 0 1) writeCoin (allowed-in-constructor #t)
+      ([coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
       "Writes a ShieldedCoinInfo to this Cell, which is transformed into a \
       QualifiedShieldedCoinInfo at runtime by looking up the relevant Merkle tree \
       index. This index must have been allocated within the current \
@@ -587,31 +706,31 @@
 (declare-ledger-adt Counter ()
   "a simple counter"
   (initial-value (state-value 'cell (align 0 8)))
-  (function read read () Uint64
+  (function read read (allowed-in-constructor #t) () Uint64
     "Retrieves the current value of the counter."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (popeq [cached #t] [result (void)])))
-  (function read lessThan ([threshold Uint64]) Boolean
+  (function read lessThan (allowed-in-constructor #t) ([threshold Uint64]) Boolean
     "Returns if the counter is less than the given threshold value."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (push [storage #f] [value (state-value 'cell threshold)])
      (lt)
      (popeq [cached #t] [result (void)])))
-  (function update increment ([amount Uint16]) Void
+  (function update increment (allowed-in-constructor #t) ([amount Uint16]) Void
     "Increments the counter by the given amount."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (addi [immediate (rt-value->int amount)])
      (ins [cached #t] [n (length f)])))
-  (function update decrement ([amount Uint16]) Void
+  (function update decrement (allowed-in-constructor #t) ([amount Uint16]) Void
     "Decrements the counter by a given amount. Decrementing below zero \
     results in a run-time error."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (subi [immediate (rt-value->int amount)])
      (ins [cached #t] [n (length f)])))
   ;; Also used to setup initial Counter
-  (function remove resetToDefault () Void
+  (function remove resetToDefault (allowed-in-constructor #t) () Void
     "Resets this Counter to its default value of 0."
     ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
      (push [storage #f] [value (state-value 'cell (car (reverse f)))])
@@ -622,7 +741,7 @@
 (declare-ledger-adt Set ([Type value_type])
   "an unbounded set of values of type value_type"
   (initial-value (state-value 'map ()))
-  (function remove resetToDefault () Void
+  (function remove resetToDefault (allowed-in-constructor #t) () Void
     "Resets this Set to the empty set."
     ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
      (push [storage #f] [value (state-value 'cell (car (reverse f)))])
@@ -632,7 +751,7 @@
   (function js-only iter () "Iterator<${value_type}>"
     "Iterates over the entries in this Set."
     ("${this}.asMap().keys().map((elem) => ${value_type}.fromValue(elem.value))[Symbol.iterator]()"))
-  (function read isEmpty () Boolean
+  (function read isEmpty (allowed-in-constructor #t) () Boolean
     "Returns whether this Set is the empty set."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
@@ -640,34 +759,35 @@
      (push [storage #f] [value (state-value 'cell (align 0 8))])
      (eq)
      (popeq [cached #t] [result (void)])))
-  (function read size () Uint64
+  (function read size (allowed-in-constructor #t) () Uint64
     "Returns the number of unique entries in this Set."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (size)
      (popeq [cached #t] [result (void)])))
-  (function read member ([elem value_type]) Boolean
+  (function read member (allowed-in-constructor #t) ([elem value_type]) Boolean
     "Returns if an element is contained within this Set."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (push [storage #f] [value (state-value 'cell elem)])
      (member)
      (popeq [cached #t] [result (void)])))
-  (function update insert ([elem value_type]) Void
+  (function update insert (allowed-in-constructor #t) ([elem value_type]) Void
     "Updates this Set to include a given element."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (push [storage #f] [value (state-value 'cell elem)])
      (push [storage #t] [value (state-value 'null)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (length f)])))
-  (function remove remove ([elem value_type]) Void
+  (function remove remove (allowed-in-constructor #t) ([elem value_type]) Void
     "Update this Set to not include a given element."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (push [storage #f] [value (state-value 'cell elem)])
      (rem [cached #f])
      (ins [cached #t] [n (length f)])))
   (when (= value_type QualifiedShieldedCoinInfo)
-    (function (update-with-coin-check 0 1) insertCoin ([coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
+    (function (update-with-coin-check 0 1) insertCoin (allowed-in-constructor #t)
+      ([coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
       "Inserts a ShieldedCoinInfo into this Set, which is transformed into a \
       QualifiedShieldedCoinInfo at runtime by looking up the relevant Merkle tree \
       index. This index must have been allocated within the current \
@@ -710,14 +830,14 @@
      "    ];"
      "  }"
      ")[Symbol.iterator]()"))
-  (function remove resetToDefault () Void
+  (function remove resetToDefault (allowed-in-constructor #t) () Void
     "Resets this Map to the empty map."
     ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
      (push [storage #f] [value (state-value 'cell (car (reverse f)))])
      (push [storage #t] [value (state-value 'map ())])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
-  (function read isEmpty () Boolean
+  (function read isEmpty (allowed-in-constructor #t) () Boolean
     "Returns if this Map is the empty map."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
@@ -725,48 +845,49 @@
      (push [storage #f] [value (state-value 'cell (align 0 8))])
      (eq)
      (popeq [cached #t] [result (void)])))
-  (function read size () Uint64
+  (function read size (allowed-in-constructor #t) () Uint64
     "Returns the number of entries in this Map."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (size)
      (popeq [cached #t] [result (void)])))
-  (function read member ([key key_type]) Boolean
+  (function read member (allowed-in-constructor #t) ([key key_type]) Boolean
     "Returns if a key is contained within this Map."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (push [storage #f] [value (state-value 'cell key)])
      (member)
      (popeq [cached #t] [result (void)])))
-  (function read lookup ([key key_type]) value_type
+  (function read lookup (allowed-in-constructor #t) ([key key_type]) value_type
     "Looks up the value of a key within this Map. The returned value may be \
     another ADT."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (idx [cached #f] [pushPath #f] [path (list key)])
      (popeq [cached #f] [result (void)])))
-  (function update insert ([key key_type] [value value_type]) Void
+  (function update insert (allowed-in-constructor #t) ([key key_type] [value value_type]) Void
     "Updates this Map to include a new value at a given key."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (push [storage #f] [value (state-value 'cell key)])
      (push [storage #t] [value (state-value 'ADT value value_type)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (length f)])))
-  (function update insertDefault ([key key_type]) Void
+  (function update insertDefault (allowed-in-constructor #t) ([key key_type]) Void
     "Updates this Map to include the value type's default value at a given key."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (push [storage #f] [value (state-value 'cell key)])
      (push [storage #t] [value (state-value 'ADT (rt-null value_type) value_type)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (length f)])))
-  (function remove remove ([key key_type]) Void
+  (function remove remove (allowed-in-constructor #t) ([key key_type]) Void
     "Updates this Map to not include a given key."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (push [storage #f] [value (state-value 'cell key)])
      (rem [cached #f])
      (ins [cached #t] [n (length f)])))
   (when (= value_type QualifiedShieldedCoinInfo)
-    (function (update-with-coin-check 1 2) insertCoin ([key key_type] [coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
+    (function (update-with-coin-check 1 2) insertCoin (allowed-in-constructor #t)
+      ([key key_type] [coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
       "Inserts a ShieldedCoinInfo into this Map at a given key, where the ShieldedCoinInfo is \
       transformed into a QualifiedShieldedCoinInfo at runtime by looking up the \
       relevant Merkle tree index. This index must have been allocated within \
@@ -816,7 +937,7 @@
      "  };"
      "  return iter;"
      "})()"))
-  (function remove resetToDefault () Void
+  (function remove resetToDefault (allowed-in-constructor #t) () Void
     "Resets this List to the empty list."
     ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
      (push [storage #f] [value (state-value 'cell (car (reverse f)))])
@@ -825,7 +946,7 @@
                                                     (state-value 'cell (align 0 8))))])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
-  (function read isEmpty () Boolean
+  (function read isEmpty (allowed-in-constructor #t) () Boolean
     "Returns if this List is the empty list."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
@@ -834,13 +955,14 @@
      (push [storage #f] [value (state-value 'cell (align 1 1))])
      (eq)
      (popeq [cached #t] [result (void)])))
-  (function read length () Uint64
+  (function read length (allowed-in-constructor #t) () Uint64
     "Returns the number of elements contained in this List."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (idx [cached #f] [pushPath #f] [path (list (align 2 1))])
      (popeq [cached #t] [result (void)])))
-  (function read head () (Maybe value_type)
+  (function read head (allowed-in-constructor #t) () (Maybe value_type)
+    (results (is_some Boolean) (value value_type))
     "Retrieves the head of this List, returning a Maybe, ensuring this call \
     succeeds on the empty list. \
     Maybe is defined in CompactStandardLibrary (compact-runtime from Typescript)."
@@ -855,34 +977,35 @@
      ;; [context, effects, state, head, head]
      (type)
      ;; [context, effects, state, head, type]
-     (push [storage #f] [value (state-value 'cell (align 1 1))])
-     ;; [context, effects, state, head, type, 1]
-     (eq)
-     ;; @tkerber - I don't understand this branching. Since '1' encodes a cell, it looks like the branch where the Maybe
-     ;;            is 'None' it followed when the head value is non-null, which is the opposite of what I'd expect.
-     ;; [context, effects, state, head, type == 1]
-     (branch [skip 4])
+     ;; `type` yields 0 for a cell and 1 for null, therefore `type == 1` is
+     ;; "head is null" and `branch` (which skips when true) jumps over the
+     ;; some-arm to the none-arm.
+     ;; [context, effects, state, head, is_null]
+     (branch [skip 2])
      ;; [context, effects, state, head]
      (push [storage #f] [value (state-value 'cell (align 1 1))])
-     ;; [context, effects, state, head, 1]
-     (swap [n 0])
-     ;; [context, effects, state, 1, head]
-     (concat [cached #f] [n (+ 2 (rt-max-sizeof value_type))])
-     ;; [context, effects, state, (1, head)]
-     (jmp [skip 2])
-     ;; [context, effects, state, head]
+     ;; [context, effects, state, head, is_some=1]
+     (jmp [skip 3])
+     ;; [context, effects, state, head=null]
      (pop)
      ;; [context, effects, state]
-     (push [storage #f] [value (state-value 'cell (rt-aligned-concat (align 0 1) (rt-null value_type)))])
-     ;; [context, effects, state, (1, head) | (0, null)]
-     (popeq [cached #t] [result (void)])))
+     (push [storage #f] [value (state-value 'cell (rt-null value_type))])
+     ;; [context, effects, state, default_value]
+     (push [storage #f] [value (state-value 'cell (align 0 1))])
+     ;; [context, effects, state, default_value, is_some=0]
+     ;; merge:
+     ;; [context, effects, state, head_or_default, is_some]
+     (popeq [cached #t] [result (void)])
+     ;; [context, effects, state, head_or_default]
+     (popeq [cached #t] [result (void)])
      ;; [context, effects, state]
-  (function remove popFront () Void
+     ))
+  (function remove popFront (allowed-in-constructor #t) () Void
     "Removes the first element from the front of this list."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
      (ins [cached #t] [n (length f)])))
-  (function update pushFront ([value value_type]) Void
+  (function update pushFront (allowed-in-constructor #t) ([value value_type]) Void
     "Pushes a new element onto the front of this list."
      ;; [context, effects, state]
      ((idx [cached f-cached] [pushPath #t] [path f])
@@ -915,7 +1038,8 @@
      ;; [context, effects, state]
 
   (when (= value_type QualifiedShieldedCoinInfo)
-    (function (update-with-coin-check 0 1) pushFrontCoin ([coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
+    (function (update-with-coin-check 0 1) pushFrontCoin (allowed-in-constructor #t)
+      ([coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
       "Pushes a ShieldedCoinInfo onto the front of this List, where the ShieldedCoinInfo is \
       transformed into a QualifiedShieldedCoinInfo at runtime by looking up the \
       relevant Merkle tree index. This index must have been allocated within \
@@ -1010,7 +1134,7 @@
      "      alignment: ${value_type}.alignment()"
      "    }"
      "  )?.value)"))
-  (function remove resetToDefault () Void
+  (function remove resetToDefault (allowed-in-constructor #t) () Void
     "Resets this Merkle tree to the empty Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
      (push [storage #f] [value (state-value 'cell (car (reverse f)))])
@@ -1018,7 +1142,7 @@
                                                     (state-value 'cell (align 0 8))))])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
-  (function read isFull () Boolean
+  (function read isFull (allowed-in-constructor #t) () Boolean
     "Returns if this Merkle tree is full and further items cannot be \
     directly inserted."
     ((dup [n 0])
@@ -1028,7 +1152,7 @@
      (lt)
      (neg)
      (popeq [cached #t] [result (void)])))
-  (function read checkRoot ([rt MerkleTreeDigest]) Boolean
+  (function read checkRoot (allowed-in-constructor #t) ([rt MerkleTreeDigest]) Boolean
     "Tests if the given Merkle tree root is the root for this Merkle tree. \
     MerkleTreeDigest is defined in CompactStandardLibrary (compact-runtime from Typescript)."
     ((dup [n 0])
@@ -1038,7 +1162,7 @@
      (push [storage #f] [value (state-value 'cell rt)])
      (eq)
      (popeq [cached #t] [result (void)])))
-  (function update insert ([item value_type]) Void
+  (function update insert (allowed-in-constructor #t) ([item value_type]) Void
     "Inserts a new leaf at the first free index in this Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
@@ -1050,7 +1174,7 @@
      (idx [cached #f] [pushPath #t] [path (list (align 1 1))])
      (addi [immediate 1])
      (ins [cached #t] [n (add1 (length f))])))
-  (function update insertIndex ([item value_type] [index Uint64]) Void
+  (function update insertIndex (allowed-in-constructor #t) ([item value_type] [index Uint64]) Void
     "Inserts a new leaf at a specific index in this Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
@@ -1070,7 +1194,7 @@
      (pop)
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (length f)])))
-  (function update insertHash ([hash Bytes32]) Void
+  (function update insertHash (allowed-in-constructor #t) ([hash Bytes32]) Void
     "Inserts a new leaf with a given hash at the first free index in this Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
@@ -1082,7 +1206,7 @@
      (idx [cached #f] [pushPath #t] [path (list (align 1 1))])
      (addi [immediate 1])
      (ins [cached #t] [n (add1 (length f))])))
-  (function update insertHashIndex ([hash Bytes32] [index Uint64]) Void
+  (function update insertHashIndex (allowed-in-constructor #t) ([hash Bytes32] [index Uint64]) Void
     "Inserts a new leaf with a given hash at a specific index in this Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
@@ -1102,7 +1226,7 @@
      (pop)
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (length f)])))
-  (function update insertIndexDefault ([index Uint64]) Void
+  (function update insertIndexDefault (allowed-in-constructor #t) ([index Uint64]) Void
     "Inserts a default value leaf at a specific index in this Merkle tree. \
     This can be used to emulate a removal from the tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
@@ -1173,7 +1297,7 @@
     ("${this}.asArray()[2].asMap().keys().map("
      "  (elem) => ${rtlib}CompactTypeMerkleTreeDigest.fromValue(elem.value)"
      ")[Symbol.iterator]()"))
-  (function remove resetToDefault () Void
+  (function remove resetToDefault (allowed-in-constructor #t) () Void
     "Resets this Merkle tree to the empty Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
      (push [storage #f] [value (state-value 'cell (car (reverse f)))])
@@ -1188,7 +1312,7 @@
      (ins [cached #t] [n 2])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
-  (function read isFull () Boolean
+  (function read isFull (allowed-in-constructor #t) () Boolean
     "Returns if this Merkle tree is full and further items cannot be \
     directly inserted."
     ((dup [n 0])
@@ -1198,7 +1322,7 @@
      (lt)
      (neg)
      (popeq [cached #t] [result (void)])))
-  (function read checkRoot ([rt MerkleTreeDigest]) Boolean
+  (function read checkRoot (allowed-in-constructor #t) ([rt MerkleTreeDigest]) Boolean
     "Tests if the given Merkle tree root is one of the past roots for this \
     Merkle tree. \
     MerkleTreeDigest is defined in CompactStandardLibrary (compact-runtime from Typescript)."
@@ -1208,7 +1332,7 @@
      (push [storage #f] [value (state-value 'cell rt)])
      (member)
      (popeq [cached #t] [result (void)])))
-  (function update insert ([item value_type]) Void
+  (function update insert (allowed-in-constructor #t) ([item value_type]) Void
     "Inserts a new leaf at the first free index in this Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
@@ -1227,7 +1351,7 @@
      (push [storage #t] [value (state-value 'null)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (add1 (length f))])))
-  (function update insertIndex ([item value_type] [index Uint64]) Void
+  (function update insertIndex (allowed-in-constructor #t) ([item value_type] [index Uint64]) Void
     "Inserts a new leaf at a specific index in this Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
@@ -1253,7 +1377,7 @@
      (push [storage #t] [value (state-value 'null)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (add1 (length f))])))
-  (function update insertHash ([hash Bytes32]) Void
+  (function update insertHash (allowed-in-constructor #t) ([hash Bytes32]) Void
     "Inserts a new leaf with a given hash at the first free index in this Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
@@ -1272,7 +1396,7 @@
      (push [storage #t] [value (state-value 'null)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (add1 (length f))])))
-  (function update insertHashIndex ([hash Bytes32] [index Uint64]) Void
+  (function update insertHashIndex (allowed-in-constructor #t) ([hash Bytes32] [index Uint64]) Void
     "Inserts a new leaf with a given hash at a specific index in this Merkle tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
@@ -1298,7 +1422,7 @@
      (push [storage #t] [value (state-value 'null)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (add1 (length f))])))
-  (function update insertIndexDefault ([index Uint64]) Void
+  (function update insertIndexDefault (allowed-in-constructor #t) ([index Uint64]) Void
     "Inserts a default value leaf at a specific index in this Merkle tree. \
     This can be used to emulate a removal from the tree."
     ((idx [cached f-cached] [pushPath #t] [path f])
@@ -1325,7 +1449,7 @@
      (push [storage #t] [value (state-value 'null)])
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (add1 (length f))])))
-  (function update resetHistory () Void
+  (function update resetHistory (allowed-in-constructor #t) () Void
     "Resets the history for this Merkle tree, leaving only the current root \
     valid."
     ((idx [cached f-cached] [pushPath #t] [path f])

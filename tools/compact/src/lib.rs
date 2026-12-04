@@ -13,6 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+pub mod catalog;
 mod command_line_arguments;
 mod compact_directory;
 mod compiler;
@@ -34,6 +35,7 @@ pub use self::{
     },
     compact_directory::CompactDirectory,
     compiler::Compiler,
+    compiler_legacy::{CompilerAsset, is_corrupt_archive},
 };
 use semver::Version;
 use std::sync::LazyLock;
