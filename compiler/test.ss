@@ -793,7 +793,7 @@ groups than for single tests.
                   (for-each
                     (lambda (s) (put-string javascript-op s))
                     '(
-                      "import * as runtime from '@midnight-ntwrk/compact-runtime';\n"
+                      "import * as runtime from '@midnightntwrk/compact-runtime-v1';\n"
                       "import { secp256k1 } from '@noble/curves/secp256k1.js';\n"
                       "import { p256 } from '@noble/curves/nist.js';\n"
                       "import { ed25519 } from '@noble/curves/ed25519.js';\n"
@@ -63464,7 +63464,7 @@ groups than for single tests.
                  (safe-cast (tfield (field-native)) (tunsigned 1) 1))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -63556,7 +63556,7 @@ groups than for single tests.
                  (safe-cast (tfield (field-native)) (tunsigned 1) 1))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -63657,7 +63657,7 @@ groups than for single tests.
                    (safe-cast (tunsigned 64) (tunsigned 2) 2)))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -63778,7 +63778,7 @@ groups than for single tests.
                      2)))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -66372,7 +66372,7 @@ groups than for single tests.
     "examples/tiny.compact"
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Maybe<T> = { is_some: boolean; value: T };"
         ""
@@ -66425,7 +66425,7 @@ groups than for single tests.
     ; lines to avoid hard-coding a specific runtime version string into the test
     (output-file "compiler/testdir/contract/index.js"
       `(
-        "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
          ,(format "__compactRuntime.checkRuntimeVersion('~a');" runtime-version-string)
         ""
         "const _descriptor_0 = __compactRuntime.CompactTypeField;"
@@ -67416,7 +67416,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Q<a> = { x: a[]; y: bigint };"
         ""
@@ -67481,7 +67481,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Q<a> = { x: a[]; y: bigint };"
         ""
@@ -67539,7 +67539,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -67603,7 +67603,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Maybe<T> = { is_some: boolean; value: T };"
         ""
@@ -68355,7 +68355,7 @@ groups than for single tests.
         ))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -68661,7 +68661,7 @@ groups than for single tests.
         ))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -69345,7 +69345,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type key_type = {  };"
         ""
@@ -70046,7 +70046,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Commitment<A> = { value: bigint };"
         ""
@@ -77466,7 +77466,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -77524,7 +77524,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -77585,7 +77585,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -77645,7 +77645,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -77705,7 +77705,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type S = { x: T };"
         ""
@@ -77790,7 +77790,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U16 = bigint;"
         ""
@@ -78939,7 +78939,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type UX = bigint;"
         ""
@@ -80506,7 +80506,7 @@ groups than for single tests.
           ())))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type S = { F: bigint };"
         ""
@@ -80550,7 +80550,7 @@ groups than for single tests.
     ; lines to avoid hard-coding a specific runtime version string into the test
     (output-file "compiler/testdir/contract/index.js"
       `(
-        "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
          ,(format "__compactRuntime.checkRuntimeVersion('~a');" runtime-version-string)
         ""
         "const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);"
@@ -82345,7 +82345,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type JubjubScalar = bigint;"
         ""
@@ -86901,7 +86901,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Spam = bigint;"
         ""

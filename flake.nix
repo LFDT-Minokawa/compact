@@ -96,13 +96,11 @@
         runtime-shell-hook =
           ''
             rm node_modules -rf
-            cp -r ${self.packages.${system}.runtime.node-modules}/node_modules node_modules
+            cp -r ${self.packages.${system}.runtime-v1.node-modules}/node_modules node_modules
             chown $USER -R node_modules
             chmod u+w -R node_modules
-            # compact-runtime is published under the @midnight-ntwrk scope, but its nix-provided
-            # dependencies live under @midnightntwrk, so the parent directory must be created explicitly.
-            mkdir -p node_modules/@midnight-ntwrk
-            cp -r ${self.packages.${system}.runtime.package}/lib/node_modules/@midnight-ntwrk/compact-runtime node_modules/@midnight-ntwrk/compact-runtime
+            mkdir -p node_modules/@midnightntwrk
+            cp -r ${self.packages.${system}.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1 node_modules/@midnightntwrk/compact-runtime-v1
             chown $USER -R node_modules
             chmod u+w -R node_modules
           '';
@@ -145,7 +143,7 @@
           overlays.pretzel-fetcher = (import pretzel/fetcher.nix).overlay;
           overlays.pretzel-js = lib.pretzel-js.overlay;
           packages.pretzel-dry-install = dry-install.package;
-          packages.runtime = let
+          packages.runtime-v1 = let
             inclusive-src = inclusive.lib.inclusive ./. [
               ./runtime/compact-runtime-v1
               ./compiler/json.ss
@@ -225,13 +223,13 @@
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps::obj/compiler";
             COMPACT_LIBCRYPTO = libcrypto;
 
-            NODE_PATH = "${packages.runtime.node-modules}/node_modules";
+            NODE_PATH = "${packages.runtime-v1.node-modules}/node_modules";
 
             buildInputs = [
               pkgs.nodejs
               pkgs.nodePackages.typescript
-              packages.runtime.package
-              packages.runtime.node-modules
+              packages.runtime-v1.package
+              packages.runtime-v1.node-modules
               chez
             ] ++ pkgs.lib.optional (!isDarwin) pkgs.openssl;
 
@@ -260,10 +258,10 @@
 
             # check if the code was build correctly
             checkPhase = ''
-              cp -r ${packages.runtime.node-modules}/node_modules node_modules
+              cp -r ${packages.runtime-v1.node-modules}/node_modules node_modules
               chmod -R +rw node_modules
-              mkdir -p node_modules/@midnight-ntwrk
-              cp -r ${packages.runtime.package}/lib/node_modules/@midnight-ntwrk/compact-runtime node_modules/@midnight-ntwrk/compact-runtime
+              mkdir -p node_modules/@midnightntwrk
+              cp -r ${packages.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1 node_modules/@midnightntwrk/compact-runtime-v1
               ./compiler/go
               ./srcMaps/test.sh
             '';
@@ -517,8 +515,8 @@
               pkgs.nodejs
               pkgs.yarn
               pkgs.alejandra
-              packages.runtime.package
-              packages.runtime.node-modules
+              packages.runtime-v1.package
+              packages.runtime-v1.node-modules
               packages.test-center.package
               packages.test-center.node-modules
             ];
@@ -530,15 +528,15 @@
             WASM_BINDGEN_EXTERNREF = 1;
           };
 
-          devShells.with-zkir = packages.runtime.mkShell {
+          devShells.with-zkir = packages.runtime-v1.mkShell {
             inputsFrom = with packages; [compactc];
             packages = [
               pkgs.git
               pkgs.nodejs
               pkgs.yarn
               pkgs.binaryen
-              packages.runtime.package
-              packages.runtime.node-modules
+              packages.runtime-v1.package
+              packages.runtime-v1.node-modules
               packages.test-center.package
               packages.test-center.node-modules
               packages.zkir-v3-bin
@@ -565,17 +563,17 @@
             inputsFrom = with packages; [compactc];
             packages = [
               packages.compactc
-              packages.runtime.package
+              packages.runtime-v1.package
               pkgs.yarn
               packages.zkir-v3-bin
             ];
 
-            COMPACT_RUNTIME_PKG = "${packages.runtime.package}/lib/node_modules/@midnight-ntwrk/compact-runtime";
+            COMPACT_RUNTIME_PKG = "${packages.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1";
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
             COMPACT_LIBCRYPTO = libcrypto;
           };
 
-          devShells.runtime = packages.runtime.mkShell {
+          devShells.runtime = packages.runtime-v1.mkShell {
             packages = [
               pkgs.git
               pkgs.nodejs
@@ -584,12 +582,12 @@
             shellHook = runtime-shell-hook;
           };
 
-          devShells.dapp = packages.runtime.mkShell {
+          devShells.dapp = packages.runtime-v1.mkShell {
             packages = [
               pkgs.git
               packages.compactc
-              packages.runtime.package
-              packages.runtime.node-modules
+              packages.runtime-v1.package
+              packages.runtime-v1.node-modules
               packages.zkir-v3-bin
               pkgs.nodejs
               pkgs.yarn

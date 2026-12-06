@@ -63,7 +63,7 @@ jobs:
 
       - name: Build runtime
         run: |
-          nix build .#runtime.forPublish
+          nix build .#runtime-v1.forPublish
 
       - name: Generate runtime docs
         run: |

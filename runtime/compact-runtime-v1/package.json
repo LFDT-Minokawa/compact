@@ -1,5 +1,5 @@
 {
-  "name": "@midnight-ntwrk/compact-runtime",
+  "name": "@midnightntwrk/compact-runtime-v1",
   "version": "0.22.0",
   "description": "Compact Runtime",
   "type": "module",

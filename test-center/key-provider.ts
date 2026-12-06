@@ -19,7 +19,7 @@ import {
   check as checkV3,
   jsonIrToBinary as jsonIrToBinaryV3
 } from '@midnightntwrk/zkir-v3';
-import { ProofData } from '@midnight-ntwrk/compact-runtime';
+import { ProofData } from '@midnightntwrk/compact-runtime-v1';
 import { proofDataIntoSerializedPreimage } from '@midnightntwrk/onchain-runtime-v4';
 import fs from 'fs/promises';
 import path from 'path';
