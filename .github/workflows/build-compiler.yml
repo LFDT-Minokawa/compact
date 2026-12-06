@@ -251,6 +251,7 @@ jobs:
           nix develop .#compiler --command compactc --version
           nix develop .#compiler --command compactc --help
           nix develop .#compiler --command compactc ./test-center/compact/test.compact ./compact-output/
+          nix develop .#compiler --command compactc --feature-ledger-10 ./test-center/compact/test.compact ./compact-output-ledger-10/
           nix develop .#compiler --command compactc ./examples/tiny.compact ./tiny-output/
 
       - name: Merge report as ZIP
