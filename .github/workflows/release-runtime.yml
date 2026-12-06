@@ -2,7 +2,7 @@
 #
 # Purpose
 #   Publish a RELEASE-versioned compact-runtime npm package to GitHub Packages,
-#   using the version already committed in runtime/package.json (e.g. 0.18.0-rc.1)
+#   using the version already committed in runtime/compact-runtime-v1/package.json (e.g. 0.18.0-rc.1)
 #   -- NOT a dev-<sha> coordinate. This is the "right names, right place" analogue
 #   of dev-publish.yml's publish-runtime job:
 #
@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: 'Branch or tag to build and publish from (must carry the release version in runtime/package.json)'
+        description: 'Branch or tag to build and publish from (must carry the release version in runtime/compact-runtime-v1/package.json)'
         required: true
         type: string
         default: 'release/midnight'
@@ -94,7 +94,7 @@ jobs:
           # to dev-publish.yml. Fail loudly rather than silently mis-publishing.
           case "$VERSION" in
             "" )
-              echo "::error::runtime/package.json has no version"; exit 1 ;;
+              echo "::error::runtime/compact-runtime-v1/package.json has no version"; exit 1 ;;
             *-dev.* | *+* )
               echo "::error::refusing to release a dev/build-metadata version '${VERSION}'; use dev-publish.yml for WIP builds"; exit 1 ;;
           esac

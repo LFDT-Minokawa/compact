@@ -30,7 +30,7 @@ import {
 import { execa } from 'execa';
 import fs from 'fs';
 
-const RUNTIME_ROOT = buildPathTo('/', 'runtime');
+const RUNTIME_ROOT = buildPathTo('/', 'runtime/compact-runtime-v1');
 
 function saveFile(contractDir: string, fileName: string, fileContent: string): void {
     fs.writeFile(`${contractDir}/${fileName}`, fileContent, 'utf8', (err) => {

@@ -14,7 +14,7 @@ Nix-building compactc on every CI run.
 | compact-runtime   | `@midnight-ntwrk/compact-runtime@<base>-dev.<sha>`                 | GitHub Packages npm, scope `@midnight-ntwrk`       |
 | compactc binary   | release tag `compactc-dev-<sha>` (assets per architecture)        | GitHub prerelease on `LFDT-Minokawa/compact`       |
 
-`<base>` is the current `version` from `runtime/package.json`; `<sha>` is the
+`<base>` is the current `version` from `runtime/compact-runtime-v1/package.json`; `<sha>` is the
 full 40-char commit SHA (`git rev-parse HEAD`) of the resolved ref -- full, not
 abbreviated, so the coordinate is unambiguous and cannot collide.
 

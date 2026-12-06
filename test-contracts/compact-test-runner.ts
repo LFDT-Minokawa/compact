@@ -301,10 +301,14 @@ async function requireLocalCompactBinary(): Promise<string> {
 /**
  * Ensures `@midnight-ntwrk/compact-runtime` is linked to a locally built
  * runtime: either the Nix package substituted from the cache (used by test.sh
- * and CI) or the working-tree build at ../runtime (local development).
+ * and CI) or the working-tree build at ../runtime/compact-runtime-v1 (local development).
  */
 async function requireLocalRuntimeBuild(): Promise<void> {
-    const localRuntimeDir = path.join(path.dirname(testRoot), 'runtime');
+    const localRuntimeDir = path.join(
+        path.dirname(testRoot),
+        'runtime',
+        'compact-runtime-v1',
+    );
     const packageDir = path.join(
         testRoot,
         'node_modules',
@@ -321,7 +325,7 @@ async function requireLocalRuntimeBuild(): Promise<void> {
             'Compact runtime not linked: node_modules/@midnight-ntwrk/compact-runtime is\n' +
                 '  absent. ./test-contracts/test.sh links the runtime the Nix shell pulled from\n' +
                 '  the cache. To run by hand, point `.compact-runtime` at a runtime build\n' +
-                '  (the Nix store package via $COMPACT_RUNTIME_PKG, or ../runtime) and run\n' +
+                '  (the Nix store package via $COMPACT_RUNTIME_PKG, or ../runtime/compact-runtime-v1) and run\n' +
                 '  `yarn install`.',
         );
     }
@@ -365,7 +369,7 @@ async function requireLocalRuntimeBuild(): Promise<void> {
         fail(
             `Compact runtime not built: expected ${path.relative(testRoot, mainPath)}.\n` +
                 '  The Nix runtime package ships prebuilt; ./test-contracts/test.sh links it.\n' +
-                '  When using ../runtime instead, build it first with `npm run build` there.',
+                '  When using ../runtime/compact-runtime-v1 instead, build it first with `npm run build` there.',
         );
     }
 }

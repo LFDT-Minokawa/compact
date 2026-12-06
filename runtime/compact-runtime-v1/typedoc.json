@@ -1,6 +1,6 @@
 {
   "name": "@midnight-ntwrk/compact-runtime",
-  "out": "../doc/api/runtime",
+  "out": "../../doc/api/runtime",
   "hideGenerator": true,
   "disableSources": true,
   "excludeExternals": false,

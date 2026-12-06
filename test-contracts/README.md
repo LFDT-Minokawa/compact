@@ -203,12 +203,12 @@ The package links `@midnight-ntwrk/compact-runtime` through the
 `.compact-runtime` symlink, which the wrapper points at `$COMPACT_RUNTIME_PKG` —
 set by the `.#test-contracts` shell to a Nix-built runtime substituted from the
 cache. Set it yourself to test against a runtime you built; it falls back to
-`../runtime`.
+`../runtime/compact-runtime-v1`.
 
 Generated contracts typecheck against that runtime's own declarations. Nothing
 local stands in for them, so a compiler change that makes generated code
 reference a new runtime type is caught here, and whichever runtime is linked
 must be built — the wrapper checks for `dist/index.d.ts` and stops with a
 message naming the path if it is missing. The Nix package always is; a working
-tree at `../runtime` is only built once `npm run build` has run there, which
+tree at `../runtime/compact-runtime-v1` is only built once `npm run build` has run there, which
 needs the `.#runtime` shell for Chez.

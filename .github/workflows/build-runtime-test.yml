@@ -26,7 +26,7 @@ jobs:
 
       - name: Setup .npmrc
         run: |
-          cd ./runtime
+          cd ./runtime/compact-runtime-v1
           echo "
           //npm.pkg.github.com/:_authToken=${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
           @midnight-ntwrk:registry=https://npm.pkg.github.com/
@@ -34,7 +34,7 @@ jobs:
 
       - name: Configure yarn
         run: |
-          cd ./runtime
+          cd ./runtime/compact-runtime-v1
           yarn config set 'npmScopes.midnight-ntwrk.npmAuthToken' "${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}"
           echo 'checksumBehavior: update' >> ./.yarnrc.yml
 
@@ -44,4 +44,4 @@ jobs:
 
       - name: Build and test
         run: |
-          nix develop --command bash -c "cd ./runtime ; npm run build ; npm run test"
+          nix develop --command bash -c "cd ./runtime/compact-runtime-v1 ; npm run build ; npm run test"

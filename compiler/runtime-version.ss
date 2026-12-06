@@ -20,7 +20,7 @@
   (import (chezscheme))
   (define runtime-version-string
     (let-syntax ([a (lambda (x)
-                      (let ([fn "runtime/package.json"])
+                      (let ([fn "runtime/compact-runtime-v1/package.json"])
                         (#%$require-include fn)
-                        ((include "runtime/extract-version.ss") fn)))])
+                        ((include "runtime/compact-runtime-v1/extract-version.ss") fn)))])
       a)))

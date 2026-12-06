@@ -89,7 +89,7 @@
         sources = (import ./_sources/generated.nix) {inherit (pkgs) fetchgit fetchurl fetchFromGitHub;};
         nanopass = sources.nanopass.src;
         rough-draft = sources.rough-draft.src;
-        runtime-version = (__fromJSON (__readFile ./runtime/package.json)).version;
+        runtime-version = (__fromJSON (__readFile ./runtime/compact-runtime-v1/package.json)).version;
         vscode-extension-version = (__fromJSON (__readFile ./editor-support/vsc/compact/package.json)).version;
         nix2container = inputs.n2c.packages.${system}.nix2container;
         chez-exe = inputs.chez-exe.packages.${system}.default;
@@ -147,7 +147,7 @@
           packages.pretzel-dry-install = dry-install.package;
           packages.runtime = let
             inclusive-src = inclusive.lib.inclusive ./. [
-              ./runtime
+              ./runtime/compact-runtime-v1
               ./compiler/json.ss
               ./compiler/utils.ss
               ./compiler/field.ss
@@ -160,7 +160,7 @@
             };
             #name = "compact-runtime";
             #version = runtime-version;
-            src = "${inclusive-src}/runtime";
+            src = "${inclusive-src}/runtime/compact-runtime-v1";
             overrideBuildAttrs = {
               common = pkgs.lib.trivial.id;
               package = oldAttrs: oldAttrs // {
@@ -215,8 +215,8 @@
               ./compiler
               ./examples
               ./flake.nix
-              ./runtime/extract-version.ss
-              ./runtime/package.json
+              ./runtime/compact-runtime-v1/extract-version.ss
+              ./runtime/compact-runtime-v1/package.json
               ./srcMaps
               ./test-center
               ./third_party/compiler
@@ -294,8 +294,8 @@
               ./compiler
               ./examples
               ./flake.nix
-              ./runtime/extract-version.ss
-              ./runtime/package.json
+              ./runtime/compact-runtime-v1/extract-version.ss
+              ./runtime/compact-runtime-v1/package.json
               ./srcMaps
               ./test-center
               ./third_party/compiler

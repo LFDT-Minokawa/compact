@@ -90,7 +90,7 @@ jobs:
           # Use the full 40-char commit SHA so the coordinate is unambiguous and
           # cannot collide (short SHAs can, in a repo this size).
           SHA="$(git rev-parse HEAD)"
-          BASE_VERSION="$(node -p "require('./runtime/package.json').version")"
+          BASE_VERSION="$(node -p "require('./runtime/compact-runtime-v1/package.json').version")"
           RUNTIME_VERSION="${BASE_VERSION}-dev.${SHA}"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
           echo "bin_tag=dev-${SHA}" >> "$GITHUB_OUTPUT"

@@ -124,10 +124,10 @@ jobs:
           # Extract versions from source files
           COMPILER_VERSION=$(./scripts/read-version.sh compiler)
           LANGUAGE_VERSION=$(./scripts/read-version.sh language)
-          RUNTIME_VERSION=$(grep -oP '"version":\s*"\K[0-9]+\.[0-9]+\.[0-9]+' runtime/package.json | head -1)
+          RUNTIME_VERSION=$(grep -oP '"version":\s*"\K[0-9]+\.[0-9]+\.[0-9]+' runtime/compact-runtime-v1/package.json | head -1)
 
           if [ -z "$RUNTIME_VERSION" ]; then
-            echo "::error::Could not extract runtime version from runtime/package.json. Check the version field."
+            echo "::error::Could not extract runtime version from runtime/compact-runtime-v1/package.json. Check the version field."
             exit 1
           fi
 
@@ -175,7 +175,7 @@ jobs:
 
           check_version "toolchain" "$COMPILER_VERSION" "$CHANGELOG_TOOLCHAIN" "compiler/compiler-version.ss" || FAILED=1
           check_version "language"  "$LANGUAGE_VERSION" "$CHANGELOG_LANGUAGE"  "compiler/language-version.ss" || FAILED=1
-          check_version "runtime"   "$RUNTIME_VERSION"  "$CHANGELOG_RUNTIME"   "runtime/package.json" || FAILED=1
+          check_version "runtime"   "$RUNTIME_VERSION"  "$CHANGELOG_RUNTIME"   "runtime/compact-runtime-v1/package.json" || FAILED=1
 
           if [ "$FAILED" -eq 1 ]; then
             exit 1
