@@ -139,6 +139,18 @@ The driver for the compiler can be found in [compiler/compactc.ss](./compiler/co
 which processes command-line argument and uses entry points in
 [compiler/passes.ss](./compiler/passes.ss) to run the passes.
 
+The final passes generate code for a *target*: a Compact runtime package, the
+on-chain runtime that package is built on, and a ZKIR version.
+There is one target for each supported ledger, defined in
+[compiler/target.ss](./compiler/target.ss): the target for ledger 9 is the
+default, and `--feature-ledger-10` selects the target for ledger 10.
+`print-typescript` takes the name and version of the runtime package from the
+current target, `print-zkir-v3` takes the ZKIR version, `save-manifest` takes
+the versions it records, and the driver takes the name of the key-generation
+binary.
+No other pass depends on the target, so the output for the two targets
+differs only in those.
+
 The intermediate languages and passes are described in the remaining sections
 of this document.
 
