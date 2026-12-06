@@ -23,6 +23,7 @@
   (import (except (chezscheme) errorf)
           (utils)
           (config-params)
+          (target)
           (nanopass)
           (langs)
           (parser)
@@ -150,13 +151,14 @@
                           (run-passes zkir-v3-passes circuit-ir))
                         (unless (null? (pending-conditions)) (raise (make-halt-condition)))
                         (unless (skip-zk)
-                          (if (zero? (system "command -v zkir-v3 > /dev/null"))
+                          (if (zero? (system (format "command -v ~a > /dev/null"
+                                               (target-zkir-binary (current-target)))))
                               ;; If we have zero circuits, the zkir directory won't exist,
                               ;; and zkir will fail to read it. Skip in that case silently.
                               (when (file-exists? (format "~a/zkir" output-directory-pathname))
                                 ;; TODO: Properly string escape!
                                 (let ([res (system (format "exec ~a compile-many '~a/zkir' '~a/keys'"
-                                                     "zkir-v3"
+                                                     (target-zkir-binary (current-target))
                                                      output-directory-pathname
                                                      output-directory-pathname))])
                                   (unless (zero? res)

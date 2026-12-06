@@ -19,6 +19,7 @@
   (export zkir-v3-passes)
   (import (except (chezscheme) errorf)
           (config-params)
+          (target)
           (utils)
           (field)
           (datatype)

@@ -100,7 +100,7 @@ groups than for single tests.
         (utils)
         (field)
         (json)
-        (runtime-version)
+        (target)
         (language-version)
         (compiler-version))
 
@@ -705,6 +705,39 @@ groups than for single tests.
            #t)]))
     (indirect-export >output-file condition!)
 
+    ;; Expected output is written as the default target produces it.  For another target
+    ;; the same test produces the same output except for the ZKIR version and the runtime
+    ;; package, so (retarget from to line) rewrites those two in line.  An expected line is
+    ;; retargeted to the current target before the comparison, and an actual line back to
+    ;; the default before it is printed, so what is printed can replace the expected output.
+    (module (default-target retarget)
+      (define default-target (parameterize ([feature-ledger-10 #f]) (current-target)))
+      (define (zkir-version target)
+        (format "\"version\": { \"major\": ~d, \"minor\": ~d }"
+          (target-zkir-ir-major target)
+          (target-zkir-ir-minor target)))
+      (define (runtime-import target)
+        (format "from '~a';" (target-runtime-package target)))
+      (define (replace-substring str old new)
+        (let ([n (string-length str)] [m (string-length old)])
+          (define (match? i)
+            (let loop ([j 0])
+              (or (fx= j m)
+                  (and (char=? (string-ref str (fx+ i j)) (string-ref old j))
+                       (loop (fx+ j 1))))))
+          (let loop ([i 0])
+            (cond
+              [(fx> (fx+ i m) n) str]
+              [(match? i) (string-append (substring str 0 i) new (substring str (fx+ i m) n))]
+              [else (loop (fx+ i 1))]))))
+      (define (retarget from to line)
+        (if (eq? from to)
+            line
+            (replace-substring
+              (replace-substring line (zkir-version from) (zkir-version to))
+              (runtime-import from)
+              (runtime-import to)))))
+
     (define ($output-file bfp efp path k)
       (lambda (pass-name pretty-formats x)
         (if (condition? x)
@@ -717,17 +750,20 @@ groups than for single tests.
                                   (newline)))])
                          (set! negative-feedback* (cons feedback negative-feedback*))
                          #f)])
-              (let ([line* (and k (if (and (string? k) (file-exists? k))
-                                      (file->lines k)
-                                      k))]
-                    [line^* (and (file-exists? path) (file->lines path))])
+              (let ([line* (and k (map (lambda (line) (retarget default-target (current-target) line))
+                                       (if (and (string? k) (file-exists? k))
+                                           (file->lines k)
+                                           k)))]
+                    [line^* (and (file-exists? path) (file->lines path))]
+                    [target (current-target)])
                 (let ([feedback
                        (make-feedback bfp efp
                          (lambda ()
                            (if line^*
                                (if (null? line^*)
                                    (printf "(output-file ~s '())\n" path)
-                                   (printf "(output-file ~s\n  '(~{\n    ~s~}))\n" path line^*))
+                                   (printf "(output-file ~s\n  '(~{\n    ~s~}))\n" path
+                                     (map (lambda (line) (retarget target default-target line)) line^*)))
                                (printf "(output-file ~s #f)\n" path))))])
                   (if (equal? line^* line*)
                       (begin
@@ -858,13 +894,13 @@ groups than for single tests.
           (close-output-port javascript-op)
           (let ([t (current-time)])
             (printf "\\\\\\\\ Starting ~s.\n" 'run-javascript)
-            (let-values ([(stdout stderr) (shell (format "exec test-center/run-test ~a" javascript-fn))])
+            (let-values ([(stdout stderr) (shell (format "exec test-center/run-test ~a ~a" javascript-fn (target-name (current-target))))])
               (let ([t (time-difference (current-time) t)])
                 (let ([success? (and (equal? stdout "success\n") (equal? stderr ""))])
                   (unless success?
                     (let () (import (go)) (failed #t))
-                    (printf "test 1 failed: 'run-test ~a' produced:\n~a~a"
-                            javascript-fn stderr stdout))
+                    (printf "test 1 failed: 'run-test ~a ~a' produced:\n~a~a"
+                            javascript-fn (target-name (current-target)) stderr stdout))
                   (printf "//// Completed ~s with ~s/~s passing in ~,2fs.\n"
                           'run-javascript
                           (if success? 1 0)
@@ -36773,6 +36809,9 @@ groups than for single tests.
     )
 )
 
+;;; save-contract-info writes the runtime version, which the target determines, so its
+;;; tests are run once for each target.
+(with-parameter-values ([feature-ledger-10 #f #t])
 (run-tests save-contract-info
   (test-group
     ((create-file "AuthCell.compact"
@@ -38604,7 +38643,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -38672,7 +38711,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -38716,7 +38755,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"set\","
@@ -38863,7 +38902,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -38948,7 +38987,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -39008,7 +39047,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -40448,7 +40487,7 @@ groups than for single tests.
         ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
         ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
         ,(format "  \"language-version\": \"~a\"," language-version-string)
-        ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+        ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
         "  \"circuits\": ["
         "    {"
         "      \"name\": \"one_foo\","
@@ -41016,7 +41055,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -41048,6 +41087,7 @@ groups than for single tests.
          "  ]"
          "}"))
      ))
+)
 )
 
 (run-tests drop-ledger-runtime
@@ -52388,6 +52428,9 @@ groups than for single tests.
     )
 )
 
+;;; The tests from here on look at or run the generated ZKIR and JavaScript, so they are
+;;; run once for each target.
+(with-parameter-values ([feature-ledger-10 #f #t])
 (run-tests print-zkir-v3
   (test
     "examples/tiny.compact"
@@ -63112,7 +63155,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -63177,7 +63220,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"hello\","
@@ -66426,7 +66469,7 @@ groups than for single tests.
     (output-file "compiler/testdir/contract/index.js"
       `(
         "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
-         ,(format "__compactRuntime.checkRuntimeVersion('~a');" runtime-version-string)
+         ,(format "__compactRuntime.checkRuntimeVersion('~a');" (target-runtime-version (current-target)))
         ""
         "const _descriptor_0 = __compactRuntime.CompactTypeField;"
         ""
@@ -80551,7 +80594,7 @@ groups than for single tests.
     (output-file "compiler/testdir/contract/index.js"
       `(
         "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
-         ,(format "__compactRuntime.checkRuntimeVersion('~a');" runtime-version-string)
+         ,(format "__compactRuntime.checkRuntimeVersion('~a');" (target-runtime-version (current-target)))
         ""
         "const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);"
         ""
@@ -87481,3 +87524,59 @@ groups than for single tests.
 )
 
 (run-javascript)
+)
+
+;;; What a target determines, written out for each target.  The expected output above is
+;;; retargeted by the test driver from the targets' own fields, so it cannot tell that a
+;;; field is wrong; these tests can.
+(define (output-has-lines? path . line*)
+  (let ([actual* (call-with-port (open-input-file path)
+                   (lambda (ip)
+                     (let f ()
+                       (let ([line (get-line ip)])
+                         (if (eof-object? line) '() (cons line (f)))))))])
+    (andmap (lambda (line) (and (member line actual*) #t)) line*)))
+
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "export circuit bump(): [] { n.increment(1); }"
+      )
+    (custom-check
+      (lambda (pass-name x)
+        (and (output-has-lines? "compiler/testdir/zkir/bump.zkir"
+               "  \"version\": { \"major\": 3, \"minor\": 1 },")
+             (output-has-lines? "compiler/testdir/contract/index.js"
+               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';")
+             (output-has-lines? "compiler/testdir/contract/index.d.ts"
+               "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';")
+             (output-has-lines? "compiler/testdir/compiler/contract-manifest.json"
+               "  \"onchain-runtime-version\": \"4.0\","
+               "  \"zkir-version\": \"3.2\","))))
+    )
+)
+
+(parameterize ([feature-ledger-10 #t])
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "export circuit bump(): [] { n.increment(1); }"
+      )
+    (custom-check
+      (lambda (pass-name x)
+        (and (output-has-lines? "compiler/testdir/zkir/bump.zkir"
+               "  \"version\": { \"major\": 4, \"minor\": 0 },")
+             (output-has-lines? "compiler/testdir/contract/index.js"
+               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';")
+             (output-has-lines? "compiler/testdir/contract/index.d.ts"
+               "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';")
+             (output-has-lines? "compiler/testdir/compiler/contract-manifest.json"
+               "  \"onchain-runtime-version\": \"5.0\","
+               "  \"zkir-version\": \"4.0\","))))
+    )
+)
+)
