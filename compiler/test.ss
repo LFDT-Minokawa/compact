@@ -52442,7 +52442,7 @@ groups than for single tests.
 ;;; The tests from here on look at or run the generated ZKIR and JavaScript, so they are
 ;;; run once for each target.
 (with-parameter-values ([feature-ledger-10 #f #t])
-(run-tests print-zkir-v3
+(run-tests print-zkir
   (test
     "examples/tiny.compact"
     (output-file "compiler/testdir/zkir/public_key.zkir" #f)
@@ -61754,7 +61754,7 @@ groups than for single tests.
   )
 
 (parameterize ([no-communications-commitment #t])
-(run-tests print-zkir-v3
+(run-tests print-zkir
   (test
     '(
       "ledger forceProof: Boolean;"

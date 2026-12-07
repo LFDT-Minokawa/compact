@@ -112,7 +112,7 @@ and the remaining passes are defined in
 [compiler/typescript-passes.ss](./compiler/typescript-passes.ss),
 [compiler/circuit-passes.ss](./compiler/circuit-passes.ss),
 and
-[compiler/zkir-v3-passes.ss](./compiler/zkir-v3-passes.ss).
+[compiler/zkir-passes.ss](./compiler/zkir-passes.ss).
 
 As implied by the existence of two final passes, there are actually two
 paths through the compiler, one leading from `parse-file` to `print-typescript`
@@ -122,7 +122,7 @@ and analysis-passes.ss).
 The path from there to `print-typescript` is short, just a couple of passes
 including `print-typescript` in typescript-passes.ss.
 The other path, to `print-zkir` is longer and more involved and includes the
-passes in circuit-passes.ss and zkir-v3-passes.ss.
+passes in circuit-passes.ss and zkir-passes.ss.
 
 There is actually a third final pass, `save-contract-info.ss`, that runs after
 the front-end and analysis passes.
@@ -145,7 +145,7 @@ There is one target for each supported ledger, defined in
 [compiler/target.ss](./compiler/target.ss): the target for ledger 9 is the
 default, and `--feature-ledger-10` selects the target for ledger 10.
 `print-typescript` takes the name and version of the runtime package from the
-current target, `print-zkir-v3` takes the ZKIR version, `save-manifest` takes
+current target, `print-zkir` takes the ZKIR version, `save-manifest` takes
 the versions it records, and the driver takes the name of the key-generation
 binary.
 No other pass depends on the target, so the output for the two targets

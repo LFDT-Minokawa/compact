@@ -36,7 +36,7 @@
           (save-contract-info-passes)
           (typescript-passes)
           (circuit-passes)
-          (zkir-v3-passes)
+          (zkir-passes)
           (manifest-passes))
 
   (define-condition-type &pass-name &condition
@@ -148,7 +148,7 @@
                         (with-target-ports
                           (map (lambda (sym) (cons sym (format "zkir/~a.zkir" sym)))
                                proof-circuit-name*)
-                          (run-passes zkir-v3-passes circuit-ir))
+                          (run-passes zkir-passes circuit-ir))
                         (unless (null? (pending-conditions)) (raise (make-halt-condition)))
                         (unless (skip-zk)
                           (if (zero? (system (format "command -v ~a > /dev/null"
