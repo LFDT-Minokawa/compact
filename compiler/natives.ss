@@ -22,7 +22,8 @@
           (field)
           (datatype)
           (nanopass)
-          (langs))
+          (langs)
+          (target))
 
   (define (native-declarations)
     (define ndecl*)
@@ -100,6 +101,8 @@
            (f #'class #'name '() #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type #'constructor-ok?)])))
     (values
       (fluid-let ([ndecl* '()])
-        (include "ledger-9/midnight-natives.ss")
+        (target-case
+          [ledger-9 (include "ledger-9/midnight-natives.ss")]
+          [ledger-10 (include "ledger-10/midnight-natives.ss")])
         (reverse ndecl*))))
 )

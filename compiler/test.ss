@@ -706,10 +706,11 @@ groups than for single tests.
     (indirect-export >output-file condition!)
 
     ;; Expected output is written as the default target produces it.  For another target
-    ;; the same test produces the same output except for the ZKIR version and the runtime
-    ;; package, so (retarget from to line) rewrites those two in line.  An expected line is
-    ;; retargeted to the current target before the comparison, and an actual line back to
-    ;; the default before it is printed, so what is printed can replace the expected output.
+    ;; the same test produces the same output except for the ZKIR version, the runtime
+    ;; package and the standard library's path, so (retarget from to line) rewrites those
+    ;; three in line.  An expected line is retargeted to the current target before the
+    ;; comparison, and an actual line back to the default before it is printed, so what is
+    ;; printed can replace the expected output.
     (module (default-target retarget)
       (define default-target (parameterize ([feature-ledger-10 #f]) (current-target)))
       (define (zkir-version target)
@@ -718,6 +719,8 @@ groups than for single tests.
           (target-zkir-ir-minor target)))
       (define (runtime-import target)
         (format "from '~a';" (target-runtime-package target)))
+      (define (standard-library target)
+        (format "\"compiler/~a/standard-library.compact\"" (target-name target)))
       (define (replace-substring str old new)
         (let ([n (string-length str)] [m (string-length old)])
           (define (match? i)
@@ -734,9 +737,12 @@ groups than for single tests.
         (if (eq? from to)
             line
             (replace-substring
-              (replace-substring line (zkir-version from) (zkir-version to))
-              (runtime-import from)
-              (runtime-import to)))))
+              (replace-substring
+                (replace-substring line (zkir-version from) (zkir-version to))
+                (runtime-import from)
+                (runtime-import to))
+              (standard-library from)
+              (standard-library to)))))
 
     (define ($output-file bfp efp path k)
       (lambda (pass-name pretty-formats x)
@@ -960,6 +966,11 @@ groups than for single tests.
 
   (test
     "compiler/ledger-9/standard-library.compact"
+    (succeeds)
+    )
+
+  (test
+    "compiler/ledger-10/standard-library.compact"
     (succeeds)
     )
 

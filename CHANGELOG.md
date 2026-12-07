@@ -58,6 +58,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   promotion workflow reads the `@midnight-ntwrk` scope only.
 - `compiler/test.ss` runs its contract-info, ZKIR and JavaScript tests once for
   each target.
+- The standard library, the ledger ADT definitions, the native declarations and
+  the old-name aliases are in `compiler/ledger-9` and `compiler/ledger-10`, one
+  copy for each ledger, and the compiler reads the current target's.  A source
+  map therefore names the standard library as
+  `compiler/ledger-9/standard-library.compact` or
+  `compiler/ledger-10/standard-library.compact`.  `doc/ledger-adt.mdx` is
+  generated from both sets of definitions and marks each ADT and operation that
+  only one ledger has.
   Expected output is written for ledger 9, and the test driver rewrites the
   ZKIR version and the runtime package in it for ledger 10.
 - For the devtool tests to pass, upon a final release of the toolchain,

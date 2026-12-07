@@ -35,6 +35,8 @@ cd compact
 
 The Compact compiler is written in [Chez Scheme](https://cisco.github.io/ChezScheme/) and built with Nix. For detailed notes on compiler architecture, intermediate languages, and pass structure, see [`compiler.md`](./compiler.md). Please keep `compiler.md` up to date when making changes to the compiler's architecture or pass structure.
 
+The standard library, the ledger ADT definitions, the native declarations and the old-name aliases are in `compiler/ledger-9/` and `compiler/ledger-10/`, one copy for each ledger. A change that is not specific to one ledger goes in both.
+
 ### Building
 
 ```sh

@@ -13,7 +13,7 @@
 ;;; See the License for the specific language governing permissions and
 ;;; limitations under the License.
 
-(library (ledger-9 standard-library-aliases)
+(library (ledger-10 standard-library-aliases)
   (export stdlib-circuit-aliases stdlib-type-aliases stdlib-struct-field-aliases ledger-op-aliases)
   (import (chezscheme))
 

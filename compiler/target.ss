@@ -20,9 +20,12 @@
 ;;; has one target.  Ledger 9's is the default, and --feature-ledger-10 selects ledger 10's.
 ;;; A pass whose output depends on the ledger reads the fields of (current-target), so
 ;;; what differs between ledgers is listed here and not spread over tests of the flag.
+;;; The standard library, the ledger ADTs, the natives and the old-name aliases differ by
+;;; more than a field, so each ledger has its own files in compiler/<target name>/ and
+;;; target-case chooses between what they define.
 
 (library (target)
-  (export current-target
+  (export current-target target-case
           target-name
           target-runtime-package target-runtime-version
           target-onchain-runtime-version
@@ -84,4 +87,16 @@
 
   (define (current-target)
     (if (feature-ledger-10) ledger-10-target ledger-9-target))
+
+  ;; (target-case [ledger-9 e ...] [ledger-10 e ...]) evaluates the clause for the current
+  ;; target.  A clause is required for each target, so adding a target is a syntax error
+  ;; wherever its clause is missing.
+  (define-syntax target-case
+    (lambda (x)
+      (syntax-case x ()
+        [(_ [ledger-9 e9 e9* ...] [ledger-10 e10 e10* ...])
+         (and (eq? (datum ledger-9) 'ledger-9) (eq? (datum ledger-10) 'ledger-10))
+         #'(if (eq? (current-target) ledger-10-target)
+               (let () e10 e10* ...)
+               (let () e9 e9* ...))])))
 )
