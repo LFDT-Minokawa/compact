@@ -364,8 +364,9 @@ Two rules before anything else:
    candidate, `0.9.0` for the final. The two versions need not be the same. Run
    `npm install` in that package's directory so its lock file matches, and commit.
 3. Run [Release publish of compact-runtime](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml)
-   with that branch and the package to release, once for each package being released.
-   It builds that package from the branch's committed state, with
+   from that branch — choose it under "Use workflow from" — with the package to
+   release, once for each package being released. The run builds the branch it is run
+   from, so there is no other place to name it. It builds that package with
    `nix build .#runtime-v1.forPublish` or `nix build .#runtime-v2.forPublish`, and
    publishes the result twice: to GitHub Packages of the `midnightntwrk` organisation,
    and then to npmjs.org. It derives the npm dist-tag from the version's suffix — `rc`,
@@ -382,11 +383,11 @@ Releases come from `release/midnight`, because that is the only branch that carr
 release-shaped versions — `main` holds the `x.y.10z` development shapes (§6). The one
 exception is a maintenance release of a superseded line, cut from a branch off the old
 release commit; the runtime gets no git tag, so that commit is the one where the
-runtime's `package.json` last carried the old version, and the workflow's branch input
-accepts such a branch. Run the workflow from that branch too, so that the line is
-published the way it was built to be: a line from before the rename has one package,
-`@midnight-ntwrk/compact-runtime`, which goes to GitHub Packages and is then promoted to
-npm by `push-npm-package` in `midnight-ntwrk/artifacts`.
+runtime's `package.json` last carried the old version. Run the workflow from that
+branch, so that the line is published the way it was built to be: a line from before
+the rename has one package, `@midnight-ntwrk/compact-runtime`, which goes to GitHub
+Packages and is then promoted to npm by `push-npm-package` in
+`midnight-ntwrk/artifacts`, and its form also asks for the branch in a `branch` field.
 
 There is deliberately no by-hand `npm publish` here. The workflow builds from a
 committed state, strips the package's build scripts before publishing, and derives the

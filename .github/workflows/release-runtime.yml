@@ -3,8 +3,9 @@
 # Purpose
 #   Publish one RELEASE-versioned Compact runtime npm package, the one the `package`
 #   input names: compact-runtime-v1 (ledger 9) or compact-runtime-v2 (ledger 10), from
-#   the directory of its name under runtime/. It carries the version already committed
-#   in its package.json (e.g. 0.18.0-rc.1) -- NOT a dev-<sha> coordinate and NOT a
+#   the directory of its name under runtime/, on the ref the workflow is dispatched
+#   from ("Use workflow from"). It carries the version already committed in its
+#   package.json (e.g. 0.18.0-rc.1) -- NOT a dev-<sha> coordinate and NOT a
 #   development version x.y.10z. The other package is not built, so releasing one
 #   package cannot publish the version the other one happens to carry.
 #   This is the "right names, right place" analogue of dev-publish.yml's
@@ -33,13 +34,8 @@ name: Release publish of compact-runtime
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: 'Branch or tag to build and publish from (the package.json of the package on it must carry the version to release)'
-        required: true
-        type: string
-        default: 'release/midnight'
       package:
-        description: 'The runtime package to publish'
+        description: 'The runtime package to publish, from the branch or tag chosen under "Use workflow from" (its package.json there must carry the version to release)'
         required: true
         type: choice
         options:
@@ -50,7 +46,7 @@ permissions: {}
 
 concurrency:
   # Do not cancel an in-flight publish.
-  group: release-runtime-${{ github.workflow }}-${{ inputs.branch }}-${{ inputs.package }}
+  group: release-runtime-${{ github.workflow }}-${{ github.ref }}-${{ inputs.package }}
   cancel-in-progress: false
 
 jobs:
@@ -67,10 +63,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Checkout target ref
+      # No `ref`: the commit built is the one the workflow was dispatched from, which is
+      # the commit npm's provenance names for the package.
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.branch }}
 
       - name: Setup Nix with cache
         uses: ./.github/actions/setup-nix-cache
