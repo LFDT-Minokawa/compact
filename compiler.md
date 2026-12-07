@@ -139,17 +139,30 @@ The driver for the compiler can be found in [compiler/compactc.ss](./compiler/co
 which processes command-line argument and uses entry points in
 [compiler/passes.ss](./compiler/passes.ss) to run the passes.
 
-The final passes generate code for a *target*: a Compact runtime package, the
+The compiler generates code for a *target*: a Compact runtime package, the
 on-chain runtime that package is built on, and a ZKIR version.
 There is one target for each supported ledger, defined in
 [compiler/target.ss](./compiler/target.ss): the target for ledger 9 is the
 default, and `--feature-ledger-10` selects the target for ledger 10.
-`print-typescript` takes the name and version of the runtime package from the
-current target, `print-zkir` takes the ZKIR version, `save-manifest` takes
-the versions it records, and the driver takes the name of the key-generation
-binary.
-No other pass depends on the target, so the output for the two targets
-differs only in those.
+The target reaches the passes in two ways, and no pass tests the flag itself.
+
+Some passes read a field of the current target.
+`print-typescript` takes the name and version of the runtime package,
+`print-zkir` takes the ZKIR version, `save-manifest` and `save-contract-info`
+take the versions they record, and the driver takes the name of the
+key-generation binary.
+
+The definitions the passes work from are the current target's.
+Each ledger has its own standard library, ledger ADTs, native declarations and
+tables of renamed identifiers, in [compiler/ledger-9](./compiler/ledger-9) and
+[compiler/ledger-10](./compiler/ledger-10).
+`expand-modules-and-types` reads the standard library, and every pass that
+looks up a ledger operation, a native or a renamed identifier gets the current
+target's, through [compiler/ledger.ss](./compiler/ledger.ss),
+[compiler/natives.ss](./compiler/natives.ss) and
+[compiler/aliases.ss](./compiler/aliases.ss).
+So the output for the two targets differs in those fields and wherever the
+two ledgers' definitions differ.
 
 The intermediate languages and passes are described in the remaining sections
 of this document.
