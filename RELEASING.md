@@ -340,9 +340,9 @@ The runtime is two npm packages: `@midnightntwrk/compact-runtime-v1`, built from
 `runtime/compact-runtime-v1/` for ledger 9, and `@midnightntwrk/compact-runtime-v2`,
 built from `runtime/compact-runtime-v2/` for ledger 10. Code compiled with
 `--feature-ledger-10` imports the second; all other compiled code imports the first.
-Each has its own version. One workflow publishes both, to GitHub Packages and then to
-public npm, and skips a package whose version is already published — so a release is:
-put the right version on the branch, run the workflow, verify.
+Each has its own version. One workflow publishes the package you name, to GitHub
+Packages and then to public npm — so a release is: put the right version on the branch,
+run the workflow for each package being released, verify.
 
 Two rules before anything else:
 
@@ -364,14 +364,15 @@ Two rules before anything else:
    candidate, `0.9.0` for the final. The two versions need not be the same. Run
    `npm install` in that package's directory so its lock file matches, and commit.
 3. Run [Release publish of compact-runtime](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml)
-   with that branch — its only input. It builds `nix build .#runtime-v1.forPublish` and
-   `nix build .#runtime-v2.forPublish` from the branch's committed state, in one job
-   each, and publishes each result twice: to GitHub Packages of the `midnightntwrk`
-   organisation, and then to npmjs.org. It derives the npm dist-tag from the version's
-   suffix — `rc`, `beta`, `alpha`, any other suffix `prerelease`, none `latest` — and
-   it refuses a version containing `-dev.` or `+`. A registry that already has a
-   package's version is skipped, so a package that is not being released is left alone
-   and a run that failed part-way can be run again.
+   with that branch and the package to release, once for each package being released.
+   It builds that package from the branch's committed state, with
+   `nix build .#runtime-v1.forPublish` or `nix build .#runtime-v2.forPublish`, and
+   publishes the result twice: to GitHub Packages of the `midnightntwrk` organisation,
+   and then to npmjs.org. It derives the npm dist-tag from the version's suffix — `rc`,
+   `beta`, `alpha`, any other suffix `prerelease`, none `latest` — and it refuses a
+   development version (`x.y.10z`) and a version containing `-dev.` or `+`. A registry
+   that already has the version is skipped, so a run that failed part-way can be run
+   again.
 4. Check each released package landed on npm:
    [compact-runtime-v1](https://www.npmjs.com/package/@midnightntwrk/compact-runtime-v1?activeTab=versions)
    and
@@ -639,7 +640,7 @@ ones you start by hand; the second are called by them and never run directly.
 | -------- | ----------- | ------ |
 | [**Internal release of compact toolchain**](https://github.com/LFDT-Minokawa/compact/actions/workflows/internal-release.yml) (`internal-release.yml`) | Any build of the toolchain: a candidate, an alpha or beta, a throwaway for testing, **or the final build that gets promoted**. | Builds four platforms, tests them, pushes the tag, publishes to the internal store. A candidate is also published on `LFDT-Minokawa/compact`; a final version is not, leaving that to the promoting workflow. |
 | [**Public release of compact toolchain**](https://github.com/LFDT-Minokawa/compact/actions/workflows/public-release.yml) (`public-release.yml`) | The final internal build exists and QA has signed off. | Republishes that build's archives to the two public repositories, and can open the docs and release-notes pull requests. |
-| [**Release publish of compact-runtime**](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml) (`release-runtime.yml`) | You need to publish the runtime and each runtime `package.json` on the branch already holds the version to publish. | Builds both runtime packages and publishes them to GitHub Packages and to npmjs.org (§3). |
+| [**Release publish of compact-runtime**](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml) (`release-runtime.yml`) | You need to publish a runtime package and its `package.json` on the branch already holds the version to publish. | Builds the runtime package you name and publishes it to GitHub Packages and to npmjs.org (§3). |
 | [**Copy Compact docs to midnight-docs**](https://github.com/LFDT-Minokawa/compact/actions/workflows/copy-docs.yml) (`copy-docs.yml`) | You want the language reference, API docs, grammar and so on updated without doing a release. | Opens a pull request on `midnight-docs`. |
 | [**Copy release notes to midnight-docs**](https://github.com/LFDT-Minokawa/compact/actions/workflows/copy-release-notes.yml) (`copy-release-notes.yml`) | You want just the release-notes pages updated without doing a release. | Opens a separate pull request on `midnight-docs`. |
 | [**On-demand dev publish**](https://github.com/LFDT-Minokawa/compact/actions/workflows/dev-publish.yml) (`dev-publish.yml`) | Somebody needs an installable build of a branch that is not a release at all. | Publishes `compactc-dev-<commit>` as a prerelease reporting `x.y.10z-dev (<commit> <date>)`, and optionally the runtime as a `dev` package. Not part of releasing; `doc/dev-builds.md` covers coordinates, consumption and retention. |
