@@ -101,6 +101,7 @@ groups than for single tests.
         (field)
         (json)
         (target)
+        (runtime-version)
         (language-version)
         (compiler-version))
 
@@ -87539,7 +87540,8 @@ groups than for single tests.
 
 ;;; What a target determines, written out for each target.  The expected output above is
 ;;; retargeted by the test driver from the targets' own fields, so it cannot tell that a
-;;; field is wrong; these tests can.
+;;; field is wrong; these tests can.  The runtime version is each package's own, which
+;;; tells the two targets apart only while the packages' versions differ.
 (define (output-has-lines? path . line*)
   (let ([actual* (call-with-port (open-input-file path)
                    (lambda (ip)
@@ -87560,10 +87562,12 @@ groups than for single tests.
         (and (output-has-lines? "compiler/testdir/zkir/bump.zkir"
                "  \"version\": { \"major\": 3, \"minor\": 1 },")
              (output-has-lines? "compiler/testdir/contract/index.js"
-               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';")
+               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
+               (format "__compactRuntime.checkRuntimeVersion('~a');" runtime-v1-version-string))
              (output-has-lines? "compiler/testdir/contract/index.d.ts"
                "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';")
              (output-has-lines? "compiler/testdir/compiler/contract-manifest.json"
+               (format "  \"runtime-version\": \"~a\"," runtime-v1-version-string)
                "  \"onchain-runtime-version\": \"4.0\","
                "  \"zkir-version\": \"3.2\","))))
     )
@@ -87582,10 +87586,12 @@ groups than for single tests.
         (and (output-has-lines? "compiler/testdir/zkir/bump.zkir"
                "  \"version\": { \"major\": 4, \"minor\": 0 },")
              (output-has-lines? "compiler/testdir/contract/index.js"
-               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';")
+               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';"
+               (format "__compactRuntime.checkRuntimeVersion('~a');" runtime-v2-version-string))
              (output-has-lines? "compiler/testdir/contract/index.d.ts"
                "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';")
              (output-has-lines? "compiler/testdir/compiler/contract-manifest.json"
+               (format "  \"runtime-version\": \"~a\"," runtime-v2-version-string)
                "  \"onchain-runtime-version\": \"5.0\","
                "  \"zkir-version\": \"4.0\","))))
     )
