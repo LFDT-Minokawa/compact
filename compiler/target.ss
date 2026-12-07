@@ -32,8 +32,7 @@
           target-zkir-version target-zkir-ir-major target-zkir-ir-minor
           target-zkir-binary
           target-ledger-version)
-  (import (except (chezscheme) errorf)
-          (utils)
+  (import (chezscheme)
           (config-params)
           (ledger-version)
           (runtime-version))
@@ -51,37 +50,25 @@
       zkir-binary              ; the key-generation program, found on PATH
       ledger-version))         ; the tag flake.nix pins for that zkir, printed by --ledger-version
 
-  ;; "zkir-4.0.0-rc.2" -> "4.0" and "^4.0.2" -> "4.0": the first two numbers in str.
-  (define (major.minor str)
-    (let ([n (string-length str)])
-      (let ([start (let skip ([i 0])
-                     (cond
-                       [(fx= i n) (internal-errorf 'major.minor "no version in ~s" str)]
-                       [(char-numeric? (string-ref str i)) i]
-                       [else (skip (fx+ i 1))]))])
-        (let scan ([i start] [dots 0])
-          (cond
-            [(fx= i n) (substring str start i)]
-            [(char-numeric? (string-ref str i)) (scan (fx+ i 1) dots)]
-            [(and (char=? (string-ref str i) #\.) (fx= dots 0)) (scan (fx+ i 1) 1)]
-            [else (substring str start i)])))))
-
   (define (zkir-tag key)
     (cdr (assert (assoc key ledger-version-strings))))
 
+  ;; flake.nix may pin an input to a commit or a branch, which names no version, so the
+  ;; on-chain runtime and zkir versions are stated here and not read from the pins.
+  ;; Change them when a pin moves to another major.minor.
   (define ledger-9-target
     (make-target "ledger-9"
       "@midnightntwrk/compact-runtime-v1" runtime-v1-version-string
-      (major.minor runtime-v1-onchain-runtime-range)
-      (major.minor (zkir-tag "zkir-v3")) 3 1
+      "4.0"
+      "3.2" 3 1
       "zkir-v3"
       (zkir-tag "zkir-v3")))
 
   (define ledger-10-target
     (make-target "ledger-10"
       "@midnightntwrk/compact-runtime-v2" runtime-v2-version-string
-      (major.minor runtime-v2-onchain-runtime-range)
-      (major.minor (zkir-tag "zkir-v4")) 4 0
+      "5.0"
+      "4.0" 4 0
       "zkir-v4"
       (zkir-tag "zkir-v4")))
 

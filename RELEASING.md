@@ -454,7 +454,10 @@ Then, either way:
 3. Confirm the built package carries the dependency you wanted — read it out of
    `result/lib/node_modules/@midnightntwrk/compact-runtime-v1/package.json`, or
    `result-1/lib/node_modules/@midnightntwrk/compact-runtime-v2/package.json` — and
-   commit.
+   commit. If the on-chain runtime you read there, or the zkir you pinned, has a new
+   major or minor version, change that ledger's two versions in `compiler/target.ss` in
+   the same commit: `contract-manifest.json` records them, and two tests in
+   `compiler/test.ss` expect them.
 
 A dependency change is a change, so bump the runtime version with it: `x.y.0` becomes
 `x.y.100`, and `x.y.10z` increments `z` (§6). The release-shaped version is then set in
