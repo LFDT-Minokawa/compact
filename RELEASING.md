@@ -371,9 +371,10 @@ Two rules before anything else:
    publishes the result twice: to GitHub Packages of the `midnightntwrk` organisation,
    and then to npmjs.org. It derives the npm dist-tag from the version's suffix — `rc`,
    `beta`, `alpha`, any other suffix `prerelease`, none `latest` — and it refuses a
-   development version (`x.y.10z`) and a version containing `-dev.` or `+`. A registry
-   that already has the version is skipped, so a run that failed part-way can be run
-   again.
+   development version (`x.y.10z`) and a version containing `-dev.` or `+`. npm in turn
+   refuses a version with no suffix that is lower than one already published, because
+   publishing it would move `latest` backwards. A registry that already has the version
+   is skipped, so a run that failed part-way can be run again.
 4. Check each released package landed on npm:
    [compact-runtime-v1](https://www.npmjs.com/package/@midnightntwrk/compact-runtime-v1?activeTab=versions)
    and
@@ -388,6 +389,9 @@ branch, so that the line is published the way it was built to be: a line from be
 the rename has one package, `@midnight-ntwrk/compact-runtime`, which goes to GitHub
 Packages and is then promoted to npm by `push-npm-package` in
 `midnight-ntwrk/artifacts`, and its form also asks for the branch in a `branch` field.
+A superseded line of `compact-runtime-v1` or `compact-runtime-v2` cannot be published
+yet: its version is lower than `latest`, so npm refuses it until the workflow gives such
+a release a dist-tag of its own.
 
 There is deliberately no by-hand `npm publish` here. The workflow builds from a
 committed state, strips the package's build scripts before publishing, and derives the
