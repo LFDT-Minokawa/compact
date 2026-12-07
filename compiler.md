@@ -1004,7 +1004,7 @@ top to bottom (left to right) and handles each kind of program element as follow
          [standard-library.ss](./compiler/standard-library.ss) and precompiled
          Lpreexpand records (specifically `define-adt` forms) produced by syntactic
          abstractions in [ledger.ss](./compiler/ledger.ss) from the ADT descriptions
-         in [midnight-ledger.ss](./compiler/midnight-ledger.ss) and proceeds to step
+         in [midnight-ledger.ss](./compiler/ledger-9/midnight-ledger.ss) and proceeds to step
          2 with `R`.  If `M` is not the name of the standard library, the compiler
          proceeds with step 1c.
 

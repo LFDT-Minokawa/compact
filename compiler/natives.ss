@@ -100,6 +100,6 @@
            (f #'class #'name '() #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type #'constructor-ok?)])))
     (values
       (fluid-let ([ndecl* '()])
-        (include "midnight-natives.ss")
+        (include "ledger-9/midnight-natives.ss")
         (reverse ndecl*))))
 )

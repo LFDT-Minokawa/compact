@@ -33,7 +33,7 @@
           (pass-helpers)
           (parser)
           (frontend-passes)
-          (standard-library-aliases))
+          (ledger-9 standard-library-aliases))
 
   (include "analysis-passes/expand-modules-and-types.ss")
 

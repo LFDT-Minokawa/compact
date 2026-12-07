@@ -528,13 +528,13 @@
                  (paragraph "Compact language version ~a, compiler version ~a."
                    language-version-string
                    compiler-version-triple-string)
-                 (load "midnight-ledger.ss"
+                 (load "ledger-9/midnight-ledger.ss"
                    (lambda (x) (process-form (datum->syntax #'k x))))
                  (newline))
                'replace)
              #'(void))])))
 
-      (include "midnight-ledger.ss")
+      (include "ledger-9/midnight-ledger.ss")
       (emit-documentation)
       ledger-adt*)
 )
