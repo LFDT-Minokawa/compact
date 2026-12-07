@@ -1041,6 +1041,8 @@ circuit ed25519Verify<#n>(msg: Bytes<n>, sig: Ed25519Signature, pk: Curve25519Po
 
 ### `Accumulator`
 
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
+
 This is a native type.
 
 An accumulator holds the deferred final check of one or more proofs verified
@@ -1082,6 +1084,8 @@ outside a `for` loop, `map`, or `fold` cannot be used inside it.
 
 ### `verifyProof`
 
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
+
 This is a native circuit.
 
 Verifies one inner proof.  It is called as `verifyProof(vk, publicInputs, proof)`
@@ -1100,6 +1104,8 @@ to verify several proofs with one accumulator, which is cheaper than verifying
 each separately.
 
 ### `prepareVerification`
+
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
 
 This is a native circuit.
 
@@ -1216,6 +1222,8 @@ export circuit attest(x: Field): [] {
 
 ### `accumulate`
 
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
+
 This is a native circuit.
 
 Combines two or more [`Accumulator`](#accumulator)s into one, which is valid
@@ -1227,6 +1235,8 @@ verifyAccumulator(accumulate(a, b, c));
 ```
 
 ### `verifyAccumulator`
+
+**available only when compiling for ledger 10 (`--feature-ledger-10`)**
 
 This is a native circuit.
 

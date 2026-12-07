@@ -27,8 +27,7 @@
           (state-case)
           (compiler-version)
           (language-version)
-          (ledger-version)
-          (runtime-version))
+          (target))
 
   (define usage (make-parameter #f))
 
@@ -67,7 +66,7 @@
                (fprintf op "commit-hash:      ~a\n" (or-unknown compiler-version-commit))
                (fprintf op "commit-date:      ~a\n" (or-unknown compiler-version-commit-date))
                (fprintf op "language-version: ~a\n" language-version-string)
-               (fprintf op "runtime-version:  ~a\n" runtime-version-string))
+               (fprintf op "runtime-version:  ~a\n" (target-runtime-version (current-target))))
              (cond
                [(string=? compiler-version-commit "")
                 (fprintf op "~a\n" compiler-version-string)]
@@ -89,12 +88,12 @@
   (define (print-runtime-version)
     (fprintf (current-output-port)
              "~a\n"
-             runtime-version-string))
+             (target-runtime-version (current-target))))
 
   (define (print-ledger-version)
     (fprintf (current-output-port)
              "~a\n"
-             (cdr (assoc "zkir-v4" ledger-version-strings))))
+             (target-ledger-version (current-target))))
 
   (define (check-pathname pathname)
     (when (and (>= (string-length pathname) 1)

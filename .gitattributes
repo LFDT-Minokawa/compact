@@ -4,5 +4,5 @@ docs/**/* linguist-generated=true
 /test-center/sha256-test/multiline-crlf -text
 /test-center/sha256-test/random-binary binary
 /test-center/fixtures/inner-verifying-keys/*.verifier binary
-/runtime/test/fixtures/inner-proofs/*/*.bin binary
-/runtime/test/fixtures/inner-proofs/*/*.verifier binary
+/runtime/compact-runtime-v2/test/fixtures/inner-proofs/*/*.bin binary
+/runtime/compact-runtime-v2/test/fixtures/inner-proofs/*/*.verifier binary

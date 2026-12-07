@@ -2489,8 +2489,8 @@ has static type *T* and evaluates to the default value of that type as follows:
 - `MerkleTree<`*n*`, `*T*`>`: an empty Merkle tree
 - `HistoricMerkleTree<`*n*`, `*T*`>`: an empty historic Merkle tree
 
-The standard library's `Accumulator` type has no default value, so `default<Accumulator>`
-is a static error.
+The `Accumulator` type of ledger 10's standard library has no default value, so
+`default<Accumulator>` is a static error.
 
 Compact provides no constructor for the foreign curve point types,
 so `default<`*T*`>` is the only way to create one in circuit.
@@ -3777,8 +3777,10 @@ of their declared types.
 Wherever the type parameter `PS` appears, the TypeScript use site should
 supply the type of the contract's private state.
 
-References to `runtime` refer to the `@midnight-ntwrk/compact-runtime` library, which
+References to `runtime` refer to the `@midnightntwrk/compact-runtime-v1` library, which
 all contracts depend upon and which implements key built-in behaviors.
+A contract compiled with `--feature-ledger-10` depends instead upon
+`@midnightntwrk/compact-runtime-v2`, which has the same API.
 The `runtime` types mentioned here are described
 in [Compact runtime API](/api-reference/compact-runtime).
 

@@ -824,7 +824,7 @@
             (with-output-language (Ltypes Type) `(tboolean ,src))))))
     (define (find-adt-op src elt-name sugar? adt-name adt-op* type* expr expr* fail)
       (let ([elt-name (cond
-                        [(hashtable-ref ledger-op-aliases elt-name #f) =>
+                        [(hashtable-ref (ledger-op-aliases) elt-name #f) =>
                          (lambda (new-elt-name)
                            (record-alias! src elt-name new-elt-name)
                            new-elt-name)]
@@ -1312,7 +1312,7 @@
         (let ([elt-name (cond
                           [(and (stdlib-src? src1)
                                 (assp (lambda (x) (and (eq? (car x) struct-name) (eq? (cdr x) elt-name)))
-                                      stdlib-struct-field-aliases)) =>
+                                      (stdlib-struct-field-aliases))) =>
                            (lambda (a)
                              (let ([new-elt-name (cdr a)])
                                (record-alias! src elt-name new-elt-name)
@@ -1717,7 +1717,7 @@
                  (let ([elt-name (cond
                                    [(and (stdlib-src? src1)
                                          (assp (lambda (x) (and (eq? (car x) struct-name) (eq? (cdr x) elt-name)))
-                                               stdlib-struct-field-aliases)) =>
+                                               (stdlib-struct-field-aliases))) =>
                                     (lambda (a)
                                       (let ([new-elt-name (cdr a)])
                                         (record-alias! src^ elt-name new-elt-name)

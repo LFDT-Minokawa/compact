@@ -136,8 +136,8 @@ describe('[UNIT] fuzzer type sizes stay inside the compiler limits', () => {
     });
 });
 
-/* The ZKIR v4 calls are in scope by default, so the default grammar writes them. */
-describe('[UNIT] fuzzer ZKIR v4 calls', () => {
+/* The ZKIR v3 calls are in scope by default, so the default grammar writes them. */
+describe('[UNIT] fuzzer ZKIR v3 calls', () => {
     const writes = (name: string): boolean =>
         [...grammar.variable_statement_methods, ...grammar.no_variable_statement_methods].some(
             (alternative) => Array.isArray(alternative) && alternative[0] === name,
@@ -163,8 +163,8 @@ describe('[UNIT] fuzzer ZKIR v4 calls', () => {
     });
 });
 
-/* The ZKIR v4 types are in scope by default, so the default grammar writes them. */
-describe('[UNIT] fuzzer ZKIR v4 types', () => {
+/* The ZKIR v3 types are in scope by default, so the default grammar writes them. */
+describe('[UNIT] fuzzer ZKIR v3 types', () => {
     const TYPE_PRODUCTIONS = ['statement_std_types', 'valid_std_types'];
 
     /* How many of the type productions write a type that starts with this token. */

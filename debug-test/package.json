@@ -18,12 +18,12 @@
     "lint": "eslint --fix src test"
   },
   "dependencies": {
-    "@midnight-ntwrk/compact-runtime": "../result/lib/node_modules/@midnight-ntwrk/compact-runtime",
+    "@midnightntwrk/compact-runtime-v1": "../result/lib/node_modules/@midnightntwrk/compact-runtime-v1",
     "@types/node": "^26.6.6",
     "typescript": "~6.0.2"
   },
   "resolutions": {
-    "@midnightntwrk/onchain-runtime-v5": "^5.0.0-rc.0"
+    "@midnightntwrk/onchain-runtime-v4": "^4.0.0-rc.2"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.0",

@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import * as ocrt from '@midnightntwrk/onchain-runtime-v5';
+import * as ocrt from '@midnightntwrk/onchain-runtime-v4';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -29,7 +29,7 @@ import {
   ModuleThunk,
   createConstructorContext,
   createCircuitContext,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { checkProofData } from './key-provider.js';
 import {
   Circuits,

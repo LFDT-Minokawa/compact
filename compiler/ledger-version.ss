@@ -38,7 +38,7 @@
                                        "grep/sed pipeline found more than one match for key ~a" key)
                               version-string))))
                       ;; List of keys.
-                      (define keys '("zkir-v4"))
+                      (define keys '("zkir-v3" "zkir-v4"))
 
                       #`'#,(map (lambda (key)
                                   (cons key (grep-for key)))

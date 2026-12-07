@@ -102,7 +102,8 @@ Key parts of the API are:
   - [`secp256r1EcdsaVerify`](exports.md#secp256r1ecdsaverify)
   - [`Ed25519Signature`](exports.md#ed25519signature)
   - [`ed25519Verify`](exports.md#ed25519verify)
-- In-circuit proof verification type and functions:
+- In-circuit proof verification type and functions, available only when compiling for
+  ledger 10 (`--feature-ledger-10`):
   - [`Accumulator`](exports.md#accumulator)
   - [`verifyProof`](exports.md#verifyproof)
   - [`prepareVerification`](exports.md#prepareverification)

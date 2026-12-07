@@ -64,17 +64,17 @@ describe('[Bugs] Zero-bit fields use consistent one-byte alignment', () => {
 
         const generatedContract = getFileContent(`${outputDir}/contract/index.js`);
         expect(generatedContract).toContain('new __compactRuntime.CompactTypeUnsignedInteger(0n, 1)');
-        expect(getZkir(outputDir, 'foo1').version.major).toBe(4);
-        expect(getZkir(outputDir, 'foo2').version.major).toBe(4);
-        expect(getZkir(outputDir, 'foo3').version.major).toBe(4);
+        expect(getZkir(outputDir, 'foo1').version.major).toBe(3);
+        expect(getZkir(outputDir, 'foo2').version.major).toBe(3);
+        expect(getZkir(outputDir, 'foo3').version.major).toBe(3);
     });
 
-    test('[Issue #615] the reproduction compiles with the v4 backend', async () => {
+    test('[Issue #615] the reproduction compiles with the v3 backend', async () => {
         const outputDir = createTempFolder();
         const result = await compile([Arguments.SKIP_ZK, ATTESTATION, outputDir]);
 
         expectCompilerResult(result).toCompileWithoutErrors();
         expectFiles(result).thatGeneratedJSCodeIsValid();
-        expectPersistentHashAlignment(outputDir, 4);
+        expectPersistentHashAlignment(outputDir, 3);
     });
 });

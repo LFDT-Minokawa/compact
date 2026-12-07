@@ -26,15 +26,29 @@
     # fenix dropped x86_64-darwin in e659899 (2026-09-28); pin to a rev before that.
     # This is the revision of the last good x86_64-darwin build on our CI.  There
     # are newer revisions than this before 2026-09-28 but they are not known good.
-    # This freezes zkir-v4's Rust toolchain at whatever stable version that fenix
-    # revision pulled in.
+    # This freezes the Rust toolchain of zkir-v3 and zkir-v4 at whatever stable version
+    # that fenix revision pulled in.
     fenix-zkir = {
       url = "github:nix-community/fenix/c957e2d0e505ad7be04c7f2f2f3d7885fb9e242c";
       inputs.nixpkgs.follows = "nixpkgs-zkir";
     };
+    onchain-runtime-v4 = {
+      # dependency for the ledger 9 Compact runtime release (compact-runtime-v1)
+      url = "github:midnightntwrk/midnight-ledger/ledger-9.1.0.2";
+    };
     onchain-runtime-v5 = {
-      # dependency for Compact runtime release
+      # dependency for the ledger 10 Compact runtime release (compact-runtime-v2)
       url = "github:midnightntwrk/midnight-ledger/ledger-10.1.0.0-rc.0";
+    };
+    zkir-v3 = {
+      # zkir-v3 key-generation binary for v3 IR format
+      url = "github:midnightntwrk/midnight-zkir/zkir-3.2.1"; # zkir-v3
+      inputs.nixpkgs.follows = "nixpkgs-zkir";
+      inputs.fenix.follows = "fenix-zkir";
+    };
+    zkir-v3-wasm = {
+      # zkir-v3-wasm for test-center v3 support
+      url = "github:midnightntwrk/midnight-zkir/zkir-3.2.1";
     };
     zkir-v4 = {
       # zkir-v4 key-generation binary for v4 IR format
@@ -63,7 +77,10 @@
 
   outputs = {
     self,
+    onchain-runtime-v4,
     onchain-runtime-v5,
+    zkir-v3,
+    zkir-v3-wasm,
     zkir-v4,
     zkir-v4-wasm,
     nixpkgs,
@@ -89,20 +106,24 @@
         sources = (import ./_sources/generated.nix) {inherit (pkgs) fetchgit fetchurl fetchFromGitHub;};
         nanopass = sources.nanopass.src;
         rough-draft = sources.rough-draft.src;
-        runtime-version = (__fromJSON (__readFile ./runtime/package.json)).version;
+        runtime-version = (__fromJSON (__readFile ./runtime/compact-runtime-v1/package.json)).version;
         vscode-extension-version = (__fromJSON (__readFile ./editor-support/vsc/compact/package.json)).version;
         nix2container = inputs.n2c.packages.${system}.nix2container;
         chez-exe = inputs.chez-exe.packages.${system}.default;
         runtime-shell-hook =
           ''
             rm node_modules -rf
-            cp -r ${self.packages.${system}.runtime.node-modules}/node_modules node_modules
+            # The dependencies of both runtimes: runtime-v2's, then runtime-v1's over them.  The two
+            # differ only in the on-chain runtime, so this is runtime-v1's plus onchain-runtime-v5.
+            cp -r ${self.packages.${system}.runtime-v2.node-modules}/node_modules node_modules
             chown $USER -R node_modules
             chmod u+w -R node_modules
-            # compact-runtime is published under the @midnight-ntwrk scope, but its nix-provided
-            # dependencies live under @midnightntwrk, so the parent directory must be created explicitly.
-            mkdir -p node_modules/@midnight-ntwrk
-            cp -r ${self.packages.${system}.runtime.package}/lib/node_modules/@midnight-ntwrk/compact-runtime node_modules/@midnight-ntwrk/compact-runtime
+            cp -r ${self.packages.${system}.runtime-v1.node-modules}/node_modules/. node_modules
+            chown $USER -R node_modules
+            chmod u+w -R node_modules
+            mkdir -p node_modules/@midnightntwrk
+            cp -r ${self.packages.${system}.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1 node_modules/@midnightntwrk/compact-runtime-v1
+            cp -r ${self.packages.${system}.runtime-v2.package}/lib/node_modules/@midnightntwrk/compact-runtime-v2 node_modules/@midnightntwrk/compact-runtime-v2
             chown $USER -R node_modules
             chmod u+w -R node_modules
           '';
@@ -139,45 +160,62 @@
           };
           src = nix/dry-install;
         };
+        # One Compact runtime package: `dir` is its directory, and `onchain-runtime` the flake
+        # input providing the on-chain runtime it is built against, published to npm as
+        # @midnightntwrk/<onchain-runtime-name>.  `extraNixDependencies` are further
+        # packages it takes from flake inputs.
+        mkRuntime = { dir, onchain-runtime-name, onchain-runtime, extraNixDependencies ? {} }: let
+          inclusive-src = inclusive.lib.inclusive ./. [
+            (./. + "/${dir}")
+            ./compiler/json.ss
+            ./compiler/utils.ss
+            ./compiler/field.ss
+            ./third_party/compiler/state-case.ss
+          ];
+        in pretzel-js.mkPackage {
+          pkgs = import nixpkgs {
+            inherit system;
+            overlays = [ pretzel-js.overlay ];
+          };
+          src = "${inclusive-src}/${dir}";
+          overrideBuildAttrs = {
+            common = pkgs.lib.trivial.id;
+            package = oldAttrs: oldAttrs // {
+              buildInputs = [ chez ];
+              CHEZSCHEMELIBDIRS = "${inclusive-src}/compiler:${inclusive-src}/third_party/compiler";
+            };
+            tests = pkgs.lib.trivial.id;
+            lints = pkgs.lib.trivial.id;
+          };
+
+          nixDependenciesMap = {
+            "@midnightntwrk/${onchain-runtime-name}" = let
+              pkg = onchain-runtime.packages.${system}.onchain-runtime-wasm;
+            in {
+              tarPath = "${pkg}/lib/midnight-${onchain-runtime-name}-${pkg.version}.tgz";
+              libPath = "${pkg}/lib/node_modules/@midnightntwrk/${onchain-runtime-name}";
+            };
+          } // extraNixDependencies;
+        };
       in
         rec {
           lib.pretzel-js = pretzel-js;
           overlays.pretzel-fetcher = (import pretzel/fetcher.nix).overlay;
           overlays.pretzel-js = lib.pretzel-js.overlay;
           packages.pretzel-dry-install = dry-install.package;
-          packages.runtime = let
-            inclusive-src = inclusive.lib.inclusive ./. [
-              ./runtime
-              ./compiler/json.ss
-              ./compiler/utils.ss
-              ./compiler/field.ss
-              ./third_party/compiler/state-case.ss
-            ];
-          in lib.pretzel-js.mkPackage {
-            pkgs = import nixpkgs {
-              inherit system;
-              overlays = [overlays.pretzel-js];
-            };
-            #name = "compact-runtime";
-            #version = runtime-version;
-            src = "${inclusive-src}/runtime";
-            overrideBuildAttrs = {
-              common = pkgs.lib.trivial.id;
-              package = oldAttrs: oldAttrs // {
-                buildInputs = [ chez ];
-                CHEZSCHEMELIBDIRS = "${inclusive-src}/compiler:${inclusive-src}/third_party/compiler";
-              };
-              tests = pkgs.lib.trivial.id;
-              lints = pkgs.lib.trivial.id;
-            };
+          # compact-runtime-v1, for ledger 9
+          packages.runtime-v1 = mkRuntime {
+            dir = "runtime/compact-runtime-v1";
+            onchain-runtime-name = "onchain-runtime-v4";
+            onchain-runtime = onchain-runtime-v4;
+          };
 
-            nixDependenciesMap = {
-              "@midnightntwrk/onchain-runtime-v5" = let
-                pkg = onchain-runtime-v5.packages.${system}.onchain-runtime-wasm;
-              in {
-                tarPath = "${pkg}/lib/midnight-onchain-runtime-v5-${pkg.version}.tgz";
-                libPath = "${pkg}/lib/node_modules/@midnightntwrk/onchain-runtime-v5";
-              };
+          # compact-runtime-v2, for ledger 10
+          packages.runtime-v2 = mkRuntime {
+            dir = "runtime/compact-runtime-v2";
+            onchain-runtime-name = "onchain-runtime-v5";
+            onchain-runtime = onchain-runtime-v5;
+            extraNixDependencies = {
               # prepareVerification checks inner proofs with zkir's verifyProof
               "@midnightntwrk/zkir-v4" = let
                 pkg = zkir-v4-wasm.packages.${system}.zkir-wasm;
@@ -196,6 +234,12 @@
             src = ./test-center;
 
             nixDependenciesMap = {
+              "@midnightntwrk/zkir-v3" = let
+                pkg = zkir-v3-wasm.packages.${system}.zkir-wasm;
+              in {
+                tarPath = "${pkg}/lib/midnight-zkir-v3-${pkg.version}.tgz";
+                libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v3";
+              };
               "@midnightntwrk/zkir-v4" = let
                 pkg = zkir-v4-wasm.packages.${system}.zkir-wasm;
               in {
@@ -222,8 +266,9 @@
               ./compiler
               ./examples
               ./flake.nix
-              ./runtime/extract-version.ss
-              ./runtime/package.json
+              ./runtime/compact-runtime-v1/extract-version.ss
+              ./runtime/compact-runtime-v1/package.json
+              ./runtime/compact-runtime-v2/package.json
               ./srcMaps
               ./test-center
               ./third_party/compiler
@@ -232,13 +277,15 @@
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps::obj/compiler";
             COMPACT_LIBCRYPTO = libcrypto;
 
-            NODE_PATH = "${packages.runtime.node-modules}/node_modules";
+            NODE_PATH = "${packages.runtime-v1.node-modules}/node_modules";
 
             buildInputs = [
               pkgs.nodejs
               pkgs.nodePackages.typescript
-              packages.runtime.package
-              packages.runtime.node-modules
+              packages.runtime-v1.package
+              packages.runtime-v1.node-modules
+              packages.runtime-v2.package
+              packages.runtime-v2.node-modules
               chez
             ] ++ pkgs.lib.optional (!isDarwin) pkgs.openssl;
 
@@ -267,10 +314,13 @@
 
             # check if the code was build correctly
             checkPhase = ''
-              cp -r ${packages.runtime.node-modules}/node_modules node_modules
+              cp -r ${packages.runtime-v2.node-modules}/node_modules node_modules
               chmod -R +rw node_modules
-              mkdir -p node_modules/@midnight-ntwrk
-              cp -r ${packages.runtime.package}/lib/node_modules/@midnight-ntwrk/compact-runtime node_modules/@midnight-ntwrk/compact-runtime
+              cp -r ${packages.runtime-v1.node-modules}/node_modules/. node_modules
+              chmod -R +rw node_modules
+              mkdir -p node_modules/@midnightntwrk
+              cp -r ${packages.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1 node_modules/@midnightntwrk/compact-runtime-v1
+              cp -r ${packages.runtime-v2.package}/lib/node_modules/@midnightntwrk/compact-runtime-v2 node_modules/@midnightntwrk/compact-runtime-v2
               ./compiler/go
               ./srcMaps/test.sh
             '';
@@ -301,8 +351,9 @@
               ./compiler
               ./examples
               ./flake.nix
-              ./runtime/extract-version.ss
-              ./runtime/package.json
+              ./runtime/compact-runtime-v1/extract-version.ss
+              ./runtime/compact-runtime-v1/package.json
+              ./runtime/compact-runtime-v2/package.json
               ./srcMaps
               ./test-center
               ./third_party/compiler
@@ -340,16 +391,22 @@
             '' else "");
           };
 
-          # The upstream zkir-v4 package produces bin/zkir (same name as
-          # zkir v2).  Wrap it so the binary is available as bin/zkir-v4,
-          # which is the name the compiler invokes.
+          # The upstream zkir-v3 package produces bin/zkir (the same name in
+          # every zkir version).  Wrap it so the binary is available as
+          # bin/zkir-v3, which is the name the compiler invokes.
+          packages.zkir-v3-bin = pkgs.runCommand "zkir-v3-bin" {} ''
+            mkdir -p $out/bin
+            ln -s ${zkir-v3.packages.${system}.zkir}/bin/zkir $out/bin/zkir-v3
+          '';
+
+          # Likewise for zkir-v4, which the compiler invokes under --feature-ledger-10.
           packages.zkir-v4-bin = pkgs.runCommand "zkir-v4-bin" {} ''
             mkdir -p $out/bin
             ln -s ${zkir-v4.packages.${system}.zkir}/bin/zkir $out/bin/zkir-v4
           '';
 
           packages.compactc-binaryWrapperScript-nixos = pkgs.writeShellScriptBin "run-compactc" ''
-            PATH=${pkgs.lib.makeBinPath [ packages.compactc-binary-nixos packages.zkir-v4-bin ]} \
+            PATH=${pkgs.lib.makeBinPath [ packages.compactc-binary-nixos packages.zkir-v3-bin packages.zkir-v4-bin ]} \
             compactc $@
           '';
 
@@ -362,8 +419,10 @@
               mkdir -p $out/bin $out/lib
               cp bin/compactc $out/bin
               mv $out/bin/compactc $out/bin/compactc.bin
+              cp ${zkir-v3.packages.${system}.zkir}/bin/zkir $out/lib/zkir-v3
               cp ${zkir-v4.packages.${system}.zkir}/bin/zkir $out/lib/zkir-v4
 
+              chmod +w $out/lib/zkir-v3
               chmod +w $out/lib/zkir-v4
 
               touch $out/bin/compactc
@@ -381,6 +440,7 @@
                 chmod +x "$out/bin/$exe"
               done
             '' + (if isDarwin then ''
+              install_name_tool -change ${inputs.zkir-v3.inputs.nixpkgs.legacyPackages.${system}.darwin.libiconv}/lib/libiconv.2.dylib /usr/lib/libiconv.2.dylib "$out/lib/zkir-v3"
               install_name_tool -change ${inputs.zkir-v4.inputs.nixpkgs.legacyPackages.${system}.darwin.libiconv}/lib/libiconv.2.dylib /usr/lib/libiconv.2.dylib "$out/lib/zkir-v4"
             '' else "");
 
@@ -411,6 +471,7 @@
               Env = [
                 "PATH=${pkgs.lib.makeBinPath [
                   compactc
+                  zkir-v3-bin
                   zkir-v4-bin
                 ]}"
               ];
@@ -419,6 +480,7 @@
               (nix2container.buildLayer {
                 deps = [
                   compactc
+                  zkir-v3-bin
                   zkir-v4-bin
                 ];
               })
@@ -510,6 +572,7 @@
             meta.mainProgram = "compactc";
             paths = [
               packages.compactc
+              packages.zkir-v3-bin
               packages.zkir-v4-bin
               packages.compact-vscode-extension
             ];
@@ -524,8 +587,8 @@
               pkgs.nodejs
               pkgs.yarn
               pkgs.alejandra
-              packages.runtime.package
-              packages.runtime.node-modules
+              packages.runtime-v1.package
+              packages.runtime-v1.node-modules
               packages.test-center.package
               packages.test-center.node-modules
             ];
@@ -537,17 +600,18 @@
             WASM_BINDGEN_EXTERNREF = 1;
           };
 
-          devShells.with-zkir = packages.runtime.mkShell {
+          devShells.with-zkir = packages.runtime-v1.mkShell {
             inputsFrom = with packages; [compactc];
             packages = [
               pkgs.git
               pkgs.nodejs
               pkgs.yarn
               pkgs.binaryen
-              packages.runtime.package
-              packages.runtime.node-modules
+              packages.runtime-v1.package
+              packages.runtime-v1.node-modules
               packages.test-center.package
               packages.test-center.node-modules
+              packages.zkir-v3-bin
               packages.zkir-v4-bin
             ];
             shellHook = combined-shell-hook;
@@ -562,6 +626,7 @@
               pkgs.git
               packages.compactc
               pkgs.yarn
+              packages.zkir-v3-bin
               packages.zkir-v4-bin
             ];
 
@@ -572,17 +637,18 @@
             inputsFrom = with packages; [compactc];
             packages = [
               packages.compactc
-              packages.runtime.package
+              packages.runtime-v1.package
               pkgs.yarn
+              packages.zkir-v3-bin
               packages.zkir-v4-bin
             ];
 
-            COMPACT_RUNTIME_PKG = "${packages.runtime.package}/lib/node_modules/@midnight-ntwrk/compact-runtime";
+            COMPACT_RUNTIME_PKG = "${packages.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1";
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
             COMPACT_LIBCRYPTO = libcrypto;
           };
 
-          devShells.runtime = packages.runtime.mkShell {
+          devShells.runtime = packages.runtime-v1.mkShell {
             packages = [
               pkgs.git
               pkgs.nodejs
@@ -591,12 +657,13 @@
             shellHook = runtime-shell-hook;
           };
 
-          devShells.dapp = packages.runtime.mkShell {
+          devShells.dapp = packages.runtime-v1.mkShell {
             packages = [
               pkgs.git
               packages.compactc
-              packages.runtime.package
-              packages.runtime.node-modules
+              packages.runtime-v1.package
+              packages.runtime-v1.node-modules
+              packages.zkir-v3-bin
               packages.zkir-v4-bin
               pkgs.nodejs
               pkgs.yarn

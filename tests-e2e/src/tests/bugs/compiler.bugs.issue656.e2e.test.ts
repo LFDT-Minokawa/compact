@@ -26,11 +26,11 @@ type ZkirCircuit = {
 const CONTRACT = buildPathTo('/bugs/issue-656/communications-commitment.compact');
 
 const cases = [
-    { name: 'v4 default', args: [], version: 4, expected: true },
+    { name: 'v3 default', args: [], version: 3, expected: true },
     {
-        name: 'a single zkir-v4 available',
+        name: 'a single vkir-v3 available',
         args: [Arguments.NO_COMMUNICATIONS_COMMITMENT],
-        version: 4,
+        version: 3,
         expected: false,
     },
 ];

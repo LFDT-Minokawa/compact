@@ -7,17 +7,14 @@ on:
         description: 'Branch to grab docs from'
         required: true
         type: string
-        default: 'release/midnight'
       docs_branch:
         description: 'Branch to merge with in midnight-docs'
         required: true
         type: string
-        default: 'main'
       pr_description:
         description: 'PR description for docs'
         required: true
         type: string
-        default: 'Example PR description for midnight-docs'
       draft_pr:
         description: 'Create PR as draft'
         required: false
@@ -52,7 +49,7 @@ jobs:
 
       - name: Setup .npmrc
         run: |
-          cd ./runtime
+          cd ./runtime/compact-runtime-v1
           echo "
           //npm.pkg.github.com/:_authToken=${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
           @midnight-ntwrk:registry=https://npm.pkg.github.com/
@@ -60,17 +57,17 @@ jobs:
 
       - name: Configure yarn
         run: |
-          cd ./runtime
+          cd ./runtime/compact-runtime-v1
           yarn config set 'npmScopes.midnight-ntwrk.npmAuthToken' "${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}"
           echo 'checksumBehavior: update' >> ./.yarnrc.yml
 
       - name: Build runtime
         run: |
-          nix build .#runtime.forPublish
+          nix build .#runtime-v1.forPublish
 
       - name: Generate runtime docs
         run: |
-          nix develop --command bash -c "cd ./runtime ; npm run build ; npm run generate-docs"
+          nix develop --command bash -c "cd ./runtime/compact-runtime-v1 ; npm run build ; npm run generate-docs"
 
       - name: Checkout docs repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

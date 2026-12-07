@@ -20,17 +20,14 @@ on:
         description: 'Branch to grab release notes from'
         required: true
         type: string
-        default: 'release/midnight'
       release_notes_branch:
         description: 'Branch to merge with in midnight-docs'
         required: true
         type: string
-        default: 'main'
       release_notes_pr_description:
         description: 'PR description for release notes'
         required: true
         type: string
-        default: 'Compact toolchain release notes copied to midnight-docs'
     secrets:
       MIDNIGHTCI_REPO:
         required: true

@@ -16,11 +16,44 @@
 #!chezscheme
 
 (library (runtime-version)
-  (export runtime-version-string)
+  (export runtime-v1-version-string runtime-v1-onchain-runtime-range
+          runtime-v2-version-string runtime-v2-onchain-runtime-range)
   (import (chezscheme))
-  (define runtime-version-string
-    (let-syntax ([a (lambda (x)
-                      (let ([fn "runtime/package.json"])
-                        (#%$require-include fn)
-                        ((include "runtime/extract-version.ss") fn)))])
-      a)))
+
+  ;; (package-version fn) is the version in the package.json file fn, read when this
+  ;; library is compiled.
+  (define-syntax package-version
+    (lambda (x)
+      (syntax-case x ()
+        [(_ fn)
+         (string? (datum fn))
+         (begin
+           (#%$require-include (datum fn))
+           ((include "runtime/compact-runtime-v1/extract-version.ss") (datum fn)))])))
+
+  ;; (package-onchain-runtime-range fn) is the version range of the one on-chain runtime
+  ;; the package depends on, e.g., "^4.0.2", read likewise.
+  (define-syntax package-onchain-runtime-range
+    (lambda (x)
+      (import (json))
+      (define prefix "@midnightntwrk/onchain-runtime-v")
+      (define (onchain-runtime? name)
+        (let ([n (string-length prefix)])
+          (and (fx>= (string-length name) n)
+               (string=? (substring name 0 n) prefix))))
+      (syntax-case x ()
+        [(_ fn)
+         (string? (datum fn))
+         (let ([fn (datum fn)])
+           (#%$require-include fn)
+           (let* ([dependency* (cdr (assert (assoc "dependencies" (read-json-file fn))))]
+                  [range* (map cdr (filter (lambda (a) (onchain-runtime? (car a))) dependency*))])
+             (unless (and (fx= (length range*) 1) (string? (car range*)))
+               (syntax-error x (format "expected ~a to depend on exactly one ~aN package" fn prefix)))
+             (car range*)))])))
+
+  (define runtime-v1-version-string (package-version "runtime/compact-runtime-v1/package.json"))
+  (define runtime-v1-onchain-runtime-range (package-onchain-runtime-range "runtime/compact-runtime-v1/package.json"))
+  (define runtime-v2-version-string (package-version "runtime/compact-runtime-v2/package.json"))
+  (define runtime-v2-onchain-runtime-range (package-onchain-runtime-range "runtime/compact-runtime-v2/package.json"))
+)

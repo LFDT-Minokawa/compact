@@ -109,6 +109,17 @@
         (let ([a (eq-hashtable-cell unique-id-names id #f)])
           (or (cdr a)
               (internal-errorf 'format-id-reference "format-internal-binding has not yet been called on ~s" id)))))
+    ;; The last fields of a circuit's partialProofData.  Only ledger 10's runtime records
+    ;; inner proofs, so only its partialProofData has innerProofs.  print-Q drops a line
+    ;; whose text is "".
+    (define (private-transcript-outputs-field)
+      (target-case
+        [ledger-9 "privateTranscriptOutputs: []"]
+        [ledger-10 "privateTranscriptOutputs: [],"]))
+    (define (inner-proofs-field)
+      (target-case
+        [ledger-9 ""]
+        [ledger-10 "innerProofs: []"]))
     ;; maps the bytes of each verifying key to the id of the constant holding it
     (define vk-table #f)
     (define (vk-hex bytes)
@@ -847,7 +858,7 @@
           (demand-unique-local-name! "T")
           (demand-unique-local-name! "W")
           (fluid-let ([exported-type-ht (make-hashtable symbol-hash eq?)])
-            (display-string "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';\n")
+            (printf "import type * as __compactRuntime from '~a';\n" (target-runtime-package (current-target)))
             (print-exported-types xpelt*)
             (newline)
             (display-string "export type Witnesses<PS> = {\n")
@@ -934,8 +945,8 @@
 
     (module (print-contract.js)
       (define (print-contract-header)
-        (display-string "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';\n")
-        (printf "__compactRuntime.checkRuntimeVersion('~a');\n" runtime-version-string)
+        (printf "import * as __compactRuntime from '~a';\n" (target-runtime-package (current-target)))
+        (printf "__compactRuntime.checkRuntimeVersion('~a');\n" (target-runtime-version (current-target)))
         (display-string "\n"))
 
       (define (print-contract-descriptors src descriptor-id* type*)
@@ -1404,8 +1415,8 @@
                                                 0 "},")
                                             4 "output: undefined,"
                                             4 "publicTranscript: [],"
-                                            4 "privateTranscriptOutputs: [],"
-                                            4 "innerProofs: []"
+                                            4 (private-transcript-outputs-field)
+                                            4 (inner-proofs-field)
                                             2 "};"
                                             2 (format "const ~a = await this." result)
                                               uname "("
@@ -1664,8 +1675,8 @@
                       4 "input: { value: [], alignment: [] },"
                       4 "output: undefined,"
                       4 "publicTranscript: [],"
-                      4 "privateTranscriptOutputs: [],"
-                      4 "innerProofs: []"
+                      4 (private-transcript-outputs-field)
+                      4 (inner-proofs-field)
                       2 "};"
                       2 "return {"
                       4 (apply (make-Qsep ",")
@@ -1777,8 +1788,8 @@
                                                  4 "input: { value: [], alignment: [] },"
                                                  4 "output: undefined,"
                                                  4 "publicTranscript: [],"
-                                                 4 "privateTranscriptOutputs: [],"
-                                                 4 "innerProofs: []"
+                                                 4 (private-transcript-outputs-field)
+                                                 4 (inner-proofs-field)
                                                  2 "};"
                                                  (ledger-reset-to-default src pl-array
                                                    (list

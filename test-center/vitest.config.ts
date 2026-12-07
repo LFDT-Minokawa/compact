@@ -25,25 +25,36 @@ const nonTestFiles = [
   "ts/**/!(*.test).ts",
 ];
 
+// The helpers and tests here import the ledger 9 packages by name.  A run for ledger 10
+// points those names at the ledger 10 packages, here and in its tsconfig, so the same
+// helpers and tests serve both.
+const ledger10 = process.env.COMPACT_TARGET === 'ledger-10';
+
 export default defineConfig({
   resolve: {
-    // One zkir-v4 for test-center and compact-runtime alike, so stub-inner-proof-check.ts
-    // mocks the copy compact-runtime uses too.
     alias: {
+      // One zkir-v4 for test-center and compact-runtime-v2 alike, so
+      // stub-inner-proof-check.ts mocks the copy compact-runtime-v2 uses too.
       '@midnightntwrk/zkir-v4': fileURLToPath(
         new URL('./node_modules/@midnightntwrk/zkir-v4/midnight_zkir_wasm_fs.js', import.meta.url),
       ),
+      ...(ledger10
+        ? {
+            '@midnightntwrk/compact-runtime-v1': '@midnightntwrk/compact-runtime-v2',
+            '@midnightntwrk/onchain-runtime-v4': '@midnightntwrk/onchain-runtime-v5',
+          }
+        : {}),
     },
   },
   test: {
     setupFiles: ['./stub-inner-proof-check.ts'],
-    // Load compact-runtime through Vite, so its import of zkir-v4 is aliased and mocked.
-    server: { deps: { inline: ['@midnight-ntwrk/compact-runtime'] } },
+    // Load compact-runtime-v2 through Vite, so its import of zkir-v4 is aliased and mocked.
+    server: { deps: { inline: ['@midnightntwrk/compact-runtime-v2'] } },
     include: testFiles,
     exclude: nonTestFiles,
     typecheck: {
       enabled: true,
-      tsconfig: 'tsconfig.test.json',
+      tsconfig: ledger10 ? 'tsconfig.test.ledger-10.json' : 'tsconfig.test.json',
       include: testFiles,
       exclude: nonTestFiles
     },

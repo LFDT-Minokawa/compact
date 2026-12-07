@@ -23,8 +23,6 @@
 ;;; variable is expected or an ordinary variable used where a type variable is expected.
 ;;; a full description of the pass and how it works is in ../compiler.md.
 
-(define-syntax standard-library-path (identifier-syntax "compiler/standard-library.compact"))
-
 (define-pass expand-modules-and-types : Lpreexpand (ir) -> Lexpanded ()
   (definitions
     (define-syntax run-passes
@@ -38,20 +36,31 @@
              (list x)
              passes))]))
     (module (standard-library-pelt*)
+      ;; (standard-library path) is the program elements of the standard library at path,
+      ;; which is parsed when the compiler is built.
+      (define-syntax standard-library
+        (lambda (x)
+          (syntax-case x ()
+            [(_ path)
+             (string? (datum path))
+             (nanopass-case (Lpreexpand Program) (run-passes
+                                                   frontend-passes
+                                                   (run-passes
+                                                     parser-passes
+                                                     (datum path)))
+               [(program ,src ,pelt* ...)
+                (#%$require-include (datum path))
+                (with-syntax ([(pelt ...) (datum->syntax #'* pelt*)]
+                              [sfd (datum->syntax #'* (source-object-sfd src))])
+                  #'(begin
+                      (register-stdlib-sfd! 'sfd)
+                      (unless (member path (registered-source-pathnames))
+                        (register-source-pathname! path))
+                      '(pelt ...)))])])))
       (define standard-library-pelt*
-        (let-syntax ([a (nanopass-case (Lpreexpand Program) (run-passes
-                                                              frontend-passes
-                                                              (run-passes
-                                                                parser-passes
-                                                                standard-library-path))
-                          [(program ,src ,pelt* ...)
-                           (#%$require-include standard-library-path)
-                           (with-syntax ([(pelt ...) (datum->syntax #'* pelt*)]
-                                         [sfd (datum->syntax #'* (source-object-sfd src))])
-                             (lambda (ignore) #'(begin (register-stdlib-sfd! 'sfd) '(pelt ...))))])])
-          a))
-      (unless (member standard-library-path (registered-source-pathnames))
-        (register-source-pathname! standard-library-path)))
+        (target-case
+          [ledger-9 (standard-library "compiler/ledger-9/standard-library.compact")]
+          [ledger-10 (standard-library "compiler/ledger-10/standard-library.compact")])))
     (define program-src)
     (module (make-instance-table instance-table-cell)
       (define (combine hash*)
@@ -778,15 +787,20 @@
               (loop (with-output-language (Lexpanded Expression)
                       `(call ,src ,fun ,acc ,(Expression (car expr*) p)))
                     (cdr expr*))))))
+    ;; Proof verification needs ZKIR 4, so only ledger 10's standard library has its
+    ;; keywords, as only ledger-10/midnight-natives.ss has the natives they expand to.
     (define (keyword-declarations)
-      (let ([src (make-source-object (get-stdlib-sfd) 0 0 1 1)])
-        (list
-          (with-output-language (Lpreexpand Program-Element)
-            `(native-keyword ,src #t prepareVerification ,expand-prepare-verification))
-          (with-output-language (Lpreexpand Program-Element)
-            `(native-keyword ,src #t verifyProof ,expand-verify-proof))
-          (with-output-language (Lpreexpand Program-Element)
-            `(native-keyword ,src #t accumulate ,expand-accumulate)))))
+      (target-case
+        [ledger-9 '()]
+        [ledger-10
+         (let ([src (make-source-object (get-stdlib-sfd) 0 0 1 1)])
+           (list
+             (with-output-language (Lpreexpand Program-Element)
+               `(native-keyword ,src #t prepareVerification ,expand-prepare-verification))
+             (with-output-language (Lpreexpand Program-Element)
+               `(native-keyword ,src #t verifyProof ,expand-verify-proof))
+             (with-output-language (Lpreexpand Program-Element)
+               `(native-keyword ,src #t accumulate ,expand-accumulate))))]))
     (define (do-import src import-name info* prefix maybe-ielt* p)
       (define (import-insert! src name info)
         (define (add-prefix x) (string->symbol (format "~a~a" prefix (symbol->string x))))
@@ -825,8 +839,8 @@
                                                                  (with-output-language (Lpreexpand Fixup-Alias-Definition)
                                                                    `(fixup-alias ,old-name ,new-name))))
                                                              (append
-                                                               stdlib-type-aliases
-                                                               stdlib-circuit-aliases)))
+                                                               (stdlib-type-aliases)
+                                                               (stdlib-circuit-aliases))))
                                                 empty-env
                                                 outer-module-next-seqno
                                                 #f

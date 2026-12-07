@@ -14,7 +14,7 @@
 // limitations under the License.
 
 // The provable version of ../../ethereum_address: writing the address to the
-// ledger means hashing a curve point has to survive zkir v4.
+// ledger means hashing a curve point has to survive zkir v3.
 //
 // That used to crash the compiler and was fixed in compact#612.
 
