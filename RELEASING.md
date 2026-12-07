@@ -614,9 +614,12 @@ leftovers, but the version number is spent — continue with the next candidate 
 
 Find the version in GitHub Packages, under
 [compact-runtime-v1](https://github.com/orgs/midnightntwrk/packages/npm/package/compact-runtime-v1)
-and
+or
 [compact-runtime-v2](https://github.com/orgs/midnightntwrk/packages/npm/package/compact-runtime-v2)
-in the `midnightntwrk` organisation, and delete it in both.
+in the `midnightntwrk` organisation, and delete it there. That undoes a development
+build, which goes to GitHub Packages only. A release run also published the version to
+npmjs.org, so undo that as well: see
+["A public npm package"](#a-public-npm-package) below.
 
 ### An internal docker image
 
