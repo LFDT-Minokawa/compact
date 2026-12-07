@@ -44,7 +44,22 @@ reason = "minimatch ReDoS; lint-time dev dependency, patterns are not attacker-c
 # tarballs that the nix build produces from this repository's own packages,
 # never untrusted archives. Remove these entries, and the matching ones in
 # /.trivyignore, once pacote and node-gyp support tar 8
-# (npm/pacote#543, nodejs/node-gyp#3396) and tar is bumped.
+# (npm/pacote#549, nodejs/node-gyp#3396) and tar is bumped.
+
+[[IgnoredVulns]]
+id = "CVE-2026-140118"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.0; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140119"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.0; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140229"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.0; pacote and node-gyp need tar 7, only nix-built tarballs are unpacked"
 
 [[IgnoredVulns]]
 id = "CVE-2026-140230"
