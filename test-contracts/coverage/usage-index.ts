@@ -114,7 +114,10 @@ const ledgerOperations = (source: string): string[] => {
         const adt = chunks[index];
         for (const operation of headMatches(
             chunks[index + 1].split(END_OF_SOURCE)[0],
-            /^\s*\(function\s+\w+\s+(\w+)/gm,
+            // The operation kind is a bare word such as `update`, or a list such as
+            // `(update-with-coin-check 0 1)` for the insertCoin-style operations.
+            // `js-only` operations exist only in TypeScript, and the hyphen keeps them out.
+            /^\s*\(function\s+(?:\w+|\([^()]*\))\s+(\w+)/gm,
         )) {
             names.push(`${adt}.${operation}`);
         }
