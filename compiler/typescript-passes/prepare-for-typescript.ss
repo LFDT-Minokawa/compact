@@ -343,6 +343,12 @@
         (maybe-register-descriptor! type)
         `(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,expr* ...)])]
     [(return ,src ,expr) (Expr expr)]
+    [(serialize ,src ,len ,[type] ,[expr])
+     (register-descriptor! type)
+     `(serialize ,src ,len ,type ,expr)]
+    [(deserialize ,src ,len ,[type] ,[expr])
+     (register-descriptor! type)
+     `(deserialize ,src ,len ,type ,expr)]
     [(emit ,src ,event-version ,event-tag ,len ,[expr] ,vm-code)
      (let ([type (with-output-language (Ltypescript Type) `(tbytes ,src ,len))])
        (register-descriptor! type)
