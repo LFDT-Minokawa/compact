@@ -1,11 +1,11 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-// 	http://www.apache.org/licenses/LICENSE-2.0
+//  	http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -15,4 +15,14 @@
 
 import CompactStandardLibrary;
 
-export ledger merkle_tree_too_small: MerkleTree<1, Field>;
+export ledger tree: MerkleTree<2, Field>;
+
+// A tree is full once all of its leaves have been inserted, and not before.
+export circuit merkle_tree_is_full(): [] {
+  for (const i of 0..3) {
+    tree.insert(i as Field);
+  }
+  assert(!tree.isFull(), "tree with three of four leaves is not full");
+  tree.insert(3 as Field);
+  assert(tree.isFull(), "tree with all four leaves is full");
+}

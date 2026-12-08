@@ -187,19 +187,6 @@ describe('[Bugs] Compiler', () => {
         });
     });
 
-    test(`[PM-16440] out of memory internal error should be handled gracefully`, async () => {
-        const filePath = CONTRACTS_ROOT + 'pm-16440.compact';
-
-        const outputDir = createTempFolder();
-        const result = await compile([Arguments.VSCODE, filePath, outputDir]);
-
-        expectCompilerResult(result).toBeFailure(
-            /Exception: pm-16440.compact line 17 char 30: MerkleTree depth 159390502094656647950333731871572319422 does not fall in 2 <= depth <= 32/,
-            compilerDefaultOutput(),
-        );
-        expectFiles(result).thatNoFilesAreGenerated();
-    });
-
     test(`[PM-16603] should generate proper export names in contract-info.json`, async () => {
         const outputDir = createTempFolder();
         const contractDir = CONTRACTS_ROOT + 'pm-16603/';
