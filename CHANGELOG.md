@@ -5,6 +5,55 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.37.102, language 0.29.100, runtime-v1 0.22.101, runtime-v2 0.22.102]
+
+### Added
+
+- Circuits compiled for ledger 10 (`--feature-ledger-10`) can verify other
+  proofs.  Ledger 10's standard library has a new type `Accumulator` and new
+  circuits `verifyProof`, `prepareVerification`, `accumulate`, and
+  `verifyAccumulator`; ledger 9's does not, so without the flag these names are
+  not defined.  `verifyProof(vk, publicInputs, proof)`
+  verifies one inner proof.  To verify several with one accumulator,
+  `prepareVerification(vk, publicInputs, proof)` partially verifies an inner
+  proof against a verifying key read from a file at compile time and returns
+  an `Accumulator` holding its final check;
+  `accumulate` combines accumulators, and `verifyAccumulator` exposes one to be
+  checked with the transaction's own proof.  An inner proof that carries an
+  accumulator is verified by passing that accumulator, from a witness or an
+  argument of the exported circuit, in its public inputs.  The standard library
+  documentation gives the full rules; among them:
+  - each accumulator is used exactly once, and a branch of an `if`, or the code
+    after a `return` inside one, cannot use one bound outside it;
+  - the key file is a regular `.verifier` file of at most 1 MiB, resolved
+    first from the directory of the file containing the call;
+  - a constructor cannot call `prepareVerification`;
+  - public inputs and proofs derived from witness data must be wrapped in
+    `disclose`, and calling `prepareVerification` under a witness-dependent
+    condition discloses that condition.
+
+  **Proving a circuit that verifies proofs needs a proof server built on zkir
+  `4.0.0-rc.2` or later.**  The one in ledger `10.1.0.0-rc.0` is built on
+  `4.0.0-rc.1`.
+
+- `@midnightntwrk/compact-runtime-v2`, the runtime for ledger 10, has new
+  functions `prepareVerification`, `accumulate`, and `verifyAccumulator`,
+  records the inner proofs a circuit verifies in a new `innerProofs` field of
+  `PartialProofData`, and checks each one when the circuit runs, with its new
+  dependency `@midnightntwrk/zkir-v4`.  Code generated for ledger 10 sets
+  `innerProofs` in each `partialProofData`.  `@midnightntwrk/compact-runtime-v1`
+  and code generated for ledger 9 are unchanged.  Pass
+  `innerProofs` as the last argument of `proofDataIntoSerializedPreimage`: the
+  parameter is optional, so leaving it out type-checks but proving fails.
+
+### Changed
+
+- Ledger 10's standard library now exports `Accumulator`, `verifyProof`,
+  `prepareVerification`, `accumulate`, and `verifyAccumulator`.  A contract that
+  imports `CompactStandardLibrary` and also defines one of these names at its
+  top level no longer compiles with `--feature-ledger-10`; rename its own
+  definition.
+
 ## [Toolchain 0.37.101, language 0.29.0, runtime-v1 0.22.101, runtime-v2 0.22.101]
 
 ### Added
