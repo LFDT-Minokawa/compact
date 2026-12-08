@@ -1,7 +1,10 @@
 # Inner proof fixtures
 
 Real inner proofs for `runtime/compact-runtime-v2/test/inner-proof-check.test.ts`, which runs zkir's `verifyProof`
-on them through `prepareVerification`.
+on them through `prepareVerification`. The compiler tests in `compiler/test.ss` use them too, through
+`test-center/inner-proofs.ts`: they compile contracts against these keys and check that the inner
+proofs a circuit records are the ones its ZKIR verifies. They rely on 123 being the `scalar`
+proof's public input, and on the two keys taking differently shaped proofs.
 
 - `scalar` is a proof with one public input.
 - `recursive` is a proof that verifies the `scalar` one, so its instance is that public input

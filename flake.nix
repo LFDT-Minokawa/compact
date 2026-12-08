@@ -269,6 +269,8 @@
               ./runtime/compact-runtime-v1/extract-version.ss
               ./runtime/compact-runtime-v1/package.json
               ./runtime/compact-runtime-v2/package.json
+              # the real inner proofs compiler/test.ss verifies through test-center
+              ./runtime/compact-runtime-v2/test/fixtures/inner-proofs
               ./srcMaps
               ./test-center
               ./third_party/compiler
