@@ -10,11 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The Compact runtime type descriptors now have support for serialization and
-  deserialization.  There are three new required methods in the `CompactType`
-  interface: `rawSerializedSize`, `serializeRaw`, and `deserializeRaw`.  They
-  are implemented for the runtime's built-in descriptors.  Compiler-generated
-  descriptors have implementations of the new methods.  This is a **breaking
-  change** for DApps that use hand-written descriptors.
+  deserialization.  There are three new required members in the `CompactType`
+  interface: a readonly `rawSerializedSize` property and the methods
+  `serializeRaw` and `deserializeRaw`.  They are implemented for the runtime's
+  built-in descriptors.  Compiler-generated descriptors have implementations of
+  the new methods.  This is a **breaking change** for DApps that use
+  hand-written descriptors.
 
 - The runtime exports `serialize` and `deserialize` functions built on the
   descriptor methods.

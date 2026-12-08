@@ -52,7 +52,7 @@ export interface CompactType<A> {
    * The size in bytes of this type's raw serialized representation (without
    *  version bytes).
    */
-  rawSerializedSize(): number;
+  readonly rawSerializedSize: number;
 
   /**
    * Writes the raw serialized representation of `value` into `buffer` starting
@@ -132,7 +132,7 @@ export const CompactTypeJubjubPoint: CompactType<JubjubPoint> = {
     return ocrt.bigIntToValue(value.x).concat(ocrt.bigIntToValue(value.y));
   },
 
-  rawSerializedSize(): number {
+  get rawSerializedSize(): number {
     return notSerializable('JubjubPoint');
   },
   serializeRaw(value: JubjubPoint, buffer: Uint8Array, offset: number): void {
@@ -179,7 +179,7 @@ export const CompactTypeSecp256k1Point: CompactType<Secp256k1Point> = {
       .concat(ocrt.bigIntToValue(value.identity ? 1n : 0n));
   },
 
-  rawSerializedSize(): number {
+  get rawSerializedSize(): number {
     return notSerializable('Secp256k1Point');
   },
   serializeRaw(value: Secp256k1Point, buffer: Uint8Array, offset: number): void {
@@ -226,7 +226,7 @@ export const CompactTypeSecp256r1Point: CompactType<Secp256r1Point> = {
       .concat(ocrt.bigIntToValue(value.identity ? 1n : 0n));
   },
 
-  rawSerializedSize(): number {
+  get rawSerializedSize(): number {
     return notSerializable('Secp256r1Point');
   },
   serializeRaw(value: Secp256r1Point, buffer: Uint8Array, offset: number): void {
@@ -259,7 +259,7 @@ export const CompactTypeCurve25519Point: CompactType<Curve25519Point> = {
     return CompactTypeCurve25519Base.toValue(value.x).concat(CompactTypeCurve25519Base.toValue(value.y));
   },
 
-  rawSerializedSize(): number {
+  get rawSerializedSize(): number {
     return notSerializable('Curve25519Point');
   },
   serializeRaw(value: Curve25519Point, buffer: Uint8Array, offset: number): void {
@@ -269,144 +269,6 @@ export const CompactTypeCurve25519Point: CompactType<Curve25519Point> = {
     return notSerializable('Curve25519Point');
   },
 };
-
-// These MerkleTree types and their descriptors are used by JS implementations
-// of MerkleTree ledger operations.
-/**
- * The hash value of a Merkle tree. TypeScript representation of the Compact
- * type of the same name
- */
-export interface MerkleTreeDigest {
-  readonly field: bigint;
-}
-
-/**
- * An entry in a Merkle path. TypeScript representation of the Compact type of
- * the same name.
- */
-export interface MerkleTreePathEntry {
-  readonly sibling: MerkleTreeDigest;
-  readonly goes_left: boolean;
-}
-
-/**
- * A path demonstrating inclusion in a Merkle tree. TypeScript representation
- * of the Compact type of the same name.
- */
-export interface MerkleTreePath<A> {
-  readonly leaf: A;
-  readonly path: MerkleTreePathEntry[];
-}
-
-/**
- * Runtime type of {@link MerkleTreeDigest}
- */
-export const CompactTypeMerkleTreeDigest: CompactType<MerkleTreeDigest> = {
-  alignment(): ocrt.Alignment {
-    return [{ tag: 'atom', value: { tag: 'field' } }];
-  },
-  fromValue(value: ocrt.Value): MerkleTreeDigest {
-    const val = value.shift();
-    if (val == undefined) {
-      throw new CompactError('expected MerkleTreeDigest');
-    } else {
-      return { field: ocrt.valueToBigInt([val]) };
-    }
-  },
-  toValue(value: MerkleTreeDigest): ocrt.Value {
-    return ocrt.bigIntToValue(value.field);
-  },
-
-  rawSerializedSize(): number {
-    return CompactTypeField.rawSerializedSize();
-  },
-  serializeRaw(value: MerkleTreeDigest, buffer: Uint8Array, offset: number): void {
-    CompactTypeField.serializeRaw(value.field, buffer, offset);
-  },
-  deserializeRaw(buffer: Uint8Array, offset: number): MerkleTreeDigest {
-    return { field: CompactTypeField.deserializeRaw(buffer, offset) };
-  },
-};
-
-/**
- * Runtime type of {@link MerkleTreePathEntry}
- */
-export const CompactTypeMerkleTreePathEntry: CompactType<MerkleTreePathEntry> = {
-  alignment(): ocrt.Alignment {
-    return CompactTypeMerkleTreeDigest.alignment().concat(CompactTypeBoolean.alignment());
-  },
-  fromValue(value: ocrt.Value): MerkleTreePathEntry {
-    const sibling = CompactTypeMerkleTreeDigest.fromValue(value);
-    const goes_left = CompactTypeBoolean.fromValue(value);
-    return {
-      sibling: sibling,
-      goes_left: goes_left,
-    };
-  },
-  toValue(value: MerkleTreePathEntry): ocrt.Value {
-    return CompactTypeMerkleTreeDigest.toValue(value.sibling).concat(CompactTypeBoolean.toValue(value.goes_left));
-  },
-
-  rawSerializedSize(): number {
-    return CompactTypeMerkleTreeDigest.rawSerializedSize() + CompactTypeBoolean.rawSerializedSize();
-  },
-  serializeRaw(value: MerkleTreePathEntry, buffer: Uint8Array, offset: number): void {
-    CompactTypeMerkleTreeDigest.serializeRaw(value.sibling, buffer, offset);
-    CompactTypeBoolean.serializeRaw(value.goes_left, buffer, offset + CompactTypeMerkleTreeDigest.rawSerializedSize());
-  },
-  deserializeRaw(buffer: Uint8Array, offset: number): MerkleTreePathEntry {
-    return {
-      sibling: CompactTypeMerkleTreeDigest.deserializeRaw(buffer, offset),
-      goes_left: CompactTypeBoolean.deserializeRaw(buffer, offset + CompactTypeMerkleTreeDigest.rawSerializedSize()),
-    };
-  },
-};
-
-/**
- * Runtime type of {@link MerkleTreePath}
- */
-export class CompactTypeMerkleTreePath<A> implements CompactType<MerkleTreePath<A>> {
-  readonly leaf: CompactType<A>;
-  readonly path: CompactTypeVector<MerkleTreePathEntry>;
-
-  constructor(n: number, leaf: CompactType<A>) {
-    this.leaf = leaf;
-    this.path = new CompactTypeVector(n, CompactTypeMerkleTreePathEntry);
-  }
-
-  alignment(): ocrt.Alignment {
-    return this.leaf.alignment().concat(this.path.alignment());
-  }
-
-  fromValue(value: ocrt.Value): MerkleTreePath<A> {
-    const leaf = this.leaf.fromValue(value);
-    const path = this.path.fromValue(value);
-    return {
-      leaf: leaf,
-      path: path,
-    };
-  }
-
-  toValue(value: MerkleTreePath<A>): ocrt.Value {
-    return this.leaf.toValue(value.leaf).concat(this.path.toValue(value.path));
-  }
-
-  rawSerializedSize(): number {
-    return this.leaf.rawSerializedSize() + this.path.rawSerializedSize();
-  }
-
-  serializeRaw(value: MerkleTreePath<A>, buffer: Uint8Array, offset: number): void {
-    this.leaf.serializeRaw(value.leaf, buffer, offset);
-    this.path.serializeRaw(value.path, buffer, offset + this.leaf.rawSerializedSize());
-  }
-
-  deserializeRaw(buffer: Uint8Array, offset: number): MerkleTreePath<A> {
-    return {
-      leaf: this.leaf.deserializeRaw(buffer, offset),
-      path: this.path.deserializeRaw(buffer, offset + this.leaf.rawSerializedSize()),
-    };
-  }
-}
 
 /**
  * Runtime type of the builtin `Field` type
@@ -427,15 +289,15 @@ export const CompactTypeField: CompactType<bigint> = {
     return ocrt.bigIntToValue(value);
   },
 
-  rawSerializedSize(): number {
-    return 32;
-  },
+  rawSerializedSize: 32,
+
   serializeRaw(value: bigint, buffer: Uint8Array, offset: number): void {
     if (value < 0n || value > MAX_FIELD) {
       throw new CompactError('expected Field');
     }
     writeLittleEndian(value, buffer, offset, 32);
   },
+
   deserializeRaw(buffer: Uint8Array, offset: number): bigint {
     const val = readLittleEndian(buffer, offset, 32);
     if (val > MAX_FIELD) {
@@ -466,15 +328,15 @@ export const CompactTypeJubjubScalar: CompactType<bigint> = {
     return CompactTypeField.toValue(value);
   },
 
-  rawSerializedSize(): number {
-    return 32;
-  },
+  rawSerializedSize: 32,
+
   serializeRaw(value: bigint, buffer: Uint8Array, offset: number): void {
     if (value < 0n || value > MAX_JUBJUB_SCALAR) {
       throw new CompactError('expected JubjubScalar');
     }
     writeLittleEndian(value, buffer, offset, 32);
   },
+
   deserializeRaw(buffer: Uint8Array, offset: number): bigint {
     return readLittleEndian(buffer, offset, 32) % (MAX_JUBJUB_SCALAR + 1n);
   },
@@ -529,9 +391,7 @@ class ForeignField8_24 implements CompactType<bigint> {
     return ocrt.bigIntToValue(value & ((1n << 192n) - 1n)).concat(ocrt.bigIntToValue(value >> 192n));
   }
 
-  rawSerializedSize(): number {
-    return 32;
-  }
+  readonly rawSerializedSize = 32;
 
   // Unlike the ledger representation, serialization format version 0.0 does not subtract 1.
   serializeRaw(value: bigint, buffer: Uint8Array, offset: number): void {
@@ -612,9 +472,7 @@ export const CompactTypeCurve25519Scalar: CompactType<bigint> = {
     return ocrt.bigIntToValue(value & ((1n << 204n) - 1n)).concat(ocrt.bigIntToValue(value >> 204n));
   },
 
-  rawSerializedSize(): number {
-    return 32;
-  },
+  rawSerializedSize: 32,
 
   // Unlike the ledger representation, serialization format version 0.0 is
   // contiguous and does not subtract 1.
@@ -640,6 +498,7 @@ export class CompactTypeEnum implements CompactType<number> {
   constructor(maxValue: number, length: number) {
     this.maxValue = maxValue;
     this.length = length;
+    this.rawSerializedSize = unsignedSize(BigInt(maxValue));
   }
 
   alignment(): ocrt.Alignment {
@@ -671,19 +530,17 @@ export class CompactTypeEnum implements CompactType<number> {
     return CompactTypeField.toValue(BigInt(value));
   }
 
-  rawSerializedSize(): number {
-    return unsignedSize(BigInt(this.maxValue));
-  }
+  readonly rawSerializedSize: number;
 
   serializeRaw(value: number, buffer: Uint8Array, offset: number): void {
     if (!Number.isInteger(value) || value < 0 || value > this.maxValue) {
       throw new CompactError(`expected Enum[<=${this.maxValue}]`);
     }
-    writeLittleEndian(BigInt(value), buffer, offset, this.rawSerializedSize());
+    writeLittleEndian(BigInt(value), buffer, offset, this.rawSerializedSize);
   }
 
   deserializeRaw(buffer: Uint8Array, offset: number): number {
-    const val = readLittleEndian(buffer, offset, this.rawSerializedSize());
+    const val = readLittleEndian(buffer, offset, this.rawSerializedSize);
     if (val > BigInt(this.maxValue)) {
       throw new CompactError(`expected Enum[<=${this.maxValue}]`);
     }
@@ -701,6 +558,7 @@ export class CompactTypeUnsignedInteger implements CompactType<bigint> {
   constructor(maxValue: bigint, length: number) {
     this.maxValue = maxValue;
     this.length = length;
+    this.rawSerializedSize = unsignedSize(maxValue);
   }
 
   alignment(): ocrt.Alignment {
@@ -730,19 +588,17 @@ export class CompactTypeUnsignedInteger implements CompactType<bigint> {
     return CompactTypeField.toValue(value);
   }
 
-  rawSerializedSize(): number {
-    return unsignedSize(this.maxValue);
-  }
+  readonly rawSerializedSize: number;
 
   serializeRaw(value: bigint, buffer: Uint8Array, offset: number): void {
     if (value < 0n || value > this.maxValue) {
       throw new CompactError(`expected UnsignedInteger[<=${this.maxValue}]`);
     }
-    writeLittleEndian(value, buffer, offset, this.rawSerializedSize());
+    writeLittleEndian(value, buffer, offset, this.rawSerializedSize);
   }
 
   deserializeRaw(buffer: Uint8Array, offset: number): bigint {
-    const val = readLittleEndian(buffer, offset, this.rawSerializedSize());
+    const val = readLittleEndian(buffer, offset, this.rawSerializedSize);
     if (val > this.maxValue) {
       throw new CompactError(`expected UnsignedInteger[<=${this.maxValue}]`);
     }
@@ -756,6 +612,7 @@ export class CompactTypeUnsignedInteger implements CompactType<bigint> {
 export class CompactTypeVector<A> implements CompactType<A[]> {
   readonly length: number;
   readonly type: CompactType<A>;
+  #rawSerializedSize?: number;
 
   constructor(length: number, type: CompactType<A>) {
     this.length = length;
@@ -790,22 +647,22 @@ export class CompactTypeVector<A> implements CompactType<A[]> {
     return res;
   }
 
-  rawSerializedSize(): number {
-    return this.length * this.type.rawSerializedSize();
+  get rawSerializedSize(): number {
+    return (this.#rawSerializedSize ??= this.length * this.type.rawSerializedSize);
   }
 
   serializeRaw(value: A[], buffer: Uint8Array, offset: number): void {
     if (value.length != this.length) {
       throw new CompactError(`expected ${this.length}-element array`);
     }
-    const size = this.type.rawSerializedSize();
+    const size = this.type.rawSerializedSize;
     for (let i = 0; i < this.length; i++) {
       this.type.serializeRaw(value[i], buffer, offset + i * size);
     }
   }
 
   deserializeRaw(buffer: Uint8Array, offset: number): A[] {
-    const size = this.type.rawSerializedSize();
+    const size = this.type.rawSerializedSize;
     const result: A[] = [];
     for (let i = 0; i < this.length; i++) {
       result.push(this.type.deserializeRaw(buffer, offset + i * size));
@@ -836,13 +693,13 @@ export const CompactTypeBoolean: CompactType<boolean> = {
     }
   },
 
-  rawSerializedSize(): number {
-    return 1;
-  },
+  rawSerializedSize: 1,
+
   serializeRaw(value: boolean, buffer: Uint8Array, offset: number): void {
     checkSpace(buffer, offset, 1);
     buffer[offset] = value ? 1 : 0;
   },
+
   deserializeRaw(buffer: Uint8Array, offset: number): boolean {
     checkSpace(buffer, offset, 1);
     const val = buffer[offset];
@@ -852,6 +709,145 @@ export const CompactTypeBoolean: CompactType<boolean> = {
     return val == 1;
   },
 };
+
+// These MerkleTree types and their descriptors are used by JS implementations
+// of MerkleTree ledger operations.
+/**
+ * The hash value of a Merkle tree. TypeScript representation of the Compact
+ * type of the same name
+ */
+export interface MerkleTreeDigest {
+  readonly field: bigint;
+}
+
+/**
+ * An entry in a Merkle path. TypeScript representation of the Compact type of
+ * the same name.
+ */
+export interface MerkleTreePathEntry {
+  readonly sibling: MerkleTreeDigest;
+  readonly goes_left: boolean;
+}
+
+/**
+ * A path demonstrating inclusion in a Merkle tree. TypeScript representation
+ * of the Compact type of the same name.
+ */
+export interface MerkleTreePath<A> {
+  readonly leaf: A;
+  readonly path: MerkleTreePathEntry[];
+}
+
+/**
+ * Runtime type of {@link MerkleTreeDigest}
+ */
+export const CompactTypeMerkleTreeDigest: CompactType<MerkleTreeDigest> = {
+  alignment(): ocrt.Alignment {
+    return [{ tag: 'atom', value: { tag: 'field' } }];
+  },
+  fromValue(value: ocrt.Value): MerkleTreeDigest {
+    const val = value.shift();
+    if (val == undefined) {
+      throw new CompactError('expected MerkleTreeDigest');
+    } else {
+      return { field: ocrt.valueToBigInt([val]) };
+    }
+  },
+  toValue(value: MerkleTreeDigest): ocrt.Value {
+    return ocrt.bigIntToValue(value.field);
+  },
+
+  rawSerializedSize: CompactTypeField.rawSerializedSize,
+
+  serializeRaw(value: MerkleTreeDigest, buffer: Uint8Array, offset: number): void {
+    CompactTypeField.serializeRaw(value.field, buffer, offset);
+  },
+
+  deserializeRaw(buffer: Uint8Array, offset: number): MerkleTreeDigest {
+    return { field: CompactTypeField.deserializeRaw(buffer, offset) };
+  },
+};
+
+/**
+ * Runtime type of {@link MerkleTreePathEntry}
+ */
+export const CompactTypeMerkleTreePathEntry: CompactType<MerkleTreePathEntry> = {
+  alignment(): ocrt.Alignment {
+    return CompactTypeMerkleTreeDigest.alignment().concat(CompactTypeBoolean.alignment());
+  },
+  fromValue(value: ocrt.Value): MerkleTreePathEntry {
+    const sibling = CompactTypeMerkleTreeDigest.fromValue(value);
+    const goes_left = CompactTypeBoolean.fromValue(value);
+    return {
+      sibling: sibling,
+      goes_left: goes_left,
+    };
+  },
+  toValue(value: MerkleTreePathEntry): ocrt.Value {
+    return CompactTypeMerkleTreeDigest.toValue(value.sibling).concat(CompactTypeBoolean.toValue(value.goes_left));
+  },
+
+  rawSerializedSize: CompactTypeMerkleTreeDigest.rawSerializedSize + CompactTypeBoolean.rawSerializedSize,
+
+  serializeRaw(value: MerkleTreePathEntry, buffer: Uint8Array, offset: number): void {
+    CompactTypeMerkleTreeDigest.serializeRaw(value.sibling, buffer, offset);
+    CompactTypeBoolean.serializeRaw(value.goes_left, buffer, offset + CompactTypeMerkleTreeDigest.rawSerializedSize);
+  },
+
+  deserializeRaw(buffer: Uint8Array, offset: number): MerkleTreePathEntry {
+    return {
+      sibling: CompactTypeMerkleTreeDigest.deserializeRaw(buffer, offset),
+      goes_left: CompactTypeBoolean.deserializeRaw(buffer, offset + CompactTypeMerkleTreeDigest.rawSerializedSize),
+    };
+  },
+};
+
+/**
+ * Runtime type of {@link MerkleTreePath}
+ */
+export class CompactTypeMerkleTreePath<A> implements CompactType<MerkleTreePath<A>> {
+  readonly leaf: CompactType<A>;
+  readonly path: CompactTypeVector<MerkleTreePathEntry>;
+  #rawSerializedSize?: number;
+
+  constructor(n: number, leaf: CompactType<A>) {
+    this.leaf = leaf;
+    this.path = new CompactTypeVector(n, CompactTypeMerkleTreePathEntry);
+  }
+
+  alignment(): ocrt.Alignment {
+    return this.leaf.alignment().concat(this.path.alignment());
+  }
+
+  fromValue(value: ocrt.Value): MerkleTreePath<A> {
+    const leaf = this.leaf.fromValue(value);
+    const path = this.path.fromValue(value);
+    return {
+      leaf: leaf,
+      path: path,
+    };
+  }
+
+  toValue(value: MerkleTreePath<A>): ocrt.Value {
+    return this.leaf.toValue(value.leaf).concat(this.path.toValue(value.path));
+  }
+
+  get rawSerializedSize(): number {
+    return (this.#rawSerializedSize ??= this.leaf.rawSerializedSize + this.path.rawSerializedSize);
+  }
+
+  serializeRaw(value: MerkleTreePath<A>, buffer: Uint8Array, offset: number): void {
+    this.leaf.serializeRaw(value.leaf, buffer, offset);
+    this.path.serializeRaw(value.path, buffer, offset + this.leaf.rawSerializedSize);
+  }
+
+  deserializeRaw(buffer: Uint8Array, offset: number): MerkleTreePath<A> {
+    return {
+      leaf: this.leaf.deserializeRaw(buffer, offset),
+      path: this.path.deserializeRaw(buffer, offset + this.leaf.rawSerializedSize),
+    };
+  }
+}
 
 /**
  * Runtime type of the builtin `Bytes` types
@@ -890,7 +886,7 @@ export class CompactTypeBytes implements CompactType<Uint8Array> {
     return [value.slice(0, end)];
   }
 
-  rawSerializedSize(): number {
+  get rawSerializedSize(): number {
     return this.length;
   }
 
@@ -928,7 +924,7 @@ export const CompactTypeOpaqueUint8Array: CompactType<Uint8Array> = {
     return [value];
   },
 
-  rawSerializedSize(): number {
+  get rawSerializedSize(): number {
     return notSerializable("Opaque<'Uint8Array'>");
   },
   serializeRaw(value: Uint8Array, buffer: Uint8Array, offset: number): void {
@@ -957,7 +953,7 @@ export const CompactTypeOpaqueString: CompactType<string> = {
     return [new TextEncoder().encode(value)];
   },
 
-  rawSerializedSize(): number {
+  get rawSerializedSize(): number {
     return notSerializable("Opaque<'string'>");
   },
   serializeRaw(value: string, buffer: Uint8Array, offset: number): void {

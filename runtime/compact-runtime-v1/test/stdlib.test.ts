@@ -57,17 +57,17 @@ const CoinPreimage: compactRuntime.CompactType<unknown[]> = {
   alignment: () => coinPreimageFields.flatMap((field) => field.alignment()),
   toValue: (fields) => coinPreimageFields.flatMap((field, i) => field.toValue(fields[i])),
   fromValue: (value) => coinPreimageFields.map((field) => field.fromValue(value)),
-  rawSerializedSize: () => coinPreimageFields.reduce((size, field) => size + field.rawSerializedSize(), 0),
+  rawSerializedSize: coinPreimageFields.reduce((size, field) => size + field.rawSerializedSize, 0),
   serializeRaw: (fields, buffer, offset) => {
     coinPreimageFields.forEach((field, i) => {
       field.serializeRaw(fields[i], buffer, offset);
-      offset += field.rawSerializedSize();
+      offset += field.rawSerializedSize;
     });
   },
   deserializeRaw: (buffer, offset) =>
     coinPreimageFields.map((field) => {
       const value = field.deserializeRaw(buffer, offset);
-      offset += field.rawSerializedSize();
+      offset += field.rawSerializedSize;
       return value;
     }),
 };

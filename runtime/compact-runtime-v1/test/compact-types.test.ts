@@ -427,7 +427,7 @@ describe('opaque strings', () => {
 
 describe('raw serialization', () => {
   function roundTrip<A>(rt: runtime.CompactType<A>, value: A, size: number): void {
-    expect(rt.rawSerializedSize()).toBe(size);
+    expect(rt.rawSerializedSize).toBe(size);
     const buffer = new Uint8Array(size);
     rt.serializeRaw(value, buffer, 0);
     expect(rt.deserializeRaw(buffer, 0)).toEqual(value);
@@ -446,7 +446,7 @@ describe('raw serialization', () => {
   });
 
   function notSerializable<A>(rt: runtime.CompactType<A>, value: A): void {
-    expect(() => rt.rawSerializedSize()).toThrow(runtime.CompactError);
+    expect(() => rt.rawSerializedSize).toThrow(runtime.CompactError);
     expect(() => rt.serializeRaw(value, new Uint8Array(128), 0)).toThrow(runtime.CompactError);
     expect(() => rt.deserializeRaw(new Uint8Array(128), 0)).toThrow(runtime.CompactError);
   }
