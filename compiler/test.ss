@@ -53821,7 +53821,7 @@ groups than for single tests.
 ;;; Proof verification is in ledger 10's standard library only, so its tests are run for
 ;;; ledger 10.
 (parameterize ([feature-ledger-10 #t])
-(run-tests print-zkir-v3
+(run-tests print-zkir
  (with-compact-path '("test-center/fixtures/inner-verifying-keys")
   (test
     '(
