@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.37.101, language 0.29.0, runtime-v1 0.22.100, runtime-v2 0.22.101]
+
+### Removed
+
+- For ledger 10 only (`--feature-ledger-10`): `QualifiedShieldedCoinInfo`,
+  `sendImmediateShielded`, `mergeCoinImmediate`, and the ledger operations
+  `writeCoin` (`Cell`), `insertCoin` (`Set`, `Map`) and `pushFrontCoin`
+  (`List`). A contract compiled for ledger 10 holds and spends coins as
+  `ShieldedCoinInfo`; `sendShielded`, `mergeCoin` and `createZswapInput` take
+  one, settled or created in this transaction. These removals enable contract
+  authors to treat coins like any other Compact values and allows essentially
+  arbitrary send and receive patterns regardless of whether coins were created
+  in the current transaction or previous transactions. The removed operations stored
+  the coin's commitment-tree position in ledger state, but the client cannot
+  know that position before the transaction lands, so reading such a cell in
+  the transaction that wrote it failed transcript replay; the ledger never read
+  the position, and on ledger 10 the transaction builder finds a contract-owned
+  coin's leaf by its commitment. Needs a `midnight-js` that resolves settled
+  contract inputs by commitment. Compiling for ledger 9 is unchanged.
+- `@midnightntwrk/compact-runtime-v2`: `EncodedQualifiedShieldedCoinInfo` and
+  the `QualifiedShieldedCoinInfo` encode/decode re-exports; `createZswapInput`
+  takes an `EncodedShieldedCoinInfo` and `ZswapLocalState.inputs` holds
+  `ShieldedCoinInfo`s. `ZswapLocalState.currentIndex` and `hasCoinCommitment`
+  are gone with them: they maintained the client's commitment-to-ordinal map
+  for the removed ledger operations, and nothing reads it now.
+  `@midnightntwrk/compact-runtime-v1` is unchanged.
+
+### Internal notes
+
+- In `compiler/test.ss`, a test whose source differs between the ledgers is
+  written once for each inside `target-case`, and the tests of what only
+  ledger 9 has are in a block of their own, run for ledger 9 only. The
+  test-center contracts that differ have their ledger 10 form in a `ledger-10`
+  directory beside the original.
+- `test-center/compact/test.compact` no longer declares a
+  `QualifiedShieldedCoinInfo` field, because CI and the e2e smoke tests compile
+  that one file for both ledgers.
+
 ## [Toolchain 0.37.100, language 0.29.0, runtime-v1 0.22.100, runtime-v2 0.22.100]
 
 ### Added
