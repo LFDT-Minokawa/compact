@@ -21,7 +21,6 @@ export ledger set: Set<QualifiedShieldedCoinInfo>;
 export ledger maps: Map<Field, QualifiedShieldedCoinInfo>;
 export ledger list: List<QualifiedShieldedCoinInfo>;
 export ledger mt: MerkleTree<2, Field>;
-export ledger hmt: HistoricMerkleTree<2, Field>;
 
 export circuit foo() : [] {
     kernel.checkpoint();
@@ -74,14 +73,4 @@ export circuit foo() : [] {
     mt.insertIndexDefault(1);
     mt.isFull();
     mt.resetToDefault();
-
-    hmt.checkRoot(default<MerkleTreeDigest>);
-    hmt.insert(1 as Field);
-    hmt.insertHash(default<Bytes<32>>);
-    hmt.insertHashIndex(default<Bytes<32>>, 1);
-    hmt.insertIndex(1 as Field, 1);
-    hmt.insertIndexDefault(1);
-    hmt.isFull();
-    hmt.resetHistory();
-    hmt.resetToDefault();
 }
