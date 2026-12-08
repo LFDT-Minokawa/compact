@@ -17,7 +17,7 @@ import {
     CompactError,
     secp256k1MulGenerator,
     type Secp256k1Point,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';

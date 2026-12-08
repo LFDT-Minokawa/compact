@@ -33,7 +33,7 @@
 
     ;; The `anative` alignment atom is a "pseudo-alignment" that the ledger does no know about.
     ;; We translate each occurrence into a sequence of real ledger alignment atoms.  This
-    ;; translation mirrors the alignment defined in `runtime/src/compact-types.ts`.
+    ;; translation mirrors the alignment defined in each runtime's `src/compact-types.ts`.
     (define (circuit-alignment-for src alignment* triv* instr*)
       (let loop ([alignment* alignment*] [triv* triv*] [instr* instr*]
                  [new-alignment* '()] [new-triv* '()])

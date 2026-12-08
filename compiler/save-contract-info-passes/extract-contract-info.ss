@@ -99,7 +99,7 @@
          language-version-string)
        (cons
          "runtime-version"
-         runtime-version-string)
+         (target-runtime-version (current-target)))
        (cons
          "circuits"
          (list->vector

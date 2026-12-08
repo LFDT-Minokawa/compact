@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { CompactError } from '@midnight-ntwrk/compact-runtime';
+import { CompactError } from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';

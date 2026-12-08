@@ -15,7 +15,7 @@
 
 #!chezscheme
 
-(define-pass print-zkir-v3 : Lzkir (ir) -> Lzkir ()
+(define-pass print-zkir : Lzkir (ir) -> Lzkir ()
   (definitions
     (define (alignment-atom->alist atom)
       (nanopass-case (Lflattened Alignment) atom
@@ -72,7 +72,8 @@
                                           var-name* zkir-type*))]
                   [instructions (list->vector (maplr Instruction instr*))]
                   [outputs (list->vector zkir-type0*)])
-             `((version . ((major . 3) (minor . 1)))
+             `((version . ((major . ,(target-zkir-ir-major (current-target)))
+                           (minor . ,(target-zkir-ir-minor (current-target)))))
                (do_communications_commitment . ,(not (no-communications-commitment)))
                (inputs . ,inputs)
                (outputs . ,outputs)

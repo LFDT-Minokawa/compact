@@ -17,7 +17,7 @@ import {
     CompactError,
     ecMulGenerator,
     type JubjubPoint,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';

@@ -1,6 +1,6 @@
 {
-  "name": "@midnight-ntwrk/compact-runtime",
-  "version": "0.22.0",
+  "name": "@midnightntwrk/compact-runtime-v2",
+  "version": "0.22.100",
   "description": "Compact Runtime",
   "type": "module",
   "exports": {
@@ -14,7 +14,7 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "clean": "rm -rf tsconfig.tsbuildinfo && rm -rf ./dist || :",
-    "build": "npm run clean; CHEZSCHEMELIBDIRS=\"$CHEZSCHEMELIBDIRS:../compiler:../third_party/compiler\" scheme --script export-version.ss; tsc -b",
+    "build": "npm run clean; CHEZSCHEMELIBDIRS=\"$CHEZSCHEMELIBDIRS:../../compiler:../../third_party/compiler\" scheme --script export-version.ss; tsc -b",
     "prepare": "npm run build",
     "check": "npm run build && npm run format:check",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
@@ -23,7 +23,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
-    "generate-docs": "rm -rf ../doc/api/runtime && npx typedoc --plugin typedoc-plugin-markdown src/index.ts"
+    "generate-docs": "rm -rf ../../doc/api/runtime-v2 && npx typedoc --plugin typedoc-plugin-markdown src/index.ts"
   },
   "files": [
     "dist"
@@ -31,10 +31,10 @@
   "author": "IOG",
   "license": "Apache-2.0",
   "nixDependencies": [
-    "@midnightntwrk/onchain-runtime-v4"
+    "@midnightntwrk/onchain-runtime-v5"
   ],
   "dependencies": {
-    "@midnightntwrk/onchain-runtime-v4": "^4.0.2",
+    "@midnightntwrk/onchain-runtime-v5": "^5.0.0-rc.0",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.0.1",
     "@types/object-inspect": "^1.8.1",
