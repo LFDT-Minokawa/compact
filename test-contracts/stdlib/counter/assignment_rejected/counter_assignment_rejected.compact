@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,8 +15,9 @@
 
 import CompactStandardLibrary;
 
-export ledger c: Counter;
+export ledger count: Counter;
 
-export circuit test(): [] {
-  c = default<Counter>;
+// A Counter ledger field cannot be assigned to.
+export circuit counter_assignment_rejected(): [] {
+  count = default<Counter>;
 }

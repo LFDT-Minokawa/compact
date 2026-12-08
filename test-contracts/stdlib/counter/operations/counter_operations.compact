@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,7 +14,18 @@
 // limitations under the License.
 
 import CompactStandardLibrary;
-constructor(){
-const bob = default<Boolean>;const tom = default<Counter>;
-assert(tom != tom, "ZヒةAFr̴KMЯB겞qXSuvgZごrZy");
+
+export ledger count: Counter;
+
+// increment, decrement and resetToDefault change the value that read returns.
+export circuit counter_operations(): [] {
+  assert(count.read() == 0, "initial value is 0");
+  count.resetToDefault();
+  assert(count.read() == 0, "value after reset is 0");
+  count.increment(5);
+  assert(count.read() == 5, "value after increment is 5");
+  count.decrement(4);
+  assert(count.read() == 1, "value after decrement is 1");
+  count.resetToDefault();
+  assert(count.read() == 0, "value after second reset is 0");
 }

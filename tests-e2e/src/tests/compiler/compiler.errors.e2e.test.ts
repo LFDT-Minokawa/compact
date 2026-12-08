@@ -40,10 +40,6 @@ describe('[Errors] Compiler', () => {
             error: /Exception: tuple.compact line 21 char 11: expected right-hand side of = to have type \[Field, Boolean] but received \[Field, Field]/,
         },
         {
-            file: 'counter_direct_assignment.compact',
-            error: /Exception: counter_direct_assignment.compact line 21 char 5: operation = undefined for ledger field type Counter/,
-        },
-        {
             file: 'invalid_cast_to_map_type.compact',
             error: /Exception: invalid_cast_to_map_type.compact line 20 char 13: cannot cast from type Uint<64> to type Map<Field, Field>/,
         },
