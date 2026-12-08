@@ -33,7 +33,7 @@ export default defineConfig({
   resolve: {
     alias: ledger10
       ? {
-          '@midnightntwrk/compact-runtime-v1': '@midnightntwrk/compact-runtime-v2',
+          '@midnightntwrk/compact-runtime/ledger-9': '@midnightntwrk/compact-runtime/ledger-10',
           '@midnightntwrk/onchain-runtime-v4': '@midnightntwrk/onchain-runtime-v5',
         }
       : {},

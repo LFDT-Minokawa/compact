@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { MAX_SECP256K1_BASE } from '@midnightntwrk/compact-runtime-v1';
+import { MAX_SECP256K1_BASE } from '@midnightntwrk/compact-runtime/ledger-9';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';

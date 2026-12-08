@@ -49,7 +49,7 @@ describe('[Runtime] Dry running contract', () => {
     const packageJSON = {
         type: 'module',
         devDependencies: {
-            '@midnightntwrk/compact-runtime-v1': packageVersion?.[1],
+            '@midnightntwrk/compact-runtime': packageVersion?.[1],
         },
     };
     const packageJSONAsString = JSON.stringify(packageJSON);
@@ -60,7 +60,7 @@ describe('[Runtime] Dry running contract', () => {
         '@midnightntwrk:always-auth=true';
 
     beforeAll(async () => {
-        const nixBuilt = await execa('nix', ['build', '.#compactc', '.#runtime-v1.forPublish'], {
+        const nixBuilt = await execa('nix', ['build', '.#compactc', '.#runtime'], {
             cwd: '..',
             reject: false,
         });

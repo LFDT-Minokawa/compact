@@ -191,7 +191,7 @@ After each successful compile, `yarn test` also checks the keys in `keys/`
 (`generated-keys.ts`). Every circuit that `contract-info.json` marks
 `proof: true` must have a `.prover` and a `.verifier` file. Each file must start
 with its `midnight:` header and have data after it. The linked runtime's ledger
-library (`ContractOperation`, re-exported by `@midnightntwrk/compact-runtime-v1`)
+library (`ContractOperation`, re-exported by `@midnightntwrk/compact-runtime/ledger-9`)
 must be able to read the verifier key. The files must also match their size and hash in `contract-manifest.json`, and the
 verifier key must match the contract's `expectedVk`. No proof is made, so a
 well-formed key with wrong data still passes. A compile without `zkir-v3` on
@@ -199,7 +199,7 @@ well-formed key with wrong data still passes. A compile without `zkir-v3` on
 
 ## The Linked Runtime
 
-The package links `@midnightntwrk/compact-runtime-v1` through the
+The package links `@midnightntwrk/compact-runtime` through the
 `.compact-runtime` symlink, which the wrapper points at `$COMPACT_RUNTIME_PKG` —
 set by the `.#test-contracts` shell to a Nix-built runtime substituted from the
 cache. Set it yourself to test against a runtime you built; it falls back to

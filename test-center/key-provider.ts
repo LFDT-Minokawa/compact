@@ -24,7 +24,7 @@ import {
   check as checkV4,
   jsonIrToBinary as jsonIrToBinaryV4
 } from '@midnightntwrk/zkir-v4';
-import { ProofData } from '@midnightntwrk/compact-runtime-v1';
+import { ProofData } from '@midnightntwrk/compact-runtime/ledger-9';
 import { proofDataIntoSerializedPreimage } from '@midnightntwrk/onchain-runtime-v4';
 import fs from 'fs/promises';
 import path from 'path';

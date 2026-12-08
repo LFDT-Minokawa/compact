@@ -24,7 +24,7 @@ import {
   CircuitResults,
   ConstructorResult,
   Module as RuntimeModule
-} from '@midnightntwrk/compact-runtime-v1';
+} from '@midnightntwrk/compact-runtime/ledger-9';
 import { checkProofData } from './key-provider.js';
 
 export type Witness<PS> = (context: WitnessContext<any, PS>, ...rest: any[]) => [PS, any];

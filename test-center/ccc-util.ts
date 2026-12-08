@@ -29,7 +29,7 @@ import {
   ModuleThunk,
   createConstructorContext,
   createCircuitContext,
-} from '@midnightntwrk/compact-runtime-v1';
+} from '@midnightntwrk/compact-runtime/ledger-9';
 import { checkProofData } from './key-provider.js';
 import {
   Circuits,

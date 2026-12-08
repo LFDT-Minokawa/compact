@@ -18,7 +18,7 @@
     "lint": "eslint --fix src test"
   },
   "dependencies": {
-    "@midnightntwrk/compact-runtime-v1": "../result/lib/node_modules/@midnightntwrk/compact-runtime-v1",
+    "@midnightntwrk/compact-runtime": "../result/lib/node_modules/@midnightntwrk/compact-runtime",
     "@types/node": "^26.6.6",
     "typescript": "~6.0.2"
   },

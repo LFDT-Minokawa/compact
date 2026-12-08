@@ -49,9 +49,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@midnightntwrk/compact-runtime-v1@link:./.compact-runtime::locator=compact-test-contracts%40workspace%3A.":
+"@midnightntwrk/compact-runtime@link:./.compact-runtime::locator=compact-test-contracts%40workspace%3A.":
   version: 0.0.0-use.local
-  resolution: "@midnightntwrk/compact-runtime-v1@link:./.compact-runtime::locator=compact-test-contracts%40workspace%3A."
+  resolution: "@midnightntwrk/compact-runtime@link:./.compact-runtime::locator=compact-test-contracts%40workspace%3A."
   languageName: node
   linkType: soft
 
@@ -376,7 +376,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "compact-test-contracts@workspace:."
   dependencies:
-    "@midnightntwrk/compact-runtime-v1": "link:./.compact-runtime"
+    "@midnightntwrk/compact-runtime": "link:./.compact-runtime"
     "@noble/curves": "npm:^2.2.0"
     "@noble/hashes": "npm:^2.0.1"
     "@types/node": "npm:^25.5.0"

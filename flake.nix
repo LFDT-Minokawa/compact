@@ -122,8 +122,7 @@
             chown $USER -R node_modules
             chmod u+w -R node_modules
             mkdir -p node_modules/@midnightntwrk
-            cp -r ${self.packages.${system}.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1 node_modules/@midnightntwrk/compact-runtime-v1
-            cp -r ${self.packages.${system}.runtime-v2.package}/lib/node_modules/@midnightntwrk/compact-runtime-v2 node_modules/@midnightntwrk/compact-runtime-v2
+            cp -r ${self.packages.${system}.runtime}/lib/node_modules/@midnightntwrk/compact-runtime node_modules/@midnightntwrk/compact-runtime
             chown $USER -R node_modules
             chmod u+w -R node_modules
           '';
@@ -214,6 +213,11 @@
             dir = "runtime/compact-runtime-v2";
             onchain-runtime-name = "onchain-runtime-v5";
             onchain-runtime = onchain-runtime-v5;
+          };
+
+          packages.runtime = import ./nix/runtime-package.nix {
+            inherit pkgs;
+            inherit (packages) runtime-v1 runtime-v2;
           };
 
           packages.test-center = lib.pretzel-js.mkPackage {
@@ -309,8 +313,7 @@
               cp -r ${packages.runtime-v1.node-modules}/node_modules/. node_modules
               chmod -R +rw node_modules
               mkdir -p node_modules/@midnightntwrk
-              cp -r ${packages.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1 node_modules/@midnightntwrk/compact-runtime-v1
-              cp -r ${packages.runtime-v2.package}/lib/node_modules/@midnightntwrk/compact-runtime-v2 node_modules/@midnightntwrk/compact-runtime-v2
+              cp -r ${packages.runtime}/lib/node_modules/@midnightntwrk/compact-runtime node_modules/@midnightntwrk/compact-runtime
               ./compiler/go
               ./srcMaps/test.sh
             '';
@@ -633,7 +636,7 @@
               packages.zkir-v4-bin
             ];
 
-            COMPACT_RUNTIME_PKG = "${packages.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1";
+            COMPACT_RUNTIME_PKG = "${packages.runtime}/lib/node_modules/@midnightntwrk/compact-runtime";
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
             COMPACT_LIBCRYPTO = libcrypto;
           };

@@ -17,7 +17,7 @@ import { concatBytes, numberToBytesLE } from '@noble/curves/utils.js';
 import {
     CompactTypeBytes,
     MAX_JUBJUB_SCALAR,
-} from '@midnightntwrk/compact-runtime-v1';
+} from '@midnightntwrk/compact-runtime/ledger-9';
 import { expect } from 'vitest';
 
 import type { Contract, PureCircuits } from './.build/contract/index.js';

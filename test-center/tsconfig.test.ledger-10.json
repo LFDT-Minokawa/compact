@@ -2,7 +2,7 @@
     "extends": "./tsconfig.test.json",
     "compilerOptions": {
         "paths": {
-            "@midnightntwrk/compact-runtime-v1": ["../node_modules/@midnightntwrk/compact-runtime-v2/dist/index.d.ts"],
+            "@midnightntwrk/compact-runtime/ledger-9": ["../node_modules/@midnightntwrk/compact-runtime/dist/ledger-10/index.d.ts"],
             "@midnightntwrk/onchain-runtime-v4": ["../node_modules/@midnightntwrk/onchain-runtime-v5/onchain-runtime-v5.d.ts"]
         }
     }

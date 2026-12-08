@@ -6,10 +6,10 @@ Smart contracts in Compact can be executed standalone, e.g. from TypeScript file
 
 Before running `yarn install`, this project needs two things in place:
 
-A Nix build of the runtime — `nix build .#runtime-v1.forPublish` from the
-repo root produces `result/lib/node_modules/@midnightntwrk/compact-runtime-v1`,
+A Nix build of the runtime — `nix build .#runtime` from the
+repo root produces `result/lib/node_modules/@midnightntwrk/compact-runtime`,
 which `package.json` references by relative path. Without this,
-`@midnightntwrk/compact-runtime-v1` cannot be resolved at all.
+`@midnightntwrk/compact-runtime/ledger-9` cannot be resolved at all.
 
 A GitHub Packages auth token in your user-level npm config so yarn can
 fetch `@midnight-ntwrk`-scoped packages — this is where the

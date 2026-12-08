@@ -58,7 +58,7 @@
   ;; Change them when a pin moves to another major.minor.
   (define ledger-9-target
     (make-target "ledger-9"
-      "@midnightntwrk/compact-runtime-v1" runtime-v1-version-string
+      "@midnightntwrk/compact-runtime/ledger-9" runtime-v1-version-string
       "4.0"
       "3.2" 3 1
       "zkir-v3"
@@ -66,7 +66,7 @@
 
   (define ledger-10-target
     (make-target "ledger-10"
-      "@midnightntwrk/compact-runtime-v2" runtime-v2-version-string
+      "@midnightntwrk/compact-runtime/ledger-10" runtime-v2-version-string
       "5.0"
       "4.0" 4 0
       "zkir-v4"

@@ -26,7 +26,7 @@ jobs:
 
       - name: Build lib
         run: |
-          nix build .#runtime-v1.forPublish
+          nix build .#runtime
 
       - name: Setup .npmrc
         run: |

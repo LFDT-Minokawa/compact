@@ -179,7 +179,7 @@ describe('[Smoke] Compiler', () => {
         expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
         expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, [], contractInfoFiles);
         expect(JSON.parse(getFileContent(`${outputDir}/zkir/bar.zkir`)).version).toEqual({ major: 3, minor: 1 });
-        expect(getFileContent(`${outputDir}/contract/index.js`)).toContain("from '@midnightntwrk/compact-runtime-v1';");
+        expect(getFileContent(`${outputDir}/contract/index.js`)).toContain("from '@midnightntwrk/compact-runtime/ledger-9';");
     });
 
     test('should transpile for ledger 10 with --skip-zk and --feature-ledger-10', async () => {
@@ -189,7 +189,7 @@ describe('[Smoke] Compiler', () => {
         expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
         expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, [], contractInfoFiles);
         expect(JSON.parse(getFileContent(`${outputDir}/zkir/bar.zkir`)).version).toEqual({ major: 4, minor: 0 });
-        expect(getFileContent(`${outputDir}/contract/index.js`)).toContain("from '@midnightntwrk/compact-runtime-v2';");
+        expect(getFileContent(`${outputDir}/contract/index.js`)).toContain("from '@midnightntwrk/compact-runtime/ledger-10';");
     });
 
     test('should transpile with --trace-passes', async () => {

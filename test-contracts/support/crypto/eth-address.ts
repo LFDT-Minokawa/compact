@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { Secp256k1Point } from '@midnightntwrk/compact-runtime-v1';
+import type { Secp256k1Point } from '@midnightntwrk/compact-runtime/ledger-9';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 
 // The ethereum/tests key-to-address vectors kept in ./data.

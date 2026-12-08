@@ -1,8 +1,8 @@
 # On-demand ("dev") publish of the Compact toolchain.
 #
 # Purpose
-#   Produce an INSTALLABLE compactc binary + the @midnightntwrk/compact-runtime-v1
-#   and -v2 npm packages for ANY branch/commit, without waiting for a tagged release. Lets
+#   Produce an INSTALLABLE compactc binary + the @midnightntwrk/compact-runtime
+#   npm package for ANY branch/commit, without waiting for a tagged release. Lets
 #   downstream consumers (midnight-js, midnight-node, compact-js, midnight-toolkit)
 #   pin a dev coordinate instead of cloning + Nix-building compactc per CI run.
 #
@@ -12,8 +12,7 @@
 #   - Input `branch` selects the ref to build and publish from.
 #
 # Coordinates produced (stable, pinnable)
-#   - npm:    @midnightntwrk/compact-runtime-v1@<base>-dev.<sha>  (dist-tag `dev`)
-#             @midnightntwrk/compact-runtime-v2@<base>-dev.<sha>  (dist-tag `dev`)
+#   - npm:    @midnightntwrk/compact-runtime@<base>-dev.<sha>  (dist-tag `dev`)
 #             registry https://npm.pkg.github.com/  (scope @midnightntwrk)
 #   - binary: GitHub *prerelease* on this repo, tag `compactc-dev-<sha>`,
 #             assets compactc_dev-<sha>_<arch>.zip
@@ -32,7 +31,7 @@ on:
         required: true
         type: string
       publish_runtime:
-        description: 'Publish @midnightntwrk/compact-runtime-v1 and -v2 to GitHub Packages'
+        description: 'Publish @midnightntwrk/compact-runtime to GitHub Packages'
         required: true
         type: boolean
         default: true
@@ -73,8 +72,7 @@ jobs:
       branch: ${{ inputs.branch }}
       sha: ${{ steps.coord.outputs.sha }}
       bin_tag: ${{ steps.coord.outputs.bin_tag }}
-      runtime_v1_version: ${{ steps.coord.outputs.runtime_v1_version }}
-      runtime_v2_version: ${{ steps.coord.outputs.runtime_v2_version }}
+      runtime_version: ${{ steps.coord.outputs.runtime_version }}
       linux_arm: aarch64-unknown-linux-musl
       linux_x86: x86_64-unknown-linux-musl
       macos_arm: aarch64-darwin
@@ -92,16 +90,12 @@ jobs:
           # Use the full 40-char commit SHA so the coordinate is unambiguous and
           # cannot collide (short SHAs can, in a repo this size).
           SHA="$(git rev-parse HEAD)"
-          # Each runtime package has its own version, so each has its own dev version.
-          RUNTIME_V1_VERSION="$(node -p "require('./runtime/compact-runtime-v1/package.json').version")-dev.${SHA}"
-          RUNTIME_V2_VERSION="$(node -p "require('./runtime/compact-runtime-v2/package.json').version")-dev.${SHA}"
+          RUNTIME_VERSION="$(node -p "require('./runtime/compact-runtime-v1/package.json').version")-dev.${SHA}"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
           echo "bin_tag=dev-${SHA}" >> "$GITHUB_OUTPUT"
-          echo "runtime_v1_version=${RUNTIME_V1_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "runtime_v2_version=${RUNTIME_V2_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "runtime_version=${RUNTIME_VERSION}" >> "$GITHUB_OUTPUT"
           echo "compactc binary tag: dev-${SHA}"
-          echo "compact-runtime-v1 npm version: ${RUNTIME_V1_VERSION}"
-          echo "compact-runtime-v2 npm version: ${RUNTIME_V2_VERSION}"
+          echo "compact-runtime npm version: ${RUNTIME_VERSION}"
 
   build-linux-x86:
     name: Build compactc binary for Linux x86_64 (Intel)
@@ -271,8 +265,8 @@ jobs:
           body: |
             On-demand dev build of the Compact toolchain.
 
+            - Runtime npm: `@midnightntwrk/compact-runtime@${{ needs.setup.outputs.runtime_version }}` (dist-tag `dev`)
             - Source ref: `${{ needs.setup.outputs.branch }}` @ `${{ needs.setup.outputs.sha }}`
-            - Runtime npm: `@midnightntwrk/compact-runtime-v1@${{ needs.setup.outputs.runtime_v1_version }}` and `@midnightntwrk/compact-runtime-v2@${{ needs.setup.outputs.runtime_v2_version }}` (dist-tag `dev`)
 
             Not a supported release. See doc/dev-builds.md for the retention policy.
 
@@ -287,23 +281,11 @@ jobs:
             -F draft=false -F prerelease=true
 
   publish-runtime:
-    name: Publish ${{ matrix.package }} dev npm package
+    name: Publish compact-runtime dev npm package
     if: ${{ inputs.publish_runtime }}
     runs-on: ubuntu-latest
-    strategy:
-      # One package failing to publish does not make the other one wrong.
-      fail-fast: false
-      matrix:
-        include:
-          - package: compact-runtime-v1
-            flake_package: runtime-v1
-            dev_version: ${{ needs.setup.outputs.runtime_v1_version }}
-          - package: compact-runtime-v2
-            flake_package: runtime-v2
-            dev_version: ${{ needs.setup.outputs.runtime_v2_version }}
     env:
-      PACKAGE: ${{ matrix.package }}
-      FLAKE_PACKAGE: ${{ matrix.flake_package }}
+      PACKAGE: compact-runtime
     # npm publish authenticates with the MIDNIGHTCI_PACKAGES_WRITE PAT against the
     # @midnightntwrk scope (a different org than this repo), so GITHUB_TOKEN's
     # packages scope does not apply -- contents:read (for checkout) is sufficient.
@@ -330,12 +312,12 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Build publishable runtime
-        run: nix build ".#$FLAKE_PACKAGE.forPublish" -L
+        run: nix build .#runtime -L
 
       - name: Set dev version and publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
-          DEV_VERSION: ${{ matrix.dev_version }}
+          DEV_VERSION: ${{ needs.setup.outputs.runtime_version }}
         run: |
           set -euo pipefail
           # `forPublish` produces a publish-ready package *directory* (with the

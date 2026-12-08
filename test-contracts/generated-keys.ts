@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url';
 
 // The runtime re-exports its own ledger copy, so keys are read the way the
 // runtime reads them, whatever ledger version it ships.
-import { ContractOperation } from '@midnightntwrk/compact-runtime-v1';
+import { ContractOperation } from '@midnightntwrk/compact-runtime/ledger-9';
 
 type KeyKind = 'prover' | 'verifier';
 

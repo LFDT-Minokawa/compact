@@ -54,7 +54,7 @@ The following flags, if present, affect the compiler's behavior as follows:
 
   --feature-ledger-10 causes the compiler to generate code for ledger 10,
     overriding the default (ledger 9).  The generated contract code imports
-    the compact-runtime-v2 package rather than compact-runtime-v1, its circuits
+    the compact-runtime/ledger-10 entry instead of compact-runtime/ledger-9, its circuits
     are ZKIR version 4 rather than version 3, and its proving keys are created
     by zkir-v4 rather than zkir-v3.  Given with --ledger-version or
     --runtime-version, in either order, it selects the ledger 10 version.

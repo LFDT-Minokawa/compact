@@ -15,7 +15,7 @@
 
 // NOTE: this file is included as a test body inside a describe block by
 // compiler/test.ss; it therefore has access to `contractCode`, `startContract`,
-// `expect`, `test`, and `runtime` (= @midnightntwrk/compact-runtime-v1) without
+// `expect`, `test`, and `runtime` (= @midnightntwrk/compact-runtime/ledger-9) without
 // explicit imports.
 
 const MSG_LEN = 3;

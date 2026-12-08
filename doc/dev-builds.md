@@ -11,7 +11,7 @@ Nix-building compactc on every CI run.
 
 | Artifact          | Coordinate                                                         | Where                                              |
 | ----------------- | ----------------------------------------------------------------- | -------------------------------------------------- |
-| compact-runtime   | `@midnightntwrk/compact-runtime-v1@<base>-dev.<sha>` and `@midnightntwrk/compact-runtime-v2@<base>-dev.<sha>` | GitHub Packages npm, scope `@midnightntwrk`        |
+| compact-runtime   | `@midnightntwrk/compact-runtime@<base>-dev.<sha>` | GitHub Packages npm, scope `@midnightntwrk`        |
 | compactc binary   | release tag `compactc-dev-<sha>` (assets per architecture)        | GitHub prerelease on `LFDT-Minokawa/compact`       |
 
 `<base>` is the current `version` from that package's own `package.json`; `<sha>` is the
@@ -46,11 +46,10 @@ be matched to its coordinate without trusting the filename.
 ## How to consume
 
 Runtime (downstream `package.json`), pin the exact dev version of the runtime the
-contracts were compiled for, `compact-runtime-v1` by default and `compact-runtime-v2`
-under `--feature-ledger-10`:
+contracts were compiled for. Both target entry points ship in that release:
 
 ```jsonc
-"@midnightntwrk/compact-runtime-v1": "0.19.105-dev.<full-commit-sha>"
+"@midnightntwrk/compact-runtime": "0.19.105-dev.<full-commit-sha>"
 ```
 
 with an `.npmrc` mapping the scope to GitHub Packages:

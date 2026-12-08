@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { secp256k1EcdsaRecover } from '@midnightntwrk/compact-runtime-v1';
+import { secp256k1EcdsaRecover } from '@midnightntwrk/compact-runtime/ledger-9';
 
 import type { Contract, PureCircuits } from './.build/contract/index.js';
 import { defineRuntimeTest } from '@test/compact-test';

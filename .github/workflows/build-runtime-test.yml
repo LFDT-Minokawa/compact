@@ -58,3 +58,40 @@ jobs:
       - name: Build and test
         run: |
           nix develop --command bash -c "cd ./$RUNTIME_DIR ; npm run build ; npm run test"
+
+  packed-runtime:
+    name: Load both compiler targets from one npm install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-nix-cache
+        with:
+          attic_token: ${{ secrets.ATTIC_CACHE_TOKEN }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install the tarball and load generated contracts
+        run: |
+          nix build .#runtime -o runtime-result
+          nix build .#compactc -o compiler-result
+          consumer="$(mktemp -d)"
+          artifact="$(npm pack ./runtime-result/lib/node_modules/@midnightntwrk/compact-runtime --pack-destination "$consumer" --silent)"
+          ./compiler-result/bin/compactc --skip-zk examples/counter.compact "$consumer/ledger-9"
+          ./compiler-result/bin/compactc --skip-zk --feature-ledger-10 examples/counter.compact "$consumer/ledger-10"
+          cd "$consumer"
+          echo '{"private":true,"type":"module"}' > package.json
+          npm install --no-audit --no-fund "./$artifact"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import * as root from '@midnightntwrk/compact-runtime';
+          import * as nine from '@midnightntwrk/compact-runtime/ledger-9';
+          import * as ten from '@midnightntwrk/compact-runtime/ledger-10';
+          assert.equal(root, nine);
+          assert.notEqual(nine, ten);
+          for (const target of ['ledger-9', 'ledger-10']) {
+            const { Contract } = await import(`./${target}/contract/index.js`);
+            assert.equal(typeof Contract, 'function');
+          }
+          JS
