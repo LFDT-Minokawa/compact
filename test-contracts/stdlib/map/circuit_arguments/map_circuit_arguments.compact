@@ -1,11 +1,11 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-// 	http://www.apache.org/licenses/LICENSE-2.0
+//  	http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -15,36 +15,37 @@
 
 import CompactStandardLibrary;
 
-export ledger c: Map<Field, Field>;
+export ledger m: Map<Field, Field>;
 
-export circuit reset_to_default(): [] {
-  return c.resetToDefault();
-}
-
+// Map operations take disclosed circuit arguments as keys and values.
 export circuit insert(key: Field, value: Field): [] {
-  return c.insert(disclose(key), disclose(value));
+  m.insert(disclose(key), disclose(value));
 }
 
 export circuit insert_default(key: Field): [] {
-  return c.insertDefault(disclose(key));
-}
-
-export circuit is_empty(): Boolean {
-  return c.isEmpty();
-}
-
-export circuit member(key: Field): Boolean {
-  return c.member(disclose(key));
-}
-
-export circuit remove(key: Field): [] {
-  return c.remove(disclose(key));
-}
-
-export circuit size(): Uint<64> {
-  return c.size();
+  m.insertDefault(disclose(key));
 }
 
 export circuit lookup(key: Field): Field {
-  return c.lookup(disclose(key));
+  return m.lookup(disclose(key));
+}
+
+export circuit member(key: Field): Boolean {
+  return m.member(disclose(key));
+}
+
+export circuit remove(key: Field): [] {
+  m.remove(disclose(key));
+}
+
+export circuit size(): Uint<64> {
+  return m.size();
+}
+
+export circuit is_empty(): Boolean {
+  return m.isEmpty();
+}
+
+export circuit reset_to_default(): [] {
+  m.resetToDefault();
 }
