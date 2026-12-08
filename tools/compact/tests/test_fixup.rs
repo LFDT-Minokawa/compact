@@ -15,6 +15,7 @@
 
 use crate::common::run_command;
 use std::env;
+use std::fs;
 
 mod common;
 
@@ -280,6 +281,76 @@ fn test_compact_fixup_update_uint_ranges_flag() {
         Some("./output/fixup/err_no_compiler_installed.txt"),
         &[],
         Some(1),
+    );
+}
+
+#[test]
+fn test_compact_fixup_feature_ledger_10_flag() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let temp_path = temp_dir.path();
+
+    run_command(
+        &[
+            "--directory",
+            &format!("{}", temp_path.display()),
+            "fixup",
+            "--feature-ledger-10",
+            "test.compact",
+        ],
+        None,
+        None,
+        Some("./output/fixup/err_no_compiler_installed.txt"),
+        &[],
+        Some(1),
+    );
+}
+
+/// `compact fixup --feature-ledger-10` passes the flag on to `fixup-compact`,
+/// which here is a script that records its arguments and prints the file.
+#[cfg(unix)]
+#[test]
+fn test_compact_fixup_feature_ledger_10_is_forwarded() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp_dir = tempfile::tempdir().unwrap();
+    let temp_path = temp_dir.path();
+
+    let bin_dir = temp_path.join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    let fixup_compact = bin_dir.join("fixup-compact");
+    let arguments = temp_path.join("arguments");
+    fs::write(
+        &fixup_compact,
+        format!(
+            "#!/bin/sh\necho \"$@\" > '{}'\nfor file; do :; done\ncat \"$file\"\n",
+            arguments.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&fixup_compact, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let source = temp_path.join("test.compact");
+    fs::write(&source, "export circuit f(): [] {}\n").unwrap();
+
+    run_command(
+        &[
+            "--directory",
+            &format!("{}", temp_path.display()),
+            "fixup",
+            "--check",
+            "--feature-ledger-10",
+            &format!("{}", source.display()),
+        ],
+        None,
+        None,
+        None,
+        &[],
+        Some(0),
+    );
+
+    assert_eq!(
+        fs::read_to_string(&arguments).unwrap(),
+        format!("--feature-ledger-10 {}\n", source.display())
     );
 }
 

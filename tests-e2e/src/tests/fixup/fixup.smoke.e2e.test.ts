@@ -14,7 +14,7 @@
 // limitations under the License.
 
 import { Result } from 'execa';
-import { describe, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import {
     Arguments,
     createTempFolder,
@@ -23,6 +23,7 @@ import {
     fixup,
     FIXUP_HELP_REGEX,
     fixupManualPage,
+    getFileContent,
     buildPathTo,
     isMacOS,
     VERSION_REGEX,
@@ -62,6 +63,16 @@ describe('[Smoke] Fixup', () => {
         const result: Result = await fixup([Arguments.LANGUAGE_VERSION]);
 
         expectCommandResult(result).toBeSuccess('', VERSION_REGEX);
+    });
+
+    test('should fix up a contract for ledger 10 with --feature-ledger-10', async () => {
+        const outputDir = createTempFolder();
+        const fixedContract = `${outputDir}/fixed.compact`;
+
+        const result: Result = await fixup([Arguments.FEATURE_LEDGER_10, CONTRACT_NO_ERRORS, fixedContract]);
+
+        expectCommandResult(result).toBeSuccess('', '');
+        expect(getFileContent(fixedContract)).toContain('export ledger c: Counter;');
     });
 
     test('should throw single line error with --vscode', async () => {

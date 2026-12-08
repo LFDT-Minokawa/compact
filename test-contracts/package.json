@@ -13,7 +13,7 @@
     },
     "license": "Apache-2.0",
     "dependencies": {
-        "@midnight-ntwrk/compact-runtime": "link:./.compact-runtime"
+        "@midnightntwrk/compact-runtime-v1": "link:./.compact-runtime"
     },
     "devDependencies": {
         "@noble/curves": "^2.2.0",

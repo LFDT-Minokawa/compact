@@ -43,6 +43,10 @@ The following flags, if present, affect the tool's behavior as follows:
 
   --language-version prints the language version and exits.
 
+  --feature-ledger-10 causes the tool to treat the program as one written for
+    ledger 10, overriding the default (ledger 9): it uses ledger 10's standard
+    library, ledger operations and table of renamed identifiers.
+
   --vscode causes error messages to be printed on a single line so they are
     rendered properly within the VS Code extension for Compact.
 
@@ -78,6 +82,7 @@ The following flags, if present, affect the tool's behavior as follows:
     [((flags [(--help) $ (begin (print-help) (exit))]
              [(--version) $ (begin (print-compiler-version) (exit))]
              [(--language-version) $ (begin (print-language-version) (exit))]
+             [(--feature-ledger-10)]
              [(--vscode)]
              [(--update-Uint-ranges)]
              [(--compact-path) (string search-list)]
@@ -88,7 +93,8 @@ The following flags, if present, affect the tool's behavior as follows:
      (check-pathname source-pathname)
      (when target-pathname (check-pathname target-pathname))
      (handle-exceptions ?--vscode
-       (let ([s (parameterize ([update-Uint-ranges ?--update-Uint-ranges]
+       (let ([s (parameterize ([feature-ledger-10 ?--feature-ledger-10]
+                               [update-Uint-ranges ?--update-Uint-ranges]
                                [relative-path (path-parent source-pathname)]
                                [compact-path (if ?--compact-path (split-search-path search-list) (compact-path))]
                                [trace-search ?--trace-search]

@@ -31,6 +31,7 @@ pub async fn fixup_file(
     bin: &Path,
     check: bool,
     source: PathBuf,
+    feature_ledger_10: bool,
     update_uint_ranges: bool,
     vscode: bool,
 ) -> Result<(PathBuf, &'static str, FixupStatus)> {
@@ -40,6 +41,9 @@ pub async fn fixup_file(
 
     let mut command = tokio::process::Command::new(bin);
 
+    if feature_ledger_10 {
+        command.arg("--feature-ledger-10");
+    }
     if update_uint_ranges {
         command.arg("--update-Uint-ranges");
     }
