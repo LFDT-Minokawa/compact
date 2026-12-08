@@ -1721,7 +1721,7 @@ the contract's state to be initialized first. These operations are
 - some ledger ADT operations (see [ledger data type documentation](ledger-adt)
   for operations marked as `It cannot be called in a contract's constructor.`)
 - some native witnesses defined in Compact's standard library (see
-  [Compact standard library](compact-standard-library) for operations marked as
+  [Compact standard library](api/CompactStandardLibrary/exports.md) for operations marked as
   `It cannot be called in a contract's constructor.`).
 
 ## Circuit definitions
@@ -3309,7 +3309,7 @@ Each assertion is checked at run time and constrained in-circuit.
 
 Events are emitted via the form `emit(`*e*`)` where *e* is an expression whose
 type is a standard event type.
-[The Compact standard library](compact-standard-library) provides detailed
+[The Compact standard library](api/CompactStandardLibrary/exports.md) provides detailed
 descriptions of the standard event types.
 
 The type of every `emit` form is `[]`.

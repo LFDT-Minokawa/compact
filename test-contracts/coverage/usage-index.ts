@@ -43,12 +43,19 @@ const TEST_ROOT = path.dirname(COVERAGE_DIR);
 const REPO_ROOT = path.dirname(TEST_ROOT);
 const OUTPUT_PATH = path.join(COVERAGE_DIR, 'usage.md');
 
-/** The fixtures are compiled for ledger 9, so no other ledger's files are indexed. */
+/** The fixtures are compiled for ledger 9, so no other ledger's directory is indexed. */
 const COMPILER_DIRECTORY = path.join(REPO_ROOT, 'compiler');
 const LEDGER_DIRECTORY = path.join(COMPILER_DIRECTORY, 'ledger-9');
-const inAnotherLedgerDirectory = (file: string): boolean =>
-    path.relative(COMPILER_DIRECTORY, file).startsWith('ledger-') &&
-    !file.startsWith(LEDGER_DIRECTORY + path.sep);
+const inAnotherLedgerDirectory = (file: string): boolean => {
+    const [directory, ...below] = path
+        .relative(COMPILER_DIRECTORY, file)
+        .split(path.sep);
+    return (
+        below.length > 0 &&
+        directory.startsWith('ledger-') &&
+        directory !== path.basename(LEDGER_DIRECTORY)
+    );
+};
 
 const COMPACT_LIBRARIES: readonly string[] = [
     'standard-library.compact',

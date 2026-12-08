@@ -15,7 +15,7 @@
 
 #!chezscheme
 
-(define-pass print-zkir-v3 : Lzkir (ir) -> Lzkir ()
+(define-pass print-zkir : Lzkir (ir) -> Lzkir ()
   (definitions
     (define (alignment-atom->alist atom)
       (nanopass-case (Lflattened Alignment) atom

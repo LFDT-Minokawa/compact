@@ -543,6 +543,7 @@ async fn fixup(cfg: &CommandLineArguments, command: &FixupCommand) -> Result<()>
 
     let bin = Arc::new(bin);
     let check_mode = command.check;
+    let feature_ledger_10 = command.feature_ledger_10;
     let update_uint_ranges = command.update_uint_ranges;
     let vscode = command.vscode;
 
@@ -553,13 +554,29 @@ async fn fixup(cfg: &CommandLineArguments, command: &FixupCommand) -> Result<()>
             for path in fixup::compact_files_excluding_gitignore(&path) {
                 let bin = Arc::clone(&bin);
                 join_set.spawn(async move {
-                    fixup_file(&bin, check_mode, path, update_uint_ranges, vscode).await
+                    fixup_file(
+                        &bin,
+                        check_mode,
+                        path,
+                        feature_ledger_10,
+                        update_uint_ranges,
+                        vscode,
+                    )
+                    .await
                 });
             }
         } else {
             let bin = Arc::clone(&bin);
             join_set.spawn(async move {
-                fixup_file(&bin, check_mode, path, update_uint_ranges, vscode).await
+                fixup_file(
+                    &bin,
+                    check_mode,
+                    path,
+                    feature_ledger_10,
+                    update_uint_ranges,
+                    vscode,
+                )
+                .await
             });
         }
     }

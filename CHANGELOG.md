@@ -69,6 +69,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Contracts compiled with the flag need a ledger 10 network and its proof
   server.**
 
+- `fixup-compact` takes `--feature-ledger-10` as well, and treats the program
+  as one written for ledger 10: it uses ledger 10's standard library, ledger
+  operations and table of renamed identifiers.  `compact fixup` passes the flag
+  on.  `format-compact` needs no flag, because it does not read the standard
+  library.
+
 - `@midnightntwrk/compact-runtime-v2` is the Compact runtime for ledger 10,
   built on `@midnightntwrk/onchain-runtime-v5`.  It has the API of
   `@midnightntwrk/compact-runtime-v1`.
