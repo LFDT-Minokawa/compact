@@ -848,7 +848,7 @@
           (demand-unique-local-name! "T")
           (demand-unique-local-name! "W")
           (fluid-let ([exported-type-ht (make-hashtable symbol-hash eq?)])
-            (display-string "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';\n")
+            (printf "import type * as __compactRuntime from '~a';\n" (target-runtime-package (current-target)))
             (print-exported-types xpelt*)
             (newline)
             (display-string "export type Witnesses<PS> = {\n")
@@ -934,8 +934,8 @@
 
     (module (print-contract.js)
       (define (print-contract-header)
-        (display-string "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';\n")
-        (printf "__compactRuntime.checkRuntimeVersion('~a');\n" runtime-version-string)
+        (printf "import * as __compactRuntime from '~a';\n" (target-runtime-package (current-target)))
+        (printf "__compactRuntime.checkRuntimeVersion('~a');\n" (target-runtime-version (current-target)))
         (display-string "\n"))
 
       (define (print-contract-descriptors src descriptor-id* type*)

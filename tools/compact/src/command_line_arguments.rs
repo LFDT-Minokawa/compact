@@ -258,6 +258,10 @@ pub struct FixupCommand {
     #[clap(short, long)]
     pub check: bool,
 
+    /// Treat inputs as programs for ledger 10 instead of ledger 9
+    #[clap(long = "feature-ledger-10")]
+    pub feature_ledger_10: bool,
+
     /// Adjust Uint range endpoints
     #[clap(long = "update-Uint-ranges")]
     pub update_uint_ranges: bool,

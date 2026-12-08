@@ -18,7 +18,7 @@ import {
   createConstructorContext,
   WitnessContext,
   dummyContractAddress,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { Contract, Witnesses, Maybe, Ledger } from '../gen/contract/index.js';
 
 // handle private state

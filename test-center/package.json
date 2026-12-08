@@ -12,12 +12,13 @@
   "author": "IOG",
   "license": "Apache-2.0",
   "nixDependencies": [
-    "@midnightntwrk/zkir-v3"
+    "@midnightntwrk/zkir-v3",
+    "@midnightntwrk/zkir-v4"
   ],
   "devDependencies": {
     "glob": "^14.0.6",
     "typescript": "^6.0.3",
     "vite": "^8.3.8",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.1"
   }
 }
