@@ -1850,7 +1850,7 @@ the contract's state to be initialized first. These operations are
 - some ledger ADT operations (see [ledger data type documentation](ledger-adt)
   for operations marked as `It cannot be called in a contract's constructor.`)
 - some native witnesses defined in Compact's standard library (see
-  [Compact standard library](compact-standard-library) for operations marked as
+  [Compact standard library](api/CompactStandardLibrary/exports.md) for operations marked as
   `It cannot be called in a contract's constructor.`).
 
 ## Circuit definitions
@@ -3532,7 +3532,7 @@ Each assertion is checked at run time and constrained in-circuit.
 
 Events are emitted via the form `emit(`*e*`)` where *e* is an expression whose
 type is a standard event type.
-[The Compact standard library](compact-standard-library) provides detailed
+[The Compact standard library](api/CompactStandardLibrary/exports.md) provides detailed
 descriptions of the standard event types.
 
 The type of every `emit` form is `[]`.
@@ -3773,8 +3773,10 @@ of their declared types.
 Wherever the type parameter `PS` appears, the TypeScript use site should
 supply the type of the contract's private state.
 
-References to `runtime` refer to the `@midnight-ntwrk/compact-runtime` library, which
+References to `runtime` refer to the `@midnightntwrk/compact-runtime-v1` library, which
 all contracts depend upon and which implements key built-in behaviors.
+A contract compiled with `--feature-ledger-10` depends instead upon
+`@midnightntwrk/compact-runtime-v2`, which has the same API.
 The `runtime` types mentioned here are described
 in [Compact runtime API](/api-reference/compact-runtime).
 

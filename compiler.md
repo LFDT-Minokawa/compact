@@ -112,7 +112,7 @@ and the remaining passes are defined in
 [compiler/typescript-passes.ss](./compiler/typescript-passes.ss),
 [compiler/circuit-passes.ss](./compiler/circuit-passes.ss),
 and
-[compiler/zkir-v3-passes.ss](./compiler/zkir-v3-passes.ss).
+[compiler/zkir-passes.ss](./compiler/zkir-passes.ss).
 
 As implied by the existence of two final passes, there are actually two
 paths through the compiler, one leading from `parse-file` to `print-typescript`
@@ -122,7 +122,7 @@ and analysis-passes.ss).
 The path from there to `print-typescript` is short, just a couple of passes
 including `print-typescript` in typescript-passes.ss.
 The other path, to `print-zkir` is longer and more involved and includes the
-passes in circuit-passes.ss and zkir-v3-passes.ss.
+passes in circuit-passes.ss and zkir-passes.ss.
 
 There is actually a third final pass, `save-contract-info.ss`, that runs after
 the front-end and analysis passes.
@@ -138,6 +138,31 @@ purposes.
 The driver for the compiler can be found in [compiler/compactc.ss](./compiler/compactc.ss),
 which processes command-line argument and uses entry points in
 [compiler/passes.ss](./compiler/passes.ss) to run the passes.
+
+The compiler generates code for a *target*: a Compact runtime package, the
+on-chain runtime that package is built on, and a ZKIR version.
+There is one target for each supported ledger, defined in
+[compiler/target.ss](./compiler/target.ss): the target for ledger 9 is the
+default, and `--feature-ledger-10` selects the target for ledger 10.
+The target reaches the passes in two ways, and no pass tests the flag itself.
+
+Some passes read a field of the current target.
+`print-typescript` takes the name and version of the runtime package,
+`print-zkir` takes the ZKIR version, `save-manifest` and `save-contract-info`
+take the versions they record, and the driver takes the name of the
+key-generation binary.
+
+The definitions the passes work from are the current target's.
+Each ledger has its own standard library, ledger ADTs, native declarations and
+tables of renamed identifiers, in [compiler/ledger-9](./compiler/ledger-9) and
+[compiler/ledger-10](./compiler/ledger-10).
+`expand-modules-and-types` reads the standard library, and every pass that
+looks up a ledger operation, a native or a renamed identifier gets the current
+target's, through [compiler/ledger.ss](./compiler/ledger.ss),
+[compiler/natives.ss](./compiler/natives.ss) and
+[compiler/aliases.ss](./compiler/aliases.ss).
+So the output for the two targets differs in those fields and wherever the
+two ledgers' definitions differ.
 
 The intermediate languages and passes are described in the remaining sections
 of this document.
@@ -992,7 +1017,7 @@ top to bottom (left to right) and handles each kind of program element as follow
          [standard-library.ss](./compiler/standard-library.ss) and precompiled
          Lpreexpand records (specifically `define-adt` forms) produced by syntactic
          abstractions in [ledger.ss](./compiler/ledger.ss) from the ADT descriptions
-         in [midnight-ledger.ss](./compiler/midnight-ledger.ss) and proceeds to step
+         in [midnight-ledger.ss](./compiler/ledger-9/midnight-ledger.ss) and proceeds to step
          2 with `R`.  If `M` is not the name of the standard library, the compiler
          proceeds with step 1c.
 

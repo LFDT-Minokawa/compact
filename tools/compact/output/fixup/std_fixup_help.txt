@@ -22,6 +22,9 @@ Options:
           [env: COMPACT_DIRECTORY=]
           [default: [COMPACT_DIR]]
 
+      --feature-ledger-10
+          Treat inputs as programs for ledger 10 instead of ledger 9
+
       --update-Uint-ranges
           Adjust Uint range endpoints
 

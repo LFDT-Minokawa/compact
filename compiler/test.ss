@@ -100,6 +100,7 @@ groups than for single tests.
         (utils)
         (field)
         (json)
+        (target)
         (runtime-version)
         (language-version)
         (compiler-version))
@@ -705,6 +706,45 @@ groups than for single tests.
            #t)]))
     (indirect-export >output-file condition!)
 
+    ;; Expected output is written as the default target produces it.  For another target
+    ;; the same test produces the same output except for the ZKIR version, the runtime
+    ;; package and the standard library's path, so (retarget from to line) rewrites those
+    ;; three in line.  An expected line is retargeted to the current target before the
+    ;; comparison, and an actual line back to the default before it is printed, so what is
+    ;; printed can replace the expected output.
+    (module (default-target retarget)
+      (define default-target (parameterize ([feature-ledger-10 #f]) (current-target)))
+      (define (zkir-version target)
+        (format "\"version\": { \"major\": ~d, \"minor\": ~d }"
+          (target-zkir-ir-major target)
+          (target-zkir-ir-minor target)))
+      (define (runtime-import target)
+        (format "from '~a';" (target-runtime-package target)))
+      (define (standard-library target)
+        (format "\"compiler/~a/standard-library.compact\"" (target-name target)))
+      (define (replace-substring str old new)
+        (let ([n (string-length str)] [m (string-length old)])
+          (define (match? i)
+            (let loop ([j 0])
+              (or (fx= j m)
+                  (and (char=? (string-ref str (fx+ i j)) (string-ref old j))
+                       (loop (fx+ j 1))))))
+          (let loop ([i 0])
+            (cond
+              [(fx> (fx+ i m) n) str]
+              [(match? i) (string-append (substring str 0 i) new (substring str (fx+ i m) n))]
+              [else (loop (fx+ i 1))]))))
+      (define (retarget from to line)
+        (if (eq? from to)
+            line
+            (replace-substring
+              (replace-substring
+                (replace-substring line (zkir-version from) (zkir-version to))
+                (runtime-import from)
+                (runtime-import to))
+              (standard-library from)
+              (standard-library to)))))
+
     (define ($output-file bfp efp path k)
       (lambda (pass-name pretty-formats x)
         (if (condition? x)
@@ -717,17 +757,20 @@ groups than for single tests.
                                   (newline)))])
                          (set! negative-feedback* (cons feedback negative-feedback*))
                          #f)])
-              (let ([line* (and k (if (and (string? k) (file-exists? k))
-                                      (file->lines k)
-                                      k))]
-                    [line^* (and (file-exists? path) (file->lines path))])
+              (let ([line* (and k (map (lambda (line) (retarget default-target (current-target) line))
+                                       (if (and (string? k) (file-exists? k))
+                                           (file->lines k)
+                                           k)))]
+                    [line^* (and (file-exists? path) (file->lines path))]
+                    [target (current-target)])
                 (let ([feedback
                        (make-feedback bfp efp
                          (lambda ()
                            (if line^*
                                (if (null? line^*)
                                    (printf "(output-file ~s '())\n" path)
-                                   (printf "(output-file ~s\n  '(~{\n    ~s~}))\n" path line^*))
+                                   (printf "(output-file ~s\n  '(~{\n    ~s~}))\n" path
+                                     (map (lambda (line) (retarget target default-target line)) line^*)))
                                (printf "(output-file ~s #f)\n" path))))])
                   (if (equal? line^* line*)
                       (begin
@@ -793,7 +836,7 @@ groups than for single tests.
                   (for-each
                     (lambda (s) (put-string javascript-op s))
                     '(
-                      "import * as runtime from '@midnight-ntwrk/compact-runtime';\n"
+                      "import * as runtime from '@midnightntwrk/compact-runtime-v1';\n"
                       "import { secp256k1 } from '@noble/curves/secp256k1.js';\n"
                       "import { p256 } from '@noble/curves/nist.js';\n"
                       "import { ed25519 } from '@noble/curves/ed25519.js';\n"
@@ -859,13 +902,13 @@ groups than for single tests.
           (close-output-port javascript-op)
           (let ([t (current-time)])
             (printf "\\\\\\\\ Starting ~s.\n" 'run-javascript)
-            (let-values ([(stdout stderr) (shell (format "exec test-center/run-test ~a" javascript-fn))])
+            (let-values ([(stdout stderr) (shell (format "exec test-center/run-test ~a ~a" javascript-fn (target-name (current-target))))])
               (let ([t (time-difference (current-time) t)])
                 (let ([success? (and (equal? stdout "success\n") (equal? stderr ""))])
                   (unless success?
                     (let () (import (go)) (failed #t))
-                    (printf "test 1 failed: 'run-test ~a' produced:\n~a~a"
-                            javascript-fn stderr stdout))
+                    (printf "test 1 failed: 'run-test ~a ~a' produced:\n~a~a"
+                            javascript-fn (target-name (current-target)) stderr stdout))
                   (printf "//// Completed ~s with ~s/~s passing in ~,2fs.\n"
                           'run-javascript
                           (if success? 1 0)
@@ -924,7 +967,12 @@ groups than for single tests.
     )
 
   (test
-    "compiler/standard-library.compact"
+    "compiler/ledger-9/standard-library.compact"
+    (succeeds)
+    )
+
+  (test
+    "compiler/ledger-10/standard-library.compact"
     (succeeds)
     )
 
@@ -35902,6 +35950,9 @@ groups than for single tests.
 
   )
 
+;;; save-contract-info writes the runtime version, which the target determines, so its
+;;; tests are run once for each target.
+(with-parameter-values ([feature-ledger-10 #f #t])
 (run-tests save-contract-info
   (test-group
     ((create-file "AuthCell.compact"
@@ -37733,7 +37784,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -37801,7 +37852,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -37845,7 +37896,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"set\","
@@ -37992,7 +38043,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -38077,7 +38128,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -38137,7 +38188,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -39577,7 +39628,7 @@ groups than for single tests.
         ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
         ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
         ,(format "  \"language-version\": \"~a\"," language-version-string)
-        ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+        ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
         "  \"circuits\": ["
         "    {"
         "      \"name\": \"one_foo\","
@@ -40145,7 +40196,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -40177,6 +40228,7 @@ groups than for single tests.
          "  ]"
          "}"))
      ))
+)
 )
 
 (run-tests drop-ledger-runtime
@@ -51504,7 +51556,10 @@ groups than for single tests.
     )
 )
 
-(run-tests print-zkir-v3
+;;; The tests from here on look at or run the generated ZKIR and JavaScript, so they are
+;;; run once for each target.
+(with-parameter-values ([feature-ledger-10 #f #t])
+(run-tests print-zkir
   (test
     "examples/tiny.compact"
     (output-file "compiler/testdir/zkir/public_key.zkir" #f)
@@ -60802,7 +60857,7 @@ groups than for single tests.
   )
 
 (parameterize ([no-communications-commitment #t])
-(run-tests print-zkir-v3
+(run-tests print-zkir
   (test
     '(
       "ledger forceProof: Boolean;"
@@ -62214,7 +62269,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -62279,7 +62334,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"hello\","
@@ -62566,7 +62621,7 @@ groups than for single tests.
                  (safe-cast (tfield (field-native)) (tunsigned 1) 1))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -62658,7 +62713,7 @@ groups than for single tests.
                  (safe-cast (tfield (field-native)) (tunsigned 1) 1))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -62759,7 +62814,7 @@ groups than for single tests.
                    (safe-cast (tunsigned 64) (tunsigned 2) 2)))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -62880,7 +62935,7 @@ groups than for single tests.
                      2)))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -65474,7 +65529,7 @@ groups than for single tests.
     "examples/tiny.compact"
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Maybe<T> = { is_some: boolean; value: T };"
         ""
@@ -65527,8 +65582,8 @@ groups than for single tests.
     ; lines to avoid hard-coding a specific runtime version string into the test
     (output-file "compiler/testdir/contract/index.js"
       `(
-        "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
-         ,(format "__compactRuntime.checkRuntimeVersion('~a');" runtime-version-string)
+        "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
+         ,(format "__compactRuntime.checkRuntimeVersion('~a');" (target-runtime-version (current-target)))
         ""
         "const _descriptor_0 = __compactRuntime.CompactTypeField;"
         ""
@@ -66182,7 +66237,7 @@ groups than for single tests.
         "  \"version\": 3,"
         "  \"file\": \"index.js\","
         "  \"sourceRoot\": \"../src/\","
-        "  \"sources\": [\"examples/tiny.compact\", \"compiler/standard-library.compact\"],"
+        "  \"sources\": [\"examples/tiny.compact\", \"compiler/ledger-9/standard-library.compact\"],"
         "  \"names\": [],"
         "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\""
         "}"))
@@ -66602,7 +66657,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Q<a> = { x: a[]; y: bigint };"
         ""
@@ -66667,7 +66722,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Q<a> = { x: a[]; y: bigint };"
         ""
@@ -66725,7 +66780,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -66789,7 +66844,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Maybe<T> = { is_some: boolean; value: T };"
         ""
@@ -67541,7 +67596,7 @@ groups than for single tests.
         ))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -67847,7 +67902,7 @@ groups than for single tests.
         ))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -68531,7 +68586,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type key_type = {  };"
         ""
@@ -69232,7 +69287,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Commitment<A> = { value: bigint };"
         ""
@@ -76652,7 +76707,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -76710,7 +76765,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -76771,7 +76826,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -76831,7 +76886,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -76891,7 +76946,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type S = { x: T };"
         ""
@@ -76976,7 +77031,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U16 = bigint;"
         ""
@@ -78125,7 +78180,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type UX = bigint;"
         ""
@@ -79631,7 +79686,7 @@ groups than for single tests.
           ())))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type S = { F: bigint };"
         ""
@@ -79675,8 +79730,8 @@ groups than for single tests.
     ; lines to avoid hard-coding a specific runtime version string into the test
     (output-file "compiler/testdir/contract/index.js"
       `(
-        "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
-         ,(format "__compactRuntime.checkRuntimeVersion('~a');" runtime-version-string)
+        "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
+         ,(format "__compactRuntime.checkRuntimeVersion('~a');" (target-runtime-version (current-target)))
         ""
         "const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);"
         ""
@@ -81568,7 +81623,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type JubjubScalar = bigint;"
         ""
@@ -86234,7 +86289,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Spam = bigint;"
         ""
@@ -87076,3 +87131,64 @@ groups than for single tests.
 )
 
 (run-javascript)
+)
+
+;;; What a target determines, written out for each target.  The expected output above is
+;;; retargeted by the test driver from the targets' own fields, so it cannot tell that a
+;;; field is wrong; these tests can.  The runtime version is each package's own, which
+;;; tells the two targets apart only while the packages' versions differ.
+(define (output-has-lines? path . line*)
+  (let ([actual* (call-with-port (open-input-file path)
+                   (lambda (ip)
+                     (let f ()
+                       (let ([line (get-line ip)])
+                         (if (eof-object? line) '() (cons line (f)))))))])
+    (andmap (lambda (line) (and (member line actual*) #t)) line*)))
+
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "export circuit bump(): [] { n.increment(1); }"
+      )
+    (custom-check
+      (lambda (pass-name x)
+        (and (output-has-lines? "compiler/testdir/zkir/bump.zkir"
+               "  \"version\": { \"major\": 3, \"minor\": 1 },")
+             (output-has-lines? "compiler/testdir/contract/index.js"
+               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
+               (format "__compactRuntime.checkRuntimeVersion('~a');" runtime-v1-version-string))
+             (output-has-lines? "compiler/testdir/contract/index.d.ts"
+               "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';")
+             (output-has-lines? "compiler/testdir/compiler/contract-manifest.json"
+               (format "  \"runtime-version\": \"~a\"," runtime-v1-version-string)
+               "  \"onchain-runtime-version\": \"4.0\","
+               "  \"zkir-version\": \"3.2\","))))
+    )
+)
+
+(parameterize ([feature-ledger-10 #t])
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "export circuit bump(): [] { n.increment(1); }"
+      )
+    (custom-check
+      (lambda (pass-name x)
+        (and (output-has-lines? "compiler/testdir/zkir/bump.zkir"
+               "  \"version\": { \"major\": 4, \"minor\": 0 },")
+             (output-has-lines? "compiler/testdir/contract/index.js"
+               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';"
+               (format "__compactRuntime.checkRuntimeVersion('~a');" runtime-v2-version-string))
+             (output-has-lines? "compiler/testdir/contract/index.d.ts"
+               "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';")
+             (output-has-lines? "compiler/testdir/compiler/contract-manifest.json"
+               (format "  \"runtime-version\": \"~a\"," runtime-v2-version-string)
+               "  \"onchain-runtime-version\": \"5.0\","
+               "  \"zkir-version\": \"4.0\","))))
+    )
+)
+)
