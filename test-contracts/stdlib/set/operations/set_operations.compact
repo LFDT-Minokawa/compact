@@ -1,0 +1,38 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger s: Set<Field>;
+
+// insert, remove and resetToDefault change what member, size and isEmpty report.
+export circuit set_operations(): [] {
+  s.remove(0 as Field);
+  assert(s.isEmpty(), "removing from an empty set leaves it empty");
+  assert(s.size() == 0, "initial size is 0");
+  s.insert(0 as Field);
+  assert(s.size() == 1, "size after first insert is 1");
+  assert(s.member(0 as Field), "0 is a member after insert");
+  s.insert(1 as Field);
+  assert(s.size() == 2, "size after second insert is 2");
+  assert(s.member(1 as Field), "1 is a member after insert");
+  s.remove(0 as Field);
+  assert(s.size() == 1, "size after remove is 1");
+  assert(!s.member(0 as Field), "0 is not a member after remove");
+  assert(s.member(1 as Field), "1 is still a member after removing 0");
+  s.resetToDefault();
+  assert(s.size() == 0, "size after reset is 0");
+  assert(s.isEmpty(), "set is empty after reset");
+}

@@ -17,7 +17,6 @@ import CompactStandardLibrary;
 
 // ledger types and method calls, excluding the typescript methods
 
-export ledger set: Set<QualifiedShieldedCoinInfo>;
 export ledger maps: Map<Field, QualifiedShieldedCoinInfo>;
 export ledger list: List<QualifiedShieldedCoinInfo>;
 
@@ -37,14 +36,6 @@ export circuit foo() : [] {
     kernel.balanceLessThan(default<Either<Bytes<32>, Bytes<32>>>, default<Uint<64>>);
     kernel.balanceGreaterThan(default<Either<Bytes<32>, Bytes<32>>>, default<Uint<64>>);
 
-
-    set.insert(default<QualifiedShieldedCoinInfo>);
-    set.insertCoin(default<ShieldedCoinInfo>, default<Either<ZswapCoinPublicKey, ContractAddress>>);
-    set.isEmpty();
-    set.member(default<QualifiedShieldedCoinInfo>);
-    set.remove(default<QualifiedShieldedCoinInfo>);
-    set.resetToDefault();
-    set.size();
 
     maps.insert(1 as Field, default<QualifiedShieldedCoinInfo>);
     maps.insertCoin(1 as Field, default<ShieldedCoinInfo>, default<Either<ZswapCoinPublicKey, ContractAddress>>);

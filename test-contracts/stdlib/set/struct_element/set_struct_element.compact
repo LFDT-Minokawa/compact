@@ -1,11 +1,11 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-// 	http://www.apache.org/licenses/LICENSE-2.0
+//  	http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -15,28 +15,16 @@
 
 import CompactStandardLibrary;
 
-export ledger c: Set<Field>;
-
-export circuit reset_to_default(): [] {
-  return c.resetToDefault();
+export enum Names {
+  bill,
+  sally,
+  fred,
+  george
 }
 
-export circuit insert(value: Field): [] {
-  return c.insert(disclose(value));
+export struct Structure {
+  a: Names;
 }
 
-export circuit is_empty(): Boolean {
-  return c.isEmpty();
-}
-
-export circuit member(value: Field): Boolean {
-  return c.member(disclose(value));
-}
-
-export circuit remove(value: Field): [] {
-  return c.remove(disclose(value));
-}
-
-export circuit size(): Uint<64> {
-  return c.size();
-}
+// A Set ledger field can hold struct elements.
+export ledger s: Set<Structure>;
