@@ -953,27 +953,20 @@
     ;; [context, effects, state]
     ((idx [cached f-cached] [pushPath #t] [path f])
      ;; [context, effects, path, [counter, map]]
-     (idx [cached #f] [pushPath #t] [path (list (align 1 1))])
-     (push [storage #f] [value (state-value 'cell key)])
+     (idx [cached #f] [pushPath #t] [path (list (align 1 1) key)])
+     ;; [context, effects, path, [counter, map], 1, map, key, number or null]
+     (dup [n 0])
+     (type)
+     (neg)
+     ;; [context, effects, path, [counter, map], 1, map, key, number or null, 1 if present or 0 if absent]
+     (branch [skip 3])
+     ;; absent: replace null with the counter
+     (pop)
      ;; [context, effects, path, [counter, map], 1, map, key]
-     (dup [n 1])
-     (dup [n 1])
-     (member)
-     ;; [context, effects, path, [counter, map], 1, map, key, present]
-     (branch [skip 4])
-     ;; absent: number the key with the counter
      (dup [n 3])
      (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
-     ;; [context, effects, path, [counter, map], 1, map, key, counter]
-     (ins [cached #f] [n 1])
-     ;; [context, effects, path, [counter, map], 1, map']
-     ;; The copy stands in for the key that the present case discards below.
-     (dup [n 0])
-     ;; present: [context, effects, path, [counter, map], 1, map, key]
-     (pop)
-     ;; [context, effects, path, [counter, map], 1, map] or [..., 1, map']
-     (ins [cached #t] [n 1])
-     ;; [context, effects, path, [counter, map]] or [counter, map']
+     ;; [context, effects, path, [counter, map], 1, map, key, number or counter]
+     (ins [cached #t] [n 2])
      (ins [cached #t] [n (length f)])))
      ;; [context, effects, state]
   (function update increment (allowed-in-constructor #t) ([amount Uint16]) Void

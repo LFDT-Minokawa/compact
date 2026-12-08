@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its insertion.
   Inserting an element that is not already in the set via `insert` advances the
   counter by one and via `insertWithoutAdvancing` leaves the counter unchanged.
-  The latter should be used when keys should receive unique numbers, and the former
+  The former should be used when keys should receive unique numbers, and the latter
   should be used to allow keys to receive the same numbers.
   Inserting an element that is already in the set changes neither its number
   nor the counter.
