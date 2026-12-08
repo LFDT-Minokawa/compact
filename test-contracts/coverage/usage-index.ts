@@ -43,6 +43,20 @@ const TEST_ROOT = path.dirname(COVERAGE_DIR);
 const REPO_ROOT = path.dirname(TEST_ROOT);
 const OUTPUT_PATH = path.join(COVERAGE_DIR, 'usage.md');
 
+/** The fixtures are compiled for ledger 9, so no other ledger's directory is indexed. */
+const COMPILER_DIRECTORY = path.join(REPO_ROOT, 'compiler');
+const LEDGER_DIRECTORY = path.join(COMPILER_DIRECTORY, 'ledger-9');
+const inAnotherLedgerDirectory = (file: string): boolean => {
+    const [directory, ...below] = path
+        .relative(COMPILER_DIRECTORY, file)
+        .split(path.sep);
+    return (
+        below.length > 0 &&
+        directory.startsWith('ledger-') &&
+        directory !== path.basename(LEDGER_DIRECTORY)
+    );
+};
+
 const COMPACT_LIBRARIES: readonly string[] = [
     'standard-library.compact',
 ];
@@ -88,6 +102,9 @@ const declaredBy = (source: string, macro: string): string[] =>
         (name) => name !== 'declare' && name !== 'type',
     );
 
+/** Ends each source, so the last ADT of a file does not claim what the next file says. */
+const END_OF_SOURCE = '\n;; end of source\n';
+
 /** Qualified as `Adt.operation`, because Set, Map and MerkleTree all declare `insert`. */
 const ledgerOperations = (source: string): string[] => {
     const chunks = source.split(/^\(declare-ledger-adt\s+(\w+)/m);
@@ -96,7 +113,7 @@ const ledgerOperations = (source: string): string[] => {
     for (let index = 1; index < chunks.length; index += 2) {
         const adt = chunks[index];
         for (const operation of headMatches(
-            chunks[index + 1],
+            chunks[index + 1].split(END_OF_SOURCE)[0],
             /^\s*\(function\s+\w+\s+(\w+)/gm,
         )) {
             names.push(`${adt}.${operation}`);
@@ -108,17 +125,20 @@ const ledgerOperations = (source: string): string[] => {
 
 /** All compiler sources concatenated; naming files per macro silently missed some. */
 const readCompilerSources = (): string =>
-    [...walk(path.join(REPO_ROOT, 'compiler'), '.ss')]
+    [...walk(COMPILER_DIRECTORY, '.ss')]
         .filter((file) => path.basename(file) !== 'test.ss')
+        .filter((file) => !inAnotherLedgerDirectory(file))
         .map((file) => readFileSync(file, 'utf8'))
-        .join('\n');
+        .join(END_OF_SOURCE);
 
 /** Reads every name Compact offers out of the compiler's own declarations. */
 const buildGroups = (compilerSources: string): NameGroup[] => {
     const compilerFile = (name: string): string =>
         readFileSync(path.join(REPO_ROOT, 'compiler', name), 'utf8');
 
-    const stdlib = COMPACT_LIBRARIES.map(compilerFile).join('\n');
+    const stdlib = COMPACT_LIBRARIES.map((name) =>
+        readFileSync(path.join(LEDGER_DIRECTORY, name), 'utf8'),
+    ).join('\n');
     const dataTypes =
         /keywordDataTypes[\s\S]*?\(TITLE[^)]*\)\s*\(([^)]*)\)/.exec(
             compilerFile('parser.ss'),
@@ -205,7 +225,7 @@ const assertEveryDeclarationSiteIsClaimed = (
             'Add a group in buildGroups, or list the macro in NOT_NAME_SOURCES.',
     );
 
-    const unreadLibraries = readdirSync(path.join(REPO_ROOT, 'compiler'))
+    const unreadLibraries = readdirSync(LEDGER_DIRECTORY)
         .filter((entry) => entry.endsWith('.compact'))
         .filter((entry) => !COMPACT_LIBRARIES.includes(entry));
 

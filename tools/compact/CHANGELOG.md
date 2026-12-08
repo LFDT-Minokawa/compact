@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each as a release candidate and, once its release has shipped, as superseded
   by it. `compact list` alone lists releases only, as before.
 
+- `compact fixup --feature-ledger-10` fixes up programs written for ledger 10,
+  by passing the flag on to `fixup-compact`. A toolchain older than 0.37.100
+  has no such flag, and its `fixup-compact` rejects it.
+
 ### Changed
 
 - Compact toolchains are installed from the releases of

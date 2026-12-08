@@ -26,6 +26,21 @@
 # refreshed.
 
 [[IgnoredVulns]]
+id = "CVE-2026-140118"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.0; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140119"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.0; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
+id = "CVE-2026-140229"
+ignoreUntil = 2027-02-01
+reason = "tar <8.0.0; only used by node-gyp, to unpack Node.js headers on macOS"
+
+[[IgnoredVulns]]
 id = "CVE-2026-140230"
 ignoreUntil = 2027-02-01
 reason = "tar <8.0.2; only used by node-gyp, to unpack Node.js headers on macOS"

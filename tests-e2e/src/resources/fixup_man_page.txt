@@ -17,6 +17,10 @@ The following flags, if present, affect the tool's behavior as follows:
 
   --language-version prints the language version and exits.
 
+  --feature-ledger-10 causes the tool to treat the program as one written for
+    ledger 10, overriding the default (ledger 9): it uses ledger 10's standard
+    library, ledger operations and table of renamed identifiers.
+
   --vscode causes error messages to be printed on a single line so they are
     rendered properly within the VS Code extension for Compact.
 

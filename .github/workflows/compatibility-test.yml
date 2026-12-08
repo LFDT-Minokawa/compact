@@ -35,7 +35,7 @@ jobs:
       # this should not have any impact on tests, as they are run in temp directories
       - name: Setup .npmrc
         run: |
-          cd ./runtime
+          cd ./runtime/compact-runtime-v1
           echo "
           //npm.pkg.github.com/:_authToken=${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
           @midnight-ntwrk:registry=https://npm.pkg.github.com/
@@ -43,7 +43,7 @@ jobs:
 
       - name: Configure yarn
         run: |
-          cd ./runtime
+          cd ./runtime/compact-runtime-v1
           yarn config set 'npmScopes.midnight-ntwrk.npmAuthToken' "${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}"
           echo 'checksumBehavior: update' >> ./.yarnrc.yml
 

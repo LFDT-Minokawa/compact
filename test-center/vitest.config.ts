@@ -24,13 +24,26 @@ const nonTestFiles = [
   "ts/**/!(*.test).ts",
 ];
 
+// The helpers and tests here import the ledger 9 packages by name.  A run for ledger 10
+// points those names at the ledger 10 packages, here and in its tsconfig, so the same
+// helpers and tests serve both.
+const ledger10 = process.env.COMPACT_TARGET === 'ledger-10';
+
 export default defineConfig({
+  resolve: {
+    alias: ledger10
+      ? {
+          '@midnightntwrk/compact-runtime-v1': '@midnightntwrk/compact-runtime-v2',
+          '@midnightntwrk/onchain-runtime-v4': '@midnightntwrk/onchain-runtime-v5',
+        }
+      : {},
+  },
   test: {
     include: testFiles,
     exclude: nonTestFiles,
     typecheck: {
       enabled: true,
-      tsconfig: 'tsconfig.test.json',
+      tsconfig: ledger10 ? 'tsconfig.test.ledger-10.json' : 'tsconfig.test.json',
       include: testFiles,
       exclude: nonTestFiles
     },
