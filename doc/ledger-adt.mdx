@@ -332,7 +332,7 @@ Iterates over the entries in this Set.
 
 ## NumberedSet\<key_type>
 
-This ADT is like a `Set` of values of type `key_type` but numbers each element of the set with the value of an embedded counter at the time of its insertion.  Inserting an element that is not already in the set advances the counter by one, so successive new elements receive successive numbers.
+This ADT is like a `Set` of values of type `key_type` but numbers each element of the set with the value of an embedded counter at the time of its insertion.
 
 ### decrement
 
@@ -367,6 +367,14 @@ insertCoin(coin: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, Contrac
 Inserts a ShieldedCoinInfo, numbering it with the embedded counter's current value and then incrementing the embedded counter by one, after transforming it into a QualifiedShieldedCoinInfo at runtime by looking up the relevant Merkle tree index.  This index must have been allocated within the current transaction or this insertion fails. As for insert, inserting a coin that is already in the set leaves it, its number, and the embedded counter unchanged. ShieldedCoinInfo, ContractAddress, Either, and ZswapCoinPublicKey are defined in CompactStandardLibrary.
 
 **available only for QualifiedShieldedCoinInfo key_type**
+
+### insertWithoutAdvancing
+
+```compact
+insertWithoutAdvancing(key: key_type): []
+```
+
+Inserts the specified element if it is not already present, numbering it with the embedded counter's current value without advancing the embedded counter.  If the element is already present, this operation has no effect: the element keeps its number (and the embedded counter is unchanged).
 
 ### isEmpty
 

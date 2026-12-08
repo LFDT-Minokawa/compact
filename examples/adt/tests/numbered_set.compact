@@ -100,3 +100,22 @@ export circuit test_backwards_numbers(): [] {
   assert(t.lookup(4) == 0, "lowerTo allows a repeated number");
   assert(t.lookup(3) == 5, "Earlier numbers do not move");
 }
+
+export ledger u: NumberedSet<Uint<64>>;
+
+// insertWithoutAdvancing numbers keys with the counter and leaves it alone.
+export circuit test_insert_without_advancing(): [] {
+  u.raiseTo(10);
+  u.insertWithoutAdvancing(1);
+  u.insertWithoutAdvancing(2);
+  assert(u.read() == 10, "The counter does not move");
+  assert(u.lookup(1) == 10 && u.lookup(2) == 10, "Keys inserted at the same counter share a number");
+  assert(u.size() == 2, "Two keys");
+  u.raiseTo(20);
+  u.insertWithoutAdvancing(1);
+  assert(u.lookup(1) == 10, "Inserting a present key keeps its number");
+  u.insertWithoutAdvancing(3);
+  assert(u.lookup(3) == 20, "A later key takes the raised counter");
+  u.insert(4);
+  assert(u.lookup(4) == 20 && u.read() == 21, "insert still advances");
+}

@@ -21,6 +21,10 @@ export circuit insert(key: Bytes<32>): [] {
   return s.insert(disclose(key));
 }
 
+export circuit insert_without_advancing(key: Bytes<32>): [] {
+  return s.insertWithoutAdvancing(disclose(key));
+}
+
 export circuit increment(amount: Uint<16>): [] {
   return s.increment(disclose(amount));
 }

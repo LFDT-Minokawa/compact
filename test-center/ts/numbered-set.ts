@@ -387,3 +387,55 @@ test('NumberedSet: nested in a Map', async () => {
   expect(new Map([...g1])).toEqual(new Map([[10n, 0n]]));
   expect(new Map([...L.groups.lookup(2n)])).toEqual(new Map([[10n, 0n]]));
 });
+
+test('NumberedSet: insertWithoutAdvancing numbers keys with the counter and leaves it alone', async () => {
+  let [c, ctx] = await startContract(contractCode, {}, 0);
+  const at = async (k: bigint) => (await c.circuits.floorOf(ctx, k)).result;
+  const floor = async () => (await c.circuits.floor(ctx)).result;
+  ctx = (await c.circuits.raiseFloor(ctx, 100n)).context;
+  ctx = (await c.circuits.record(ctx, 1n)).context;
+  expect(hasPopeq(ctx)).toEqual(false);
+  ctx = (await c.circuits.record(ctx, 2n)).context;
+  expect([await at(1n), await at(2n), await floor()]).toEqual([100n, 100n, 100n]);
+  ctx = (await c.circuits.raiseFloor(ctx, 150n)).context;
+  ctx = (await c.circuits.record(ctx, 3n)).context;
+  expect([await at(1n), await at(3n), await floor()]).toEqual([100n, 150n, 150n]);
+  // A present key keeps its number.
+  ctx = (await c.circuits.record(ctx, 1n)).context;
+  expect([await at(1n), await floor()]).toEqual([100n, 150n]);
+  // Removing and recording again takes the current counter.
+  ctx = (await c.circuits.forget(ctx, 1n)).context;
+  ctx = (await c.circuits.record(ctx, 1n)).context;
+  expect(await at(1n)).toEqual(150n);
+  const L = contractCode.ledger(ctx.callContext.currentQueryContext.state);
+  expect(new Map([...L.floors])).toEqual(new Map([[1n, 150n], [2n, 100n], [3n, 150n]]));
+  expect(L.floors.read()).toEqual(150n);
+});
+
+test('NumberedSet: insertWithoutAdvancing takes the counter as it stands when it lands', async () => {
+  const [c1, s1] = await startContract(contractCode, {}, 0);
+  const [c2, s2] = await startContract(contractCode, {}, 0);
+  const raised = (await c1.circuits.raiseFloor(s1, 70n)).context; // lands first
+  const recorded = (await c2.circuits.record(s2, 5n)).context; // proved with the counter at 0
+  const L = contractCode.ledger(replayOnto(raised, recorded).state.state);
+  expect(L.floors.lookup(5n)).toEqual(70n);
+  expect(L.floors.read()).toEqual(70n);
+  // And the other order: a raise proved before the record lands after it.
+  const [c3, s3] = await startContract(contractCode, {}, 0);
+  const raisedLater = (await c3.circuits.raiseFloor(s3, 70n)).context;
+  const L2 = contractCode.ledger(replayOnto(recorded, raisedLater).state.state);
+  expect(L2.floors.lookup(5n)).toEqual(0n);
+  expect(L2.floors.read()).toEqual(70n);
+});
+
+test('NumberedSet: concurrent insertWithoutAdvancing of the same key keeps the first number', async () => {
+  const [c1, s1] = await startContract(contractCode, {}, 0);
+  const [c2, s2] = await startContract(contractCode, {}, 0);
+  const first = (await c1.circuits.record(s1, 5n)).context; // 5 -> 0
+  const raised = (await c1.circuits.raiseFloor(first, 9n)).context; // counter at 9
+  const second = (await c2.circuits.record(s2, 5n)).context; // proved with 5 absent
+  const L = contractCode.ledger(replayOnto(raised, second).state.state);
+  expect(L.floors.lookup(5n)).toEqual(0n);
+  expect(L.floors.read()).toEqual(9n);
+  expect(L.floors.size()).toEqual(1n);
+});

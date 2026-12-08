@@ -848,9 +848,7 @@
 
 (declare-ledger-adt NumberedSet ([Type key_type])
   "like a `Set` of values of type `key_type` but numbers each element of the \
-  set with the value of an embedded counter at the time of its insertion.  \
-  Inserting an element that is not already in the set advances the counter by one, \
-  so successive new elements receive successive numbers"
+  set with the value of an embedded counter at the time of its insertion"
   (initial-value (state-value 'array ((state-value 'cell (align 0 8))
                                       (state-value 'map ()))))
   (function read read (allowed-in-constructor #t) () Uint64
@@ -946,6 +944,36 @@
      (pop)
      (ins [cached #t] [n 1])
      ;; [context, effects, path, [counter, map]] or [counter + 1, map']
+     (ins [cached #t] [n (length f)])))
+     ;; [context, effects, state]
+  (function update insertWithoutAdvancing (allowed-in-constructor #t) ([key key_type]) Void
+    "Inserts the specified element if it is not already present, numbering it with the embedded counter's \
+    current value without advancing the embedded counter.  If the element is already present, this operation has no effect: \
+    the element keeps its number (and the embedded counter is unchanged)."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 1 1))])
+     (push [storage #f] [value (state-value 'cell key)])
+     ;; [context, effects, path, [counter, map], 1, map, key]
+     (dup [n 1])
+     (dup [n 1])
+     (member)
+     ;; [context, effects, path, [counter, map], 1, map, key, present]
+     (branch [skip 4])
+     ;; absent: number the key with the counter
+     (dup [n 3])
+     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 1, map, key, counter]
+     (ins [cached #f] [n 1])
+     ;; [context, effects, path, [counter, map], 1, map']
+     ;; The copy stands in for the key that the present case discards below.
+     (dup [n 0])
+     ;; present: [context, effects, path, [counter, map], 1, map, key]
+     (pop)
+     ;; [context, effects, path, [counter, map], 1, map] or [..., 1, map']
+     (ins [cached #t] [n 1])
+     ;; [context, effects, path, [counter, map]] or [counter, map']
      (ins [cached #t] [n (length f)])))
      ;; [context, effects, state]
   (function update increment (allowed-in-constructor #t) ([amount Uint16]) Void

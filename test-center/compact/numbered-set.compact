@@ -25,6 +25,7 @@ export ledger named: NumberedSet<Bytes<32>>;
 export ledger plain: Counter;
 export ledger deposits: NumberedSet<QualifiedShieldedCoinInfo>;
 export ledger groups: Map<Uint<8>, NumberedSet<Uint<64>>>;
+export ledger floors: NumberedSet<Uint<64>>;
 
 export circuit call(k: Uint<64>): [] {
   nonces.insert(disclose(k));
@@ -156,4 +157,26 @@ export circuit groupRaise(g: Uint<8>, t: Uint<64>): [] {
 
 export circuit groupSize(g: Uint<8>): Uint<64> {
   return groups.lookup(disclose(g)).size();
+}
+
+// Record a request with the current floor, without moving the floor: every
+// request recorded at the same floor shares its number.
+export circuit record(k: Uint<64>): [] {
+  floors.insertWithoutAdvancing(disclose(k));
+}
+
+export circuit floorOf(k: Uint<64>): Uint<64> {
+  return floors.lookup(disclose(k));
+}
+
+export circuit floor(): Uint<64> {
+  return floors.read();
+}
+
+export circuit raiseFloor(t: Uint<64>): [] {
+  floors.raiseTo(disclose(t));
+}
+
+export circuit forget(k: Uint<64>): [] {
+  floors.remove(disclose(k));
 }
