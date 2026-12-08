@@ -1,11 +1,11 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-// 	http://www.apache.org/licenses/LICENSE-2.0
+//  	http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -13,30 +13,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+import { expect } from 'vitest';
 
-export ledger c: List<Field>;
+import type { Contract } from './.build/contract/index.js';
+import { createTestContract, defineRuntimeTest } from '@test/compact-test';
 
-export circuit reset_to_default(): [] {
-  return c.resetToDefault();
-}
+export default defineRuntimeTest<typeof Contract>(
+    import.meta.url,
+    async (Contract) => {
+        const { contract, ctx } = await createTestContract(Contract);
+        const result = (await contract.circuits.list_operations(ctx)).result;
 
-export circuit head(): Maybe<Field> {
-  return c.head();
-}
-
-export circuit is_empty(): Boolean {
-  return c.isEmpty();
-}
-
-export circuit length(): Uint<64> {
-  return c.length();
-}
-
-export circuit pop_front(): [] {
-  return c.popFront();
-}
-
-export circuit push_front(value: Field): [] {
-  return c.pushFront(disclose(value));
-}
+        expect(result).toEqual([]);
+    },
+);

@@ -17,8 +17,6 @@ import CompactStandardLibrary;
 
 // ledger types and method calls, excluding the typescript methods
 
-export ledger list: List<QualifiedShieldedCoinInfo>;
-
 export circuit foo() : [] {
     kernel.checkpoint();
     kernel.claimContractCall(default<Bytes<32>>, default<Bytes<32>>, default<Field>);
@@ -34,13 +32,4 @@ export circuit foo() : [] {
     kernel.balance(default<Either<Bytes<32>, Bytes<32>>>);
     kernel.balanceLessThan(default<Either<Bytes<32>, Bytes<32>>>, default<Uint<64>>);
     kernel.balanceGreaterThan(default<Either<Bytes<32>, Bytes<32>>>, default<Uint<64>>);
-
-
-    list.head();
-    list.isEmpty();
-    list.length();
-    list.popFront();
-    list.pushFront(default<QualifiedShieldedCoinInfo>);
-    list.pushFrontCoin(default<ShieldedCoinInfo>, default<Either<ZswapCoinPublicKey, ContractAddress>>);
-    list.resetToDefault();
 }

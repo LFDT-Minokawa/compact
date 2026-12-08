@@ -1,11 +1,11 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-// 	http://www.apache.org/licenses/LICENSE-2.0
+//  	http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -25,28 +25,27 @@ export struct Complex {
   qcoin: QualifiedShieldedCoinInfo;
 }
 
-export ledger c: List<Complex>;
+export ledger l: List<Complex>;
 
-circuit create(bool: Boolean): Complex {
-  const coin_info = ShieldedCoinInfo { pad(32, "nonce"), pad(32, "color"), 1 };
-  return Complex { boolean: bool,
+circuit construct(flag: Boolean): Complex {
+  return Complex { boolean: flag,
                    bytes: pad(32, "some"),
                    field: (42 as Field) * 42 * 42,
                    uint: 1234567890,
                    vector: [8 as Field, (128 as Field) * 128],
-                   coin: coin_info,
+                   coin: ShieldedCoinInfo { pad(32, "nonce"), pad(32, "color"), 1 },
                    qcoin: QualifiedShieldedCoinInfo { pad(32, "nonce"), pad(32, "color"), 9, 8 } };
 }
 
 constructor() {
-  const one = create(true);
-  const two = create(false);
-  c.pushFront(one);
-  c.pushFront(two);
+  l.pushFront(construct(true));
+  l.pushFront(construct(false));
 }
 
-export circuit test(): [] {
-  assert(c.isEmpty() == false, "Structure should be empty");
-  assert(c.length() == 2, "Size should be 2");
-  assert(c.head().is_some == true, "Head should exist");
+// Elements pushed by the constructor are in the list when a circuit runs.
+export circuit list_constructor_push(): [] {
+  assert(!l.isEmpty(), "constructor pushes leave the list non-empty");
+  assert(l.length() == 2, "length after two constructor pushes is 2");
+  assert(l.head().is_some, "list has a head after constructor pushes");
+  assert(l.head().value == construct(false), "head is the last struct the constructor pushed");
 }
