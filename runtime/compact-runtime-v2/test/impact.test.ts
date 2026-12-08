@@ -47,6 +47,7 @@ function setup(): { context: runtime.CircuitContext<undefined>,
       input: { value: [], alignment: [] },
       publicTranscript: [],
       privateTranscriptOutputs: [],
+      innerProofs: [],
     },
   };
 }

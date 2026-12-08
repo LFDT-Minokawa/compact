@@ -162,8 +162,9 @@
         };
         # One Compact runtime package: `dir` is its directory, and `onchain-runtime` the flake
         # input providing the on-chain runtime it is built against, published to npm as
-        # @midnightntwrk/<onchain-runtime-name>.
-        mkRuntime = { dir, onchain-runtime-name, onchain-runtime }: let
+        # @midnightntwrk/<onchain-runtime-name>.  `extraNixDependencies` are further
+        # packages it takes from flake inputs.
+        mkRuntime = { dir, onchain-runtime-name, onchain-runtime, extraNixDependencies ? {} }: let
           inclusive-src = inclusive.lib.inclusive ./. [
             (./. + "/${dir}")
             ./compiler/json.ss
@@ -194,7 +195,7 @@
               tarPath = "${pkg}/lib/midnight-${onchain-runtime-name}-${pkg.version}.tgz";
               libPath = "${pkg}/lib/node_modules/@midnightntwrk/${onchain-runtime-name}";
             };
-          };
+          } // extraNixDependencies;
         };
       in
         rec {
@@ -214,6 +215,15 @@
             dir = "runtime/compact-runtime-v2";
             onchain-runtime-name = "onchain-runtime-v5";
             onchain-runtime = onchain-runtime-v5;
+            extraNixDependencies = {
+              # prepareVerification checks inner proofs with zkir's verifyProof
+              "@midnightntwrk/zkir-v4" = let
+                pkg = zkir-v4-wasm.packages.${system}.zkir-wasm;
+              in {
+                tarPath = "${pkg}/lib/midnight-zkir-v4-${pkg.version}.tgz";
+                libPath = "${pkg}/lib/node_modules/@midnightntwrk/zkir-v4";
+              };
+            };
           };
 
           packages.test-center = lib.pretzel-js.mkPackage {
@@ -251,7 +261,7 @@
 
           packages.compactc = pkgs.stdenv.mkDerivation {
             name = "compactc";
-            version = "0.37.101"; # NB: also update compiler-version in compiler/compiler-version.ss
+            version = "0.37.103"; # NB: also update compiler-version in compiler/compiler-version.ss
             src = inclusive.lib.inclusive ./. [
               ./compiler
               ./examples
@@ -259,6 +269,8 @@
               ./runtime/compact-runtime-v1/extract-version.ss
               ./runtime/compact-runtime-v1/package.json
               ./runtime/compact-runtime-v2/package.json
+              # the real inner proofs compiler/test.ss verifies through test-center
+              ./runtime/compact-runtime-v2/test/fixtures/inner-proofs
               ./srcMaps
               ./test-center
               ./third_party/compiler

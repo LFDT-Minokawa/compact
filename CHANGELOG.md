@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Toolchain 0.37.101, language 0.29.100, runtime-v1 0.22.100, runtime-v2 0.22.100]
+## [Toolchain 0.37.103, language 0.29.101, runtime-v1 0.22.101, runtime-v2 0.22.102]
 
 ### Added
 
@@ -34,6 +34,101 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   In TypeScript, a `NumberedSet` field is an object with a `read()` method,
   rather than a getter as for `Counter`, and iterating over a `NumberedSet` value
   yields `[element, number]` pairs, rather than just elements as for `Set`.
+## [Toolchain 0.37.102, language 0.29.100, runtime-v1 0.22.101, runtime-v2 0.22.102]
+
+### Added
+
+- Circuits compiled for ledger 10 (`--feature-ledger-10`) can verify other
+  proofs.  Ledger 10's standard library has a new type `Accumulator` and new
+  circuits `verifyProof`, `prepareVerification`, `accumulate`, and
+  `verifyAccumulator`; ledger 9's does not, so without the flag these names are
+  not defined.  `verifyProof(vk, publicInputs, proof)`
+  verifies one inner proof.  To verify several with one accumulator,
+  `prepareVerification(vk, publicInputs, proof)` partially verifies an inner
+  proof against a verifying key read from a file at compile time and returns
+  an `Accumulator` holding its final check;
+  `accumulate` combines accumulators, and `verifyAccumulator` exposes one to be
+  checked with the transaction's own proof.  An inner proof that carries an
+  accumulator is verified by passing that accumulator, from a witness or an
+  argument of the exported circuit, in its public inputs.  The standard library
+  documentation gives the full rules; among them:
+  - each accumulator is used exactly once, and a branch of an `if`, or the code
+    after a `return` inside one, cannot use one bound outside it;
+  - the key file is a regular `.verifier` file of at most 1 MiB, resolved
+    first from the directory of the file containing the call;
+  - a constructor cannot call `prepareVerification`;
+  - public inputs and proofs derived from witness data must be wrapped in
+    `disclose`, and calling `prepareVerification` under a witness-dependent
+    condition discloses that condition.
+
+  **Proving a circuit that verifies proofs needs a proof server built on zkir
+  `4.0.0-rc.2` or later.**  The one in ledger `10.1.0.0-rc.0` is built on
+  `4.0.0-rc.1`.
+
+- `@midnightntwrk/compact-runtime-v2`, the runtime for ledger 10, has new
+  functions `prepareVerification`, `accumulate`, and `verifyAccumulator`,
+  records the inner proofs a circuit verifies in a new `innerProofs` field of
+  `PartialProofData`, and checks each one when the circuit runs, with its new
+  dependency `@midnightntwrk/zkir-v4`.  Code generated for ledger 10 sets
+  `innerProofs` in each `partialProofData`.  `@midnightntwrk/compact-runtime-v1`
+  and code generated for ledger 9 are unchanged.  Pass
+  `innerProofs` as the last argument of `proofDataIntoSerializedPreimage`: the
+  parameter is optional, so leaving it out type-checks but proving fails.
+
+### Changed
+
+- Ledger 10's standard library now exports `Accumulator`, `verifyProof`,
+  `prepareVerification`, `accumulate`, and `verifyAccumulator`.  A contract that
+  imports `CompactStandardLibrary` and also defines one of these names at its
+  top level no longer compiles with `--feature-ledger-10`; rename its own
+  definition.
+
+## [Toolchain 0.37.101, language 0.29.0, runtime-v1 0.22.101, runtime-v2 0.22.101]
+
+### Added
+
+- The Compact runtime type descriptors now have support for serialization and
+  deserialization.  There are three new required members in the `CompactType`
+  interface: a readonly `rawSerializedSize` property and the methods
+  `serializeRaw` and `deserializeRaw`.  They are implemented for the runtime's
+  built-in descriptors.  Compiler-generated descriptors have implementations of
+  the new methods.  This is a **breaking change** for DApps that use
+  hand-written descriptors.
+
+- The runtime exports `serialize` and `deserialize` functions built on the
+  descriptor methods.
+
+### Changed
+
+- The JavaScript backend now implements serialization and deserialization using
+  the type's descriptor.  **The serialization format is unchanged.**
+
+- The ZKIR backend now uses ZKIR 3.1 byte vector instructions to build
+  serialized representations.  Circuits that use `serialize`, `deserialize`, or
+  `emit` will compile to different ZKIR output so their prover and verifier keys
+  will change.
+
+### Internal notes
+
+- The `expand-serialize` pass and its `Lnoserialize` output language have been
+  removed.  The static checks for `serialize`, `deserialize`, and `emit` are
+  moved into `infer-types`.
+
+- `serialize` and `deserialize` forms are carried through to the TypeScript and
+  ZKIR backends.
+
+- This is generally a code quality improvement for both JS (vectors are now
+  serialized and deserialized in a loop instead of in unrolled code, for
+  instance, see issues
+  [#633](https://github.com/LFDT-Minokawa/compact/issues/633) and
+  [#634](https://github.com/LFDT-Minokawa/compact/issues/634)) and ZKIR
+  (resulting in smaller circuits except for some simple cases that could be
+  further optimized).
+
+- The runtime API is chosen to be a "streaming" one that writes into and reads
+  from a `Uint8Array` buffer, rather than concatenating and slicing
+  `Uint8Array`s.  It's intended for the compiler's implementation, but this
+  choice does make hand-written descriptors more delicate.
 
 ## [Toolchain 0.37.100, language 0.29.0, runtime-v1 0.22.100, runtime-v2 0.22.100]
 

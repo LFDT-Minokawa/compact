@@ -136,6 +136,60 @@
                 (cons (make-private-input test var-name primitive-type) instr*)))
             instr* var-name* primitive-type*)))
 
+    ;; fields in an Accumulator's public-input encoding (transient-crypto's accumulator_pi_len)
+    (define accumulator-encoding-length 12)
+
+    ;; accumulate is n-ary in ZKIR, so an accumulate whose output only another accumulate
+    ;; uses is folded into that one.  Each Accumulator has one consumer, except a carried
+    ;; one, which is also encoded and so is left alone.
+    (define (merge-accumulates instr*)
+      (let ([encoded-ht (make-eq-hashtable)]  ; the Accumulators that are encoded
+            [input-ht (make-eq-hashtable)]    ; an accumulate's output -> its inputs as written
+            [merged-ht (make-eq-hashtable)])  ; the outputs of the accumulates folded away
+        ;; the inputs inp stands for, ahead of rest
+        (define (flatten inp rest)
+          (cond
+            [(and (id? inp) (hashtable-ref input-ht inp #f)) =>
+             (lambda (inp*) (fold-right flatten rest inp*))]
+            [else (cons inp rest)]))
+        (for-each
+          (lambda (instr)
+            (nanopass-case (Lzkir Instruction) instr
+              [(encode (,outp* ...) ,inp) (when (id? inp) (hashtable-set! encoded-ht inp #t))]
+              [else (void)]))
+          instr*)
+        (for-each
+          (lambda (instr)
+            (nanopass-case (Lzkir Instruction) instr
+              [(accumulate ,outp ,inp* ...)
+               (unless (hashtable-ref encoded-ht outp #f)
+                 (hashtable-set! input-ht outp inp*))]
+              [else (void)]))
+          instr*)
+        (for-each
+          (lambda (instr)
+            (nanopass-case (Lzkir Instruction) instr
+              [(accumulate ,outp ,inp* ...)
+               (for-each
+                 (lambda (inp)
+                   (when (and (id? inp) (hashtable-ref input-ht inp #f))
+                     (hashtable-set! merged-ht inp #t)))
+                 inp*)]
+              [else (void)]))
+          instr*)
+        (fold-right
+          (lambda (instr instr*)
+            (nanopass-case (Lzkir Instruction) instr
+              [(accumulate ,outp ,inp* ...)
+               (if (hashtable-ref merged-ht outp #f)
+                   instr*
+                   (cons
+                     (with-output-language (Lzkir Instruction)
+                       `(accumulate ,outp ,(fold-right flatten '() inp*) ...))
+                     instr*))]
+              [else (cons instr instr*)]))
+          '() instr*)))
+
     (define (make-native name arg*)
       ;; Get the list of alignment atoms for a 0-based arg index.
       (define (arg->alignment arg* index)
@@ -146,6 +200,14 @@
         (with-output-language (Lzkir Instruction)
           ;; Generally assume that the arity is correct here.
           (case name
+            [(__compact_accumulate)
+             (assert (= (length var-name*) 1))
+             (cons `(accumulate ,(car var-name*) ,(car triv*) ,(cadr triv*)) instr*)]
+            [(verifyAccumulator)
+             ;; verify_accumulator has no guard: a guarded-off Accumulator is the
+             ;; trivial one, which verifies
+             (assert (= (length var-name*) 0))
+             (cons `(verify_accumulator ,(car triv*)) instr*)]
             [(constructJubjubPoint)
              (assert (= (length var-name*) 1))
              (cons `(from_coordinates ,(car var-name*) ,(car triv*) ,(cadr triv*)) instr*)]
@@ -697,6 +759,7 @@
                    `(less_than ,tmp ,var-name ,(1+ nat) ,bits)
                    instr*))]))]
         [(tpoint ,ctype) instr*]
+        [(taccumulator) instr*]
         [else (assert cannot-happen)]))
 
     ;; Turn an Lflattened argument list into a list of names, a parallel list of types, and
@@ -728,9 +791,28 @@
       (nanopass-case (Lflattened Primitive-Type) primitive-type
         [(tfield ,ftype) (field-type->string ftype)]
         [(tpoint ,ctype) (format "Point<~a>" (curve-type->string ctype))]
+        [(taccumulator) "Accumulator"]
         [(tunsigned ,nat) "Scalar<BLS12-381>"]
         [(topaque ,opaque-type) "Scalar<BLS12-381>"]
-        [else (assert cannot-happen)])))
+        [else (assert cannot-happen)]))
+
+    (define (zero-sized? primitive-type)
+      (nanopass-case (Lflattened Primitive-Type) primitive-type
+        [(tunsigned ,nat) (zero? nat)]
+        [else #f]))
+
+    ;; Guard the inputs by `test`: when test may be false, the inputs may have been computed by code
+    ;; that was not executed off circuit.  Select 0 for them instead.
+    (define (guard-inputs src test triv* instr*)
+      (if (eqv? test 1)
+          (values triv* instr*)
+          (let ([var* (maplr (lambda (triv) (make-temp-id src 'inp)) triv*)])
+            (values var*
+              (with-output-language (Lzkir Instruction)
+                (fold-left
+                  (lambda (instr* var triv) (cons `(cond_select ,var ,test ,triv 0) instr*))
+                  instr* var* triv*))))))
+    )
 
   (Program : Program (ir) -> Program ()
     [(program ,src ((,export-name* ,name*) ...) ,pelt* ...)
@@ -771,18 +853,18 @@
                     '() var-name* arg-type*)]
                 [instr*
                   (fold-left (lambda (instr* stmt) (Statement stmt instr*))
-                    constraint* stmt*)]
-                [body
-                  (if (null? triv*)
-                      instr*
-                      (cons
-                        (with-output-language (Lzkir Instruction)
-                          `(output ,triv* ...))
-                        instr*))])
-           `(circuit ,src (,(hashtable-ref export-ht function-name '()) ...)
-              ((,var-name* ,(map type->string arg-type*)) ...)
-              (,(map type->string primitive-type*) ...)
-              ,(reverse body) ...))))])
+                    constraint* stmt*)])
+           (let ([body
+                   (if (null? triv*)
+                       instr*
+                       (cons
+                         (with-output-language (Lzkir Instruction)
+                           `(output ,triv* ...))
+                         instr*))])
+             `(circuit ,src (,(hashtable-ref export-ht function-name '()) ...)
+                ((,var-name* ,(map type->string arg-type*)) ...)
+                (,(map type->string primitive-type*) ...)
+                ,(merge-accumulates (reverse body)) ...)))))])
 
   (Statement : Statement (ir instr*) -> * (instr*)
     [(= ,test (,var-name* ...) (call ,src ,function-name ,triv* ...))
@@ -831,6 +913,136 @@
        [else
         (internal-errorf 'reduce-to-zkir
           "contract-call primitive-type is not a tcontract")])]
+    [(= ,test (,var-name* ...) (serialize ,src ,len ,type ,triv* ...))
+     (with-output-language (Lzkir Instruction)
+       (nanopass-case (Lflattened Type) type
+         [(ty (,alignment* ...) (,primitive-type* ...))
+          ;; Walk the alignment atoms and the inputs `triv*` in parallel to build serialized parts.
+          (let loop ([alignment* alignment*] [primitive-type* primitive-type*] [triv* triv*]
+                     [size 0] [part* '()] [instr* instr*])
+            (if (null? alignment*)
+                (begin
+                  (assert (null? triv*))
+                  ;; Padded with zeros out to `len`.
+                  (let-values ([(part* instr*)
+                                (if (eqv? size len)
+                                    (values part* instr*)
+                                    (let ([padding (make-temp-id src 'padding)]
+                                          [n (- len size)])
+                                      (values
+                                        (cons padding part*)
+                                        (cons `(bytes_from_natives ,padding ,n
+                                                 ,(make-list (ceiling (/ n (field-bytes))) 0) ...)
+                                          instr*))))])
+                    (cond
+                      [(null? part*) instr*]
+                      [(null? (cdr part*))
+                       (cons `(bytes_into_natives (,(reverse var-name*) ...) ,(car part*)) instr*)]
+                      [else
+                        (let ([bytes (make-temp-id src 'bytes)])
+                          (cons*
+                            `(bytes_into_natives (,(reverse var-name*) ...) ,bytes)
+                            `(concat ,bytes ,(reverse part*) ...)
+                            instr*))])))
+                (let ([part (make-temp-id src 'part)])
+                  (nanopass-case (Lflattened Alignment) (car alignment*)
+                    [(afield)
+                     (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*)
+                       (+ size 32)
+                       (cons part part*)
+                       (cons `(to_bytes ,part ,(car triv*)) instr*))]
+                    [(anative ,zkir-type)
+                     (guard (not (member zkir-type '("JubjubPoint" "Secp256k1Point" "Secp256r1Point" "Curve25519Point"))))
+                     ;; JubjubScalar and foreign field types.
+                     (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*)
+                       (+ size 32)
+                       (cons part part*)
+                       (cons `(to_bytes ,part ,(car triv*)) instr*))]
+                    [(abytes ,nat)
+                     (cond
+                       [(zero? nat)
+                        ;; Bytes<0> has no inputs.
+                        (loop (cdr alignment*) primitive-type* triv* size part* instr*)]
+                       [(zero-sized? (car primitive-type*))
+                        ;; In format 0.0 Uint<0..1> and single-element enumerations take no bytes.
+                        (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*) size part* instr*)]
+                       [else
+                         (let ([n (ceiling (/ nat (field-bytes)))])
+                           ;; bytes_from_natives can fail for invalid inputs.
+                           (let-values ([(inp* instr*) (guard-inputs src test (list-head triv* n) instr*)])
+                             (loop (cdr alignment*) (list-tail primitive-type* n) (list-tail triv* n)
+                               (+ size nat)
+                               (cons part part*)
+                               ;; Reverse because `flatten-datatypes` and ZKIR use opposite chunk orders.
+                               (cons `(bytes_from_natives ,part ,nat ,(reverse inp*) ...) instr*))))])]
+                    [else (assert cannot-happen)]))))]))]
+    [(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,triv* ...))
+     (with-output-language (Lzkir Instruction)
+       (nanopass-case (Lflattened Type) type
+         [(ty (,alignment* ...) (,primitive-type* ...))
+          ;; Convert the inputs to a ZKIR byte vector.  When test is false, select all zero bytes
+          ;; for the input.  For serialization format 0.0 this is a valid encoding of all types so
+          ;; none of the checks below can fail.
+          (let* ([bytes (make-temp-id src 'bytes)]
+                 [instr*
+                   (if (zero? len)
+                       instr*
+                       ;; bytes_from_natives can fail for invalid inputs.
+                       (let-values ([(triv* instr*) (guard-inputs src test triv* instr*)])
+                         ;; Reverse because `flatten-datatypes` and ZKIR use opposite chunk orders.
+                         (cons `(bytes_from_natives ,bytes ,len ,(reverse triv*) ...) instr*)))])
+            ;; Walk the alignment atoms and the outputs `var-name*` in parallel to decode each part.
+            (let loop ([alignment* alignment*] [primitive-type* primitive-type*] [var-name* var-name*]
+                       [offset 0] [instr* instr*])
+              (if (null? alignment*)
+                  (begin (assert (null? var-name*)) instr*)
+                  (let ([part (make-temp-id src 'part)])
+                    (nanopass-case (Lflattened Alignment) (car alignment*)
+                      [(afield)
+                       ;; Format 0.0 rejects integers not less than the field order, which
+                       ;; reconstitute_field enforces.
+                       (let ([lo (make-temp-id src 'lo)] [hi (make-temp-id src 'hi)])
+                         (loop (cdr alignment*) (cdr primitive-type*) (cdr var-name*) (+ offset 32)
+                           (cons*
+                             `(reconstitute_field ,(car var-name*) ,hi ,lo ,(* 8 (field-bytes)))
+                             `(bytes_into_natives (,lo ,hi) ,part)
+                             `(slice ,part ,bytes ,offset 32)
+                             instr*)))]
+                      [(anative ,zkir-type)
+                       (guard (not (member zkir-type '("JubjubPoint" "Secp256k1Point" "Secp256r1Point" "Curve25519Point"))))
+                       ;; JubjubScalar and the foreign field types: reduced modulo the field order.
+                       (loop (cdr alignment*) (cdr primitive-type*) (cdr var-name*) (+ offset 32)
+                         (cons*
+                           `(from_bytes ,(type->string (car primitive-type*)) ,(car var-name*) ,part)
+                           `(slice ,part ,bytes ,offset 32)
+                           instr*))]
+                      [(abytes ,nat)
+                       (cond
+                         [(zero? nat)
+                          ;; Bytes<0>: no outputs.
+                          (loop (cdr alignment*) primitive-type* var-name* offset instr*)]
+                         [(zero-sized? (car primitive-type*))
+                          ;; Format 0.0: Uint<0..1> and single-element enumerations take no bytes.
+                          (loop (cdr alignment*) (cdr primitive-type*) (cdr var-name*) offset
+                            (cons `(copy ,(car var-name*) 0) instr*))]
+                         [else
+                          (let* ([n (ceiling (/ nat (field-bytes)))]
+                                 [out* (list-head var-name* n)])
+                            (loop (cdr alignment*) (list-tail primitive-type* n) (list-tail var-name* n)
+                              (+ offset nat)
+                              (let ([instr* (cons*
+                                              `(bytes_into_natives (,(reverse out*) ...) ,part)
+                                              `(slice ,part ,bytes ,offset ,nat)
+                                              instr*)])
+                                ;; A Boolean, Uint or enumeration whose maximum is below 256^nat
+                                ;; needs a range check; bytes_into_natives already bounds the rest.
+                                (if (and (eqv? n 1)
+                                         (nanopass-case (Lflattened Primitive-Type) (car primitive-type*)
+                                           [(tunsigned ,nat^) (< nat^ (- (expt 256 nat) 1))]
+                                           [else #f]))
+                                    (emit-constraints-for (car out*) (car primitive-type*) instr*)
+                                    instr*))))])]
+                      [else (assert cannot-happen)])))))]))]
     [(= ,test () (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code))
      (let* ([payload-primitive-type*
               (map (lambda (_)
@@ -967,13 +1179,42 @@
             env
             vm-code
             instr*))])]
+    ;; prepare_verification and its inner_proof take the statement's test as guard; the
+    ;; proof triv is TypeScript's and has no use in the circuit.  An accumulator among
+    ;; the public inputs is encoded in place and accumulated into the result.
+    [(= ,test ,var-name (prepare-verification ,src ,vk ,triv ,pubin* ...))
+     (let ([proof (make-temp-id src 'proof)])
+       (with-output-language (Lzkir Instruction)
+         (let loop ([pubin* pubin*] [rinput* '()] [acc* '()] [instr* instr*])
+           (if (null? pubin*)
+               (let ([input* (reverse rinput*)])
+                 (if (null? acc*)
+                     (cons*
+                       `(prepare_verification ,var-name ,vk ,test ,proof ,input* ...)
+                       `(inner_proof ,proof ,test)
+                       instr*)
+                     (let ([acc (make-temp-id src 'acc)])
+                       (cons*
+                         `(accumulate ,var-name ,acc ,(reverse acc*) ...)
+                         `(prepare_verification ,acc ,vk ,test ,proof ,input* ...)
+                         `(inner_proof ,proof ,test)
+                         instr*))))
+               (nanopass-case (Lflattened Public-Input) (car pubin*)
+                 [(pi-fields ,triv* ...)
+                  (loop (cdr pubin*) (append (reverse triv*) rinput*) acc* instr*)]
+                 [(pi-accumulator ,triv)
+                  (let ([enc* (map (lambda (i) (make-temp-id src 'carried)) (iota accumulator-encoding-length))])
+                    (loop (cdr pubin*)
+                          (append (reverse enc*) rinput*)
+                          (cons triv acc*)
+                          (cons `(encode (,enc* ...) ,triv) instr*)))])))))]
     [(= ,test ,var-name ,single)
      (Single single var-name instr*)]
     [(assert ,src ,test ,mesg)
      (with-output-language (Lzkir Instruction)
        (cons `(assert ,test) instr*))]
     [else
-      (fprintf (current-error-port) "unimplemented: ~s\n" ir)
+      (fprintf (current-error-port) "unimplemented: ~s\n" (unparse-Lflattened ir))
       (assert cannot-happen)])
 
   (Single : Single (ir var-name instr*) -> * (instr*)
@@ -1105,7 +1346,7 @@
                (with-output-language (Lflattened Primitive-Type) `(tunsigned ,nat1))
                instr*))))]
     [else
-      (fprintf (current-error-port) "unimplemented: ~s\n" ir)
+      (fprintf (current-error-port) "unimplemented: ~s\n" (unparse-Lflattened ir))
       (assert cannot-happen)])
 
   ;; Path elements are either literals or Lflattened typed sequences of triv values.  Represent
