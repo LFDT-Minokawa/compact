@@ -284,6 +284,16 @@
            (lambda (triv*)
              (k (with-output-language (Lcircuit Rhs)
                   `(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,triv* ...)))))))]
+    [(serialize ,src ,len ,[type] ,expr)
+     (Triv expr test
+       (lambda (triv)
+         (k (with-output-language (Lcircuit Rhs)
+              `(serialize ,src ,len ,type ,triv)))))]
+    [(deserialize ,src ,len ,[type] ,expr)
+     (Triv expr test
+       (lambda (triv)
+         (k (with-output-language (Lcircuit Rhs)
+              `(deserialize ,src ,len ,type ,triv)))))]
     [(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
      (Triv expr test
        (lambda (triv)
@@ -296,6 +306,6 @@
            (lambda (triv*)
              (k (with-output-language (Lcircuit Rhs)
                  `(contract-call ,src ,elt-name (,triv ,type) ,triv* ...)))))))]
-    [else (internal-errorf 'Rhs "unexpected ir ~s" ir)])
+    [else (internal-errorf 'Rhs "unexpected ir ~s" (unparse-Lnovectorref ir))])
   (Type : Type (ir) -> Type ())
   )

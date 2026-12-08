@@ -653,7 +653,7 @@
        [(Abs-multiple abs*) (list-ref abs* nat)]
        [else (assert cannot-happen)])]
 
-    [(emit ,src ,type ,[* abs])
+    [(emit ,src ,type ,len ,[* abs])
      (unless (null? control-witness*)
        (record-leak! src "performing this emit operation" control-witness*))
      (let ([witness* (abs->witnesses

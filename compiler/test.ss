@@ -841,6 +841,7 @@ groups than for single tests.
                       "import { p256 } from '@noble/curves/nist.js';\n"
                       "import { ed25519 } from '@noble/curves/ed25519.js';\n"
                       "import { startContract, flushProofChecks } from './util.js';\n"
+                      "import { checkProofData } from './key-provider.js';\n"
                       "import { TestChain } from './ccc-util.js';\n"
                       "import { describe, expect, test, afterEach } from 'vitest';\n"
                       "\n"
@@ -26390,6 +26391,161 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 3 char 3" "mismatch between actual return type ~a and declared return type ~a of ~a" ("[]" "struct ShieldedSpend<nullifier: Bytes<32>>" "circuit foo")))
     )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit serialize_opaque (x: Opaque<'string'>) : Bytes<32> {"
+      "  return serialize<Opaque<'string'>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit deserialize_opaque (x: Bytes<32>) : Opaque<'string'> {"
+      "  return deserialize<Opaque<'string'>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export circuit f(x: S): Bytes<32> {"
+      "  return serialize<S, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("S" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export circuit f(x: Bytes<32>): S {"
+      "  return deserialize<S, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("S" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit f(x: [Field, Opaque<'Uint8Array'>]): Bytes<32> {"
+      "  return serialize<[Field, Opaque<'Uint8Array'>], 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a"
+                   ("[Field, Opaque<\"Uint8Array\">]" "Opaque<\"Uint8Array\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit f(x: Vector<2, Opaque<'string'>>): Bytes<32> {"
+      "  return serialize<Vector<2, Opaque<'string'>>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a"
+                   ("Vector<2, Opaque<\"string\">>" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export struct T { s: S }"
+      "export circuit f(x: T): Bytes<32> {"
+      "  return serialize<T, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("T" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type Secret = Opaque<'string'>;"
+      "export circuit f(x: Secret): Bytes<32> {"
+      "  return serialize<Secret, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Secret")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type Secret = Opaque<'string'>;"
+      "export struct U { x: Secret }"
+      "export circuit f(x: U): Bytes<32> {"
+      "  return serialize<U, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("U" "Secret")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "type Plain = Opaque<'string'>;"
+      "export circuit f(x: Plain): Bytes<32> {"
+      "  return serialize<Plain, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct P { a: Field, p: JubjubPoint }"
+      "export circuit f(x: P): Bytes<96> {"
+      "  return serialize<P, 96>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("P" "JubjubPoint")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit deserialize_ShieldedSpend (x: Bytes<30>) : ShieldedSpend {"
+      "  return deserialize<ShieldedSpend, 30>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "actual serialized size ~d exceeds specified length ~d for type ~a" (32 30 "ShieldedSpend")))
+    )
 )
 
 ; tests limits for vectors, bytes, and tuples.
@@ -35794,1033 +35950,6 @@ groups than for single tests.
 
   )
 
-(run-tests expand-serialize
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit serialize_opaque (x: Opaque<'string'>) : Bytes<32> {"
-      "  return serialize<Opaque<'string'>, 32>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_opaque (x: Bytes<32>) : Opaque<'string'> {"
-      "  return deserialize<Opaque<'string'>, 32>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedSpend (x: Bytes<30>) : ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 30>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "actual serialized size ~d exceeds specified length ~d for type ~a" (32 30 "struct ShieldedSpend<nullifier: Bytes<32>>")))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedSpend (x: Bytes<32>) : ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 32>(x);"
-      "}"
-      "export circuit serialize_ShieldedSpend (x: ShieldedSpend) : Bytes<32> {"
-      "  return serialize<ShieldedSpend, 32>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedSpend
-                                           (nullifier (tbytes 32)))])
-             (tbytes 32)
-          (elt-ref %value.2 nullifier 0))
-        (circuit %deserialize.3 ([%value.4 (tbytes 32)])
-             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-          (new (tstruct ShieldedSpend (nullifier (tbytes 32)))
-            (bytes-slice %value.4 0 32)))
-        (circuit %deserialize_ShieldedSpend.5 ([%x.6 (tbytes 32)])
-             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_ShieldedSpend.7 ([%x.8 (tstruct ShieldedSpend
-                                                     (nullifier (tbytes 32)))])
-             (tbytes 32)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedReceive (x: Bytes<578>) : ShieldedReceive {"
-      "  return deserialize<ShieldedReceive, 578>(x);"
-      "}"
-      "export circuit serialize_ShieldedReceive (x: ShieldedReceive) : Bytes<578> {"
-      "  return serialize<ShieldedReceive, 578>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedReceive
-                                           (commitment (tbytes 32))
-                                           (ciphertext (tstruct Maybe
-                                                         (is_some (tboolean))
-                                                         (value (tbytes
-                                                                  512))))
-                                           (contractAddress (tstruct Maybe
-                                                               (is_some (tboolean))
-                                                               (value (tbytes
-                                                                        32)))))])
-             (tbytes 578)
-          (let* ([[%t.3 (tstruct Maybe
-                          (is_some (tboolean))
-                          (value (tbytes 512)))]
-                  (elt-ref %value.2 ciphertext 1)]
-                 [[%t.4 (tstruct Maybe
-                          (is_some (tboolean))
-                          (value (tbytes 32)))]
-                  (elt-ref %value.2 contractAddress 2)])
-            (vector->bytes 578
-              (vector
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 commitment 0)))
-                (if (elt-ref %t.3 is_some 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 512 (bytes->vector 512 (elt-ref %t.3 value 1)))
-                (if (elt-ref %t.4 is_some 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 32 (bytes->vector 32 (elt-ref %t.4 value 1)))))))
-        (circuit %deserialize.5 ([%value.6 (tbytes 578)])
-             (tstruct ShieldedReceive
-               (commitment (tbytes 32))
-               (ciphertext (tstruct Maybe
-                             (is_some (tboolean))
-                             (value (tbytes 512))))
-               (contractAddress (tstruct Maybe
-                                   (is_some (tboolean))
-                                   (value (tbytes 32)))))
-          (new (tstruct ShieldedReceive
-                 (commitment (tbytes 32))
-                 (ciphertext (tstruct Maybe
-                               (is_some (tboolean))
-                               (value (tbytes 512))))
-                 (contractAddress (tstruct Maybe
-                                     (is_some (tboolean))
-                                     (value (tbytes 32)))))
-            (bytes-slice %value.6 0 32)
-            (new (tstruct Maybe
-                   (is_some (tboolean))
-                   (value (tbytes 512)))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.6 32)) 1)
-              (bytes-slice %value.6 33 512))
-            (new (tstruct Maybe
-                   (is_some (tboolean))
-                   (value (tbytes 32)))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.6 545)) 1)
-              (bytes-slice %value.6 546 32))))
-        (circuit %deserialize_ShieldedReceive.7 ([%x.8 (tbytes
-                                                         578)])
-             (tstruct ShieldedReceive
-               (commitment (tbytes 32))
-               (ciphertext (tstruct Maybe
-                             (is_some (tboolean))
-                             (value (tbytes 512))))
-               (contractAddress (tstruct Maybe
-                                   (is_some (tboolean))
-                                   (value (tbytes 32)))))
-          (call %deserialize.5 %x.8))
-        (circuit %serialize_ShieldedReceive.9 ([%x.10 (tstruct ShieldedReceive
-                                                        (commitment (tbytes
-                                                                      32))
-                                                        (ciphertext (tstruct Maybe
-                                                                      (is_some (tboolean))
-                                                                      (value (tbytes
-                                                                               512))))
-                                                        (contractAddress (tstruct Maybe
-                                                                            (is_some (tboolean))
-                                                                            (value (tbytes
-                                                                                     32)))))])
-             (tbytes 578)
-          (call %serialize.1 %x.10))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedMint (x: Bytes<81>) : ShieldedMint {"
-      "  return deserialize<ShieldedMint, 81>(x);"
-      "}"
-      "export circuit serialize_ShieldedMint (x: ShieldedMint) : Bytes<81> {"
-      "  return serialize<ShieldedMint, 81>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedMint
-                                           (commitment (tbytes 32))
-                                           (domainSep (tbytes 32))
-                                           (amount (tstruct Maybe
-                                                     (is_some (tboolean))
-                                                     (value (tunsigned
-                                                              340282366920938463463374607431768211455)))))])
-             (tbytes 81)
-          (let* ([[%t.3 (tstruct Maybe
-                          (is_some (tboolean))
-                          (value (tunsigned
-                                   340282366920938463463374607431768211455)))]
-                  (elt-ref %value.2 amount 2)])
-            (vector->bytes 81
-              (vector
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 commitment 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 domainSep 1)))
-                (if (elt-ref %t.3 is_some 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %t.3 value 1)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 81)])
-             (tstruct ShieldedMint
-               (commitment (tbytes 32))
-               (domainSep (tbytes 32))
-               (amount (tstruct Maybe
-                         (is_some (tboolean))
-                         (value (tunsigned
-                                  340282366920938463463374607431768211455)))))
-          (new (tstruct ShieldedMint
-                 (commitment (tbytes 32))
-                 (domainSep (tbytes 32))
-                 (amount (tstruct Maybe
-                           (is_some (tboolean))
-                           (value (tunsigned
-                                    340282366920938463463374607431768211455)))))
-            (bytes-slice %value.5 0 32)
-            (bytes-slice %value.5 32 32)
-            (new (tstruct Maybe
-                   (is_some (tboolean))
-                   (value (tunsigned 340282366920938463463374607431768211455)))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 64)) 1)
-              (cast-from-bytes (tunsigned
-                                 340282366920938463463374607431768211455) 16
-                (bytes-slice %value.5 65 16)))))
-        (circuit %deserialize_ShieldedMint.6 ([%x.7 (tbytes 81)])
-             (tstruct ShieldedMint
-               (commitment (tbytes 32))
-               (domainSep (tbytes 32))
-               (amount (tstruct Maybe
-                         (is_some (tboolean))
-                         (value (tunsigned
-                                  340282366920938463463374607431768211455)))))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_ShieldedMint.8 ([%x.9 (tstruct ShieldedMint
-                                                    (commitment (tbytes 32))
-                                                    (domainSep (tbytes 32))
-                                                    (amount (tstruct Maybe
-                                                              (is_some (tboolean))
-                                                              (value (tunsigned
-                                                                       340282366920938463463374607431768211455)))))])
-             (tbytes 81)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedBurn (x: Bytes<49>) : ShieldedBurn {"
-      "  return deserialize<ShieldedBurn, 49>(x);"
-      "}"
-      "export circuit serialize_ShieldedBurn (x: ShieldedBurn) : Bytes<49> {"
-      "  return serialize<ShieldedBurn, 49>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedBurn
-                                           (nullifier (tbytes 32))
-                                           (amount (tstruct Maybe
-                                                     (is_some (tboolean))
-                                                     (value (tunsigned
-                                                              340282366920938463463374607431768211455)))))])
-             (tbytes 49)
-          (let* ([[%t.3 (tstruct Maybe
-                          (is_some (tboolean))
-                          (value (tunsigned
-                                   340282366920938463463374607431768211455)))]
-                  (elt-ref %value.2 amount 1)])
-            (vector->bytes 49
-              (vector
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 nullifier 0)))
-                (if (elt-ref %t.3 is_some 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %t.3 value 1)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 49)])
-             (tstruct ShieldedBurn
-               (nullifier (tbytes 32))
-               (amount (tstruct Maybe
-                         (is_some (tboolean))
-                         (value (tunsigned
-                                  340282366920938463463374607431768211455)))))
-          (new (tstruct ShieldedBurn
-                 (nullifier (tbytes 32))
-                 (amount (tstruct Maybe
-                           (is_some (tboolean))
-                           (value (tunsigned
-                                    340282366920938463463374607431768211455)))))
-            (bytes-slice %value.5 0 32)
-            (new (tstruct Maybe
-                   (is_some (tboolean))
-                   (value (tunsigned 340282366920938463463374607431768211455)))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 32)) 1)
-              (cast-from-bytes (tunsigned
-                                 340282366920938463463374607431768211455) 16
-                (bytes-slice %value.5 33 16)))))
-        (circuit %deserialize_ShieldedBurn.6 ([%x.7 (tbytes 49)])
-             (tstruct ShieldedBurn
-               (nullifier (tbytes 32))
-               (amount (tstruct Maybe
-                         (is_some (tboolean))
-                         (value (tunsigned
-                                  340282366920938463463374607431768211455)))))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_ShieldedBurn.8 ([%x.9 (tstruct ShieldedBurn
-                                                    (nullifier (tbytes 32))
-                                                    (amount (tstruct Maybe
-                                                              (is_some (tboolean))
-                                                              (value (tunsigned
-                                                                       340282366920938463463374607431768211455)))))])
-             (tbytes 49)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-   '(
-     "import CompactStandardLibrary;"
-     "export circuit deserialize_UnshieldedSpend (x: Bytes<145>) : UnshieldedSpend {"
-     "  return deserialize<UnshieldedSpend, 145>(x);"
-     "}"
-     "export circuit serialize_UnshieldedSpend (x: UnshieldedSpend) : Bytes<145> {"
-     "  return serialize<UnshieldedSpend, 145>(x);"
-     "}"
-     )
-   (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct UnshieldedSpend
-                                           (sender (tstruct Either
-                                                     (is_left (tboolean))
-                                                     (left (tstruct ZswapCoinPublicKey
-                                                             (bytes (tbytes
-                                                                      32))))
-                                                     (right (tstruct ContractAddress
-                                                              (bytes (tbytes
-                                                                       32))))))
-                                           (domainSep (tbytes 32))
-                                           (tokenType (tbytes 32))
-                                           (amount (tunsigned
-                                                     340282366920938463463374607431768211455)))])
-             (tbytes 145)
-          (let* ([[%t.3 (tstruct Either
-                          (is_left (tboolean))
-                          (left (tstruct ZswapCoinPublicKey
-                                  (bytes (tbytes 32))))
-                          (right (tstruct ContractAddress
-                                   (bytes (tbytes 32)))))]
-                  (elt-ref %value.2 sender 0)])
-            (vector->bytes 145
-              (vector
-                (if (elt-ref %t.3 is_left 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 left 1) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 right 2) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 domainSep 1)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 tokenType 2)))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %value.2 amount 3)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 145)])
-             (tstruct UnshieldedSpend
-               (sender (tstruct Either
-                         (is_left (tboolean))
-                         (left (tstruct ZswapCoinPublicKey
-                                 (bytes (tbytes 32))))
-                         (right (tstruct ContractAddress
-                                  (bytes (tbytes 32))))))
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (new (tstruct UnshieldedSpend
-                 (sender (tstruct Either
-                           (is_left (tboolean))
-                           (left (tstruct ZswapCoinPublicKey
-                                   (bytes (tbytes 32))))
-                           (right (tstruct ContractAddress
-                                    (bytes (tbytes 32))))))
-                 (domainSep (tbytes 32))
-                 (tokenType (tbytes 32))
-                 (amount (tunsigned
-                           340282366920938463463374607431768211455)))
-            (new (tstruct Either
-                   (is_left (tboolean))
-                   (left (tstruct ZswapCoinPublicKey (bytes (tbytes 32))))
-                   (right (tstruct ContractAddress (bytes (tbytes 32)))))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 0)) 1)
-              (new (tstruct ZswapCoinPublicKey (bytes (tbytes 32)))
-                (bytes-slice %value.5 1 32))
-              (new (tstruct ContractAddress (bytes (tbytes 32)))
-                (bytes-slice %value.5 33 32)))
-            (bytes-slice %value.5 65 32)
-            (bytes-slice %value.5 97 32)
-            (cast-from-bytes (tunsigned
-                               340282366920938463463374607431768211455) 16
-              (bytes-slice %value.5 129 16))))
-        (circuit %deserialize_UnshieldedSpend.6 ([%x.7 (tbytes
-                                                         145)])
-             (tstruct UnshieldedSpend
-               (sender (tstruct Either
-                         (is_left (tboolean))
-                         (left (tstruct ZswapCoinPublicKey
-                                 (bytes (tbytes 32))))
-                         (right (tstruct ContractAddress
-                                  (bytes (tbytes 32))))))
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_UnshieldedSpend.8 ([%x.9 (tstruct UnshieldedSpend
-                                                       (sender (tstruct Either
-                                                                 (is_left (tboolean))
-                                                                 (left (tstruct ZswapCoinPublicKey
-                                                                         (bytes (tbytes
-                                                                                  32))))
-                                                                 (right (tstruct ContractAddress
-                                                                          (bytes (tbytes
-                                                                                   32))))))
-                                                       (domainSep (tbytes 32))
-                                                       (tokenType (tbytes 32))
-                                                       (amount (tunsigned
-                                                                 340282366920938463463374607431768211455)))])
-             (tbytes 145)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_UnshieldedReceive (x: Bytes<145>) : UnshieldedReceive {"
-      "  return deserialize<UnshieldedReceive, 145>(x);"
-      "}"
-      "export circuit serialize_UnshieldedReceive (x: UnshieldedReceive) : Bytes<145> {"
-      "  return serialize<UnshieldedReceive, 145>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct UnshieldedReceive
-                                           (recipient (tstruct Either
-                                                        (is_left (tboolean))
-                                                        (left (tstruct ZswapCoinPublicKey
-                                                                (bytes (tbytes
-                                                                         32))))
-                                                        (right (tstruct ContractAddress
-                                                                 (bytes (tbytes
-                                                                          32))))))
-                                           (domainSep (tbytes 32))
-                                           (tokenType (tbytes 32))
-                                           (amount (tunsigned
-                                                     340282366920938463463374607431768211455)))])
-             (tbytes 145)
-          (let* ([[%t.3 (tstruct Either
-                          (is_left (tboolean))
-                          (left (tstruct ZswapCoinPublicKey
-                                  (bytes (tbytes 32))))
-                          (right (tstruct ContractAddress
-                                   (bytes (tbytes 32)))))]
-                  (elt-ref %value.2 recipient 0)])
-            (vector->bytes 145
-              (vector
-                (if (elt-ref %t.3 is_left 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 left 1) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 right 2) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 domainSep 1)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 tokenType 2)))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %value.2 amount 3)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 145)])
-             (tstruct UnshieldedReceive
-               (recipient (tstruct Either
-                            (is_left (tboolean))
-                            (left (tstruct ZswapCoinPublicKey
-                                    (bytes (tbytes 32))))
-                            (right (tstruct ContractAddress
-                                     (bytes (tbytes 32))))))
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (new (tstruct UnshieldedReceive
-                 (recipient (tstruct Either
-                              (is_left (tboolean))
-                              (left (tstruct ZswapCoinPublicKey
-                                      (bytes (tbytes 32))))
-                              (right (tstruct ContractAddress
-                                       (bytes (tbytes 32))))))
-                 (domainSep (tbytes 32))
-                 (tokenType (tbytes 32))
-                 (amount (tunsigned
-                           340282366920938463463374607431768211455)))
-            (new (tstruct Either
-                   (is_left (tboolean))
-                   (left (tstruct ZswapCoinPublicKey (bytes (tbytes 32))))
-                   (right (tstruct ContractAddress (bytes (tbytes 32)))))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 0)) 1)
-              (new (tstruct ZswapCoinPublicKey (bytes (tbytes 32)))
-                (bytes-slice %value.5 1 32))
-              (new (tstruct ContractAddress (bytes (tbytes 32)))
-                (bytes-slice %value.5 33 32)))
-            (bytes-slice %value.5 65 32)
-            (bytes-slice %value.5 97 32)
-            (cast-from-bytes (tunsigned
-                               340282366920938463463374607431768211455) 16
-              (bytes-slice %value.5 129 16))))
-        (circuit %deserialize_UnshieldedReceive.6 ([%x.7 (tbytes
-                                                           145)])
-             (tstruct UnshieldedReceive
-               (recipient (tstruct Either
-                            (is_left (tboolean))
-                            (left (tstruct ZswapCoinPublicKey
-                                    (bytes (tbytes 32))))
-                            (right (tstruct ContractAddress
-                                     (bytes (tbytes 32))))))
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_UnshieldedReceive.8 ([%x.9 (tstruct UnshieldedReceive
-                                                         (recipient (tstruct Either
-                                                                      (is_left (tboolean))
-                                                                      (left (tstruct ZswapCoinPublicKey
-                                                                              (bytes (tbytes
-                                                                                       32))))
-                                                                      (right (tstruct ContractAddress
-                                                                               (bytes (tbytes
-                                                                                        32))))))
-                                                         (domainSep (tbytes
-                                                                      32))
-                                                         (tokenType (tbytes
-                                                                      32))
-                                                         (amount (tunsigned
-                                                                   340282366920938463463374607431768211455)))])
-             (tbytes 145)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_UnshieldedMint (x: Bytes<80>) : UnshieldedMint {"
-      "  return deserialize<UnshieldedMint, 80>(x);"
-      "}"
-      "export circuit serialize_UnshieldedMint (x: UnshieldedMint) : Bytes<80> {"
-      "  return serialize<UnshieldedMint, 80>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct UnshieldedMint
-                                           (domainSep (tbytes 32))
-                                           (tokenType (tbytes 32))
-                                           (amount (tunsigned
-                                                     340282366920938463463374607431768211455)))])
-             (tbytes 80)
-          (vector->bytes
-            80
-            (vector
-              (spread
-                32
-                (bytes->vector 32 (elt-ref %value.2 domainSep 0)))
-              (spread
-                32
-                (bytes->vector 32 (elt-ref %value.2 tokenType 1)))
-              (spread
-                16
-                (bytes->vector
-                  16
-                  (field->bytes
-                    16 (field-native)
-                    (safe-cast (tfield (field-native))
-                               (tunsigned
-                                 340282366920938463463374607431768211455)
-                      (elt-ref %value.2 amount 2))))))))
-        (circuit %deserialize.3 ([%value.4 (tbytes 80)])
-             (tstruct UnshieldedMint
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (new (tstruct UnshieldedMint
-                 (domainSep (tbytes 32))
-                 (tokenType (tbytes 32))
-                 (amount (tunsigned
-                           340282366920938463463374607431768211455)))
-            (bytes-slice %value.4 0 32)
-            (bytes-slice %value.4 32 32)
-            (cast-from-bytes (tunsigned
-                               340282366920938463463374607431768211455) 16
-              (bytes-slice %value.4 64 16))))
-        (circuit %deserialize_UnshieldedMint.5 ([%x.6 (tbytes 80)])
-             (tstruct UnshieldedMint
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_UnshieldedMint.7 ([%x.8 (tstruct UnshieldedMint
-                                                      (domainSep (tbytes 32))
-                                                      (tokenType (tbytes 32))
-                                                      (amount (tunsigned
-                                                                340282366920938463463374607431768211455)))])
-             (tbytes 80)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_UnshieldedBurn (x: Bytes<113>) : UnshieldedBurn {"
-      "  return deserialize<UnshieldedBurn, 113>(x);"
-      "}"
-      "export circuit serialize_UnshieldedBurn (x: UnshieldedBurn) : Bytes<113> {"
-      "  return serialize<UnshieldedBurn, 113>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct UnshieldedBurn
-                                           (sender (tstruct Either
-                                                     (is_left (tboolean))
-                                                     (left (tstruct ZswapCoinPublicKey
-                                                             (bytes (tbytes
-                                                                      32))))
-                                                     (right (tstruct ContractAddress
-                                                              (bytes (tbytes
-                                                                       32))))))
-                                           (tokenType (tbytes 32))
-                                           (amount (tunsigned
-                                                     340282366920938463463374607431768211455)))])
-             (tbytes 113)
-          (let* ([[%t.3 (tstruct Either
-                          (is_left (tboolean))
-                          (left (tstruct ZswapCoinPublicKey
-                                  (bytes (tbytes 32))))
-                          (right (tstruct ContractAddress
-                                   (bytes (tbytes 32)))))]
-                  (elt-ref %value.2 sender 0)])
-            (vector->bytes 113
-              (vector
-                (if (elt-ref %t.3 is_left 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 left 1) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 right 2) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 tokenType 1)))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %value.2 amount 2)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 113)])
-             (tstruct UnshieldedBurn
-               (sender (tstruct Either
-                         (is_left (tboolean))
-                         (left (tstruct ZswapCoinPublicKey
-                                 (bytes (tbytes 32))))
-                         (right (tstruct ContractAddress
-                                  (bytes (tbytes 32))))))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (new (tstruct UnshieldedBurn
-                 (sender (tstruct Either
-                           (is_left (tboolean))
-                           (left (tstruct ZswapCoinPublicKey
-                                   (bytes (tbytes 32))))
-                           (right (tstruct ContractAddress
-                                    (bytes (tbytes 32))))))
-                 (tokenType (tbytes 32))
-                 (amount (tunsigned
-                           340282366920938463463374607431768211455)))
-            (new (tstruct Either
-                   (is_left (tboolean))
-                   (left (tstruct ZswapCoinPublicKey (bytes (tbytes 32))))
-                   (right (tstruct ContractAddress (bytes (tbytes 32)))))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 0)) 1)
-              (new (tstruct ZswapCoinPublicKey (bytes (tbytes 32)))
-                (bytes-slice %value.5 1 32))
-              (new (tstruct ContractAddress (bytes (tbytes 32)))
-                (bytes-slice %value.5 33 32)))
-            (bytes-slice %value.5 65 32)
-            (cast-from-bytes (tunsigned
-                               340282366920938463463374607431768211455) 16
-              (bytes-slice %value.5 97 16))))
-        (circuit %deserialize_UnshieldedBurn.6 ([%x.7 (tbytes 113)])
-             (tstruct UnshieldedBurn
-               (sender (tstruct Either
-                         (is_left (tboolean))
-                         (left (tstruct ZswapCoinPublicKey
-                                 (bytes (tbytes 32))))
-                         (right (tstruct ContractAddress
-                                  (bytes (tbytes 32))))))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_UnshieldedBurn.8 ([%x.9 (tstruct UnshieldedBurn
-                                                      (sender (tstruct Either
-                                                                (is_left (tboolean))
-                                                                (left (tstruct ZswapCoinPublicKey
-                                                                        (bytes (tbytes
-                                                                                 32))))
-                                                                (right (tstruct ContractAddress
-                                                                         (bytes (tbytes
-                                                                                  32))))))
-                                                      (tokenType (tbytes 32))
-                                                      (amount (tunsigned
-                                                                340282366920938463463374607431768211455)))])
-             (tbytes 113)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_Paused (x: Bytes<0>) : Paused {"
-      "  return deserialize<Paused, 0>(x);"
-      "}"
-      "export circuit serialize_Paused (x: Paused) : Bytes<0> {"
-      "  return serialize<Paused, 0>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct Paused)])
-             (tbytes 0)
-          #vu8())
-        (circuit %deserialize.3 ([%value.4 (tbytes 0)])
-             (tstruct Paused)
-          (new (tstruct Paused)))
-        (circuit %deserialize_Paused.5 ([%x.6 (tbytes 0)])
-             (tstruct Paused)
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_Paused.7 ([%x.8 (tstruct Paused)])
-             (tbytes 0)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_Unpaused (x: Bytes<0>) : Unpaused {"
-      "  return deserialize<Unpaused, 0>(x);"
-      "}"
-      "export circuit serialize_Unpaused (x: Unpaused) : Bytes<0> {"
-      "  return serialize<Unpaused, 0>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct Unpaused)])
-             (tbytes 0)
-          #vu8())
-        (circuit %deserialize.3 ([%value.4 (tbytes 0)])
-             (tstruct Unpaused)
-          (new (tstruct Unpaused)))
-        (circuit %deserialize_Unpaused.5 ([%x.6 (tbytes 0)])
-             (tstruct Unpaused)
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_Unpaused.7 ([%x.8 (tstruct Unpaused)])
-             (tbytes 0)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_Misc (x: Bytes<288>) : Misc {"
-      "  return deserialize<Misc, 288>(x);"
-      "}"
-      "export circuit serialize_Misc (x: Misc) : Bytes<288> {"
-      "  return serialize<Misc, 288>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct Misc
-                                           (name (tbytes 32))
-                                           (payload (tbytes 256)))])
-             (tbytes 288)
-          (vector->bytes
-            288
-            (vector
-              (spread 32 (bytes->vector 32 (elt-ref %value.2 name 0)))
-              (spread
-                256
-                (bytes->vector 256 (elt-ref %value.2 payload 1))))))
-        (circuit %deserialize.3 ([%value.4 (tbytes 288)])
-             (tstruct Misc (name (tbytes 32)) (payload (tbytes 256)))
-          (new (tstruct Misc
-                 (name (tbytes 32))
-                 (payload (tbytes 256)))
-            (bytes-slice %value.4 0 32)
-            (bytes-slice %value.4 32 256)))
-        (circuit %deserialize_Misc.5 ([%x.6 (tbytes 288)])
-             (tstruct Misc (name (tbytes 32)) (payload (tbytes 256)))
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_Misc.7 ([%x.8 (tstruct Misc
-                                            (name (tbytes 32))
-                                            (payload (tbytes 256)))])
-             (tbytes 288)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit oversize_serialize (s: ShieldedSpend): Bytes<40> {"
-      "  return serialize<ShieldedSpend, 40>(s);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedSpend
-                                           (nullifier (tbytes 32)))])
-             (tbytes 40)
-          (vector->bytes 40
-            (vector
-              (spread 32
-                (bytes->vector 32 (elt-ref %value.2 nullifier 0)))
-              (spread 8 (bytes->vector 8 #vu8(0 0 0 0 0 0 0 0))))))
-        (circuit %oversize_serialize.3 ([%s.4 (tstruct ShieldedSpend
-                                                (nullifier (tbytes 32)))])
-             (tbytes 40)
-          (call %serialize.1 %s.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit oversize_deserialize (x: Bytes<40>): ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 40>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %deserialize.1 ([%value.2 (tbytes 40)])
-             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-          (new (tstruct ShieldedSpend (nullifier (tbytes 32)))
-            (bytes-slice %value.2 0 32)))
-        (circuit %oversize_deserialize.3 ([%x.4 (tbytes 40)])
-             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-          (call %deserialize.1 %x.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit uint_serialize (n: Uint<128>): Bytes<16> {"
-      "  return serialize<Uint<128>, 16>(n);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tunsigned
-                                           340282366920938463463374607431768211455)])
-             (tbytes 16)
-          (field->bytes
-            16 (field-native)
-            (safe-cast (tfield (field-native))
-                       (tunsigned 340282366920938463463374607431768211455)
-              %value.2)))
-        (circuit %uint_serialize.3 ([%n.4 (tunsigned
-                                            340282366920938463463374607431768211455)])
-             (tbytes 16)
-          (call %serialize.1 %n.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit bytes_serialize (x: Bytes<32>): Bytes<32> {"
-      "  return serialize<Bytes<32>, 32>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tbytes 32)])
-             (tbytes 32)
-          %value.2)
-        (circuit %bytes_serialize.3 ([%x.4 (tbytes 32)])
-             (tbytes 32)
-          (call %serialize.1 %x.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit uint_deserialize (x: Bytes<16>): Uint<128> {"
-      "  return deserialize<Uint<128>, 16>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %deserialize.1 ([%value.2 (tbytes 16)])
-             (tunsigned 340282366920938463463374607431768211455)
-          (cast-from-bytes (tunsigned
-                             340282366920938463463374607431768211455) 16
-            (bytes-slice %value.2 0 16)))
-        (circuit %uint_deserialize.3 ([%x.4 (tbytes 16)])
-             (tunsigned 340282366920938463463374607431768211455)
-          (call %deserialize.1 %x.4))))
-
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit non_event_serialize (m: Maybe<Bytes<32>>): Bytes<33> {"
-      "  return serialize<Maybe<Bytes<32>>, 33>(m);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct Maybe
-                                           (is_some (tboolean))
-                                           (value (tbytes 32)))])
-             (tbytes 33)
-          (vector->bytes 33
-            (vector
-              (if (elt-ref %value.2 is_some 0)
-                  (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                  (safe-cast (tunsigned 255) (tunsigned 0) 0))
-              (spread 32 (bytes->vector 32 (elt-ref %value.2 value 1))))))
-        (circuit %non_event_serialize.3 ([%m.4 (tstruct Maybe
-                                                 (is_some (tboolean))
-                                                 (value (tbytes 32)))])
-             (tbytes 33)
-          (call %serialize.1 %m.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit non_event_deserialize (x: Bytes<33>): Maybe<Bytes<32>> {"
-      "  return deserialize<Maybe<Bytes<32>>, 33>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %deserialize.1 ([%value.2 (tbytes 33)])
-             (tstruct Maybe (is_some (tboolean)) (value (tbytes 32)))
-          (new (tstruct Maybe
-                 (is_some (tboolean))
-                 (value (tbytes 32)))
-            (== (downcast-unsigned 255 1 (bytes-ref %value.2 0)) 1)
-            (bytes-slice %value.2 1 32)))
-        (circuit %non_event_deserialize.3 ([%x.4 (tbytes 33)])
-             (tstruct Maybe (is_some (tboolean)) (value (tbytes 32)))
-          (call %deserialize.1 %x.4))))
-    )
-)
-
 ;;; save-contract-info writes the runtime version, which the target determines, so its
 ;;; tests are run once for each target.
 (with-parameter-values ([feature-ledger-10 #f #t])
@@ -42562,7 +41691,6 @@ groups than for single tests.
                   %tmp.8)))))))
     )
 
-  ;; Regression test for GitHub issue #943.
   (test
     '(
       "import CompactStandardLibrary;"
@@ -42584,22 +41712,10 @@ groups than for single tests.
                                 (ttuple (tboolean) (tboolean))
                                 (tboolean)))]
                   %x.2])
-            (let* ([[%t.4 (ttuple
-                            (ttuple (tboolean) (tboolean))
-                            (tboolean))]
-                    (tuple-ref %value.3 0)]
-                   [[%t.5 (ttuple (tboolean) (tboolean))] (tuple-ref %t.4 0)])
-              (vector->bytes 3
-                (vector
-                  (if (tuple-ref %t.5 0)
-                      (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                      (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                  (if (tuple-ref %t.5 1)
-                      (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                      (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                  (if (tuple-ref %t.4 1)
-                      (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                      (safe-cast (tunsigned 255) (tunsigned 0) 0))))))))))
+            (serialize
+              3
+              (ttuple (ttuple (ttuple (tboolean) (tboolean)) (tboolean)))
+              %value.3))))))
 )
 
 (run-tests discard-useless-code
@@ -60758,7 +59874,9 @@ groups than for single tests.
         "    { \"op\": \"constrain_bits\", \"val\": \"%t.0\", \"bits\": 8 },"
         "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.1\", \"guard\": null },"
         "    { \"op\": \"constrain_bits\", \"val\": \"%t.1\", \"bits\": 248 },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x33\", \"0x01\", \"0x01\", \"0x04\", \"0x01\", \"0x01\", \"0x01\", \"0x01\", \"0x00\", \"0x01\", \"0x01\", \"0x20\", \"%t.0\", \"%t.1\"] },"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%part.2\", \"len\": 32, \"inputs\": [\"%t.1\", \"%t.0\"] },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.3\", \"%t.4\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x33\", \"0x01\", \"0x01\", \"0x04\", \"0x01\", \"0x01\", \"0x01\", \"0x01\", \"0x00\", \"0x01\", \"0x01\", \"0x20\", \"%t.4\", \"%t.3\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x09\"] }"
         "  ]"
         "}"))
@@ -61071,12 +60189,11 @@ groups than for single tests.
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.1\", \"%ignore.2\"], \"val\": \"%bv.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.3\", \"%t.4\"], \"val\": \"%quo.1\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.5\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.6\", \"a\": \"%t.5\", \"b\": \"0x01\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.6\"] }"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.1\", \"len\": 1, \"inputs\": [\"%bv.0\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.2\", \"bytes\": \"%bytes.1\", \"start\": 0, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.3\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.3\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.3\"] }"
         "  ]"
         "}"))
     (output-file "compiler/testdir/zkir/d2.zkir"
@@ -61099,34 +60216,21 @@ groups than for single tests.
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.1\", \"%ignore.2\"], \"val\": \"%bv.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.3\", \"%t.4\"], \"val\": \"%quo.1\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.5\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.6\", \"a\": \"%t.5\", \"b\": \"0x01\" },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.7\", \"%ignore.8\"], \"val\": \"%bv.0\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.9\", \"%t.10\"], \"val\": \"%quo.7\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.11\", \"%ignore.12\"], \"val\": \"%bv.0\", \"bits\": 16 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.13\", \"%t.14\"], \"val\": \"%quo.11\", \"bits\": 8 },"
-        "    { \"op\": \"reconstitute_field\", \"output\": \"%t.15\", \"divisor\": \"%t.14\", \"modulus\": \"%t.10\", \"bits\": 8 },"
-        "    { \"op\": \"copy\", \"output\": \"%t.16\", \"val\": \"%t.15\" },"
-        "    { \"op\": \"constrain_bits\", \"val\": \"%t.16\", \"bits\": 16 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.17\", \"%ignore.18\"], \"val\": \"%bv.0\", \"bits\": 24 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.19\", \"%t.20\"], \"val\": \"%quo.17\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.20\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.21\", \"val\": \"%t.20\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.22\", \"a\": \"%t.21\", \"b\": \"0x01\" },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.23\", \"%ignore.24\"], \"val\": \"%bv.0\", \"bits\": 32 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.25\", \"%t.26\"], \"val\": \"%quo.23\", \"bits\": 8 },"
-        "    { \"op\": \"copy\", \"output\": \"%t.27\", \"val\": \"%t.26\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.28\", \"val\": \"%t.27\" },"
-        "    { \"op\": \"constrain_bits\", \"val\": \"%t.28\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.29\", \"%ignore.30\"], \"val\": \"%bv.0\", \"bits\": 40 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.31\", \"%t.32\"], \"val\": \"%quo.29\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.32\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.33\", \"val\": \"%t.32\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.34\", \"a\": \"%t.33\", \"b\": \"0x01\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.6\", \"%t.16\", \"%t.22\", \"%t.28\", \"%t.34\"] }"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.1\", \"len\": 6, \"inputs\": [\"%bv.0\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.2\", \"bytes\": \"%bytes.1\", \"start\": 0, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.3\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.3\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.4\", \"bytes\": \"%bytes.1\", \"start\": 1, \"len\": 2 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.5\"], \"bytes\": \"%part.4\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.6\", \"bytes\": \"%bytes.1\", \"start\": 3, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.7\"], \"bytes\": \"%part.6\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.7\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.8\", \"bytes\": \"%bytes.1\", \"start\": 4, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.9\"], \"bytes\": \"%part.8\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.10\", \"bytes\": \"%bytes.1\", \"start\": 5, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.11\"], \"bytes\": \"%part.10\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.11\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.3\", \"%t.5\", \"%t.7\", \"%t.9\", \"%t.11\"] }"
         "  ]"
         "}"))
     )
@@ -61534,16 +60638,14 @@ groups than for single tests.
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0c\", \"0x01\", \"0x01\", \"%t.1\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.2\", \"%ignore.3\"], \"val\": \"%output.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.4\", \"%t.5\"], \"val\": \"%quo.2\", \"bits\": 8 },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t.6\", \"bit\": \"%t.1\", \"a\": \"0x00\", \"b\": \"%t.5\" },"
-        "    { \"op\": \"less_than\", \"output\": \"%t1.7\", \"a\": \"%t.6\", \"b\": \"0x02\", \"bits\": 8 },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t2.8\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t1.7\" },"
-        "    { \"op\": \"assert\", \"cond\": \"%t2.8\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.9\", \"val\": \"%t.6\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.10\", \"a\": \"%t.9\", \"b\": \"0x01\" },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t.11\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t.10\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.11\"] }"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.2\", \"bit\": \"%t.1\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%inp.3\", \"bit\": \"%t.2\", \"a\": \"%output.0\", \"b\": \"0x00\" },"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.4\", \"len\": 1, \"inputs\": [\"%inp.3\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.5\", \"bytes\": \"%bytes.4\", \"start\": 0, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.6\"], \"bytes\": \"%part.5\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.6\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.7\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t.6\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.7\"] }"
         "  ]"
         "}"))
     )
@@ -66504,6 +65606,18 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_0.toValue(value_0.value));"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 33;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    _descriptor_0.serializeRaw(value_0.value, buffer_0, offset_0 + 1);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_0.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    return { is_some: val_0, value: val_1 };"
+        "  }"
         "}"
         ""
         "const _descriptor_4 = new _Maybe_0();"
@@ -66526,6 +65640,20 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_1.toValue(value_0.left).concat(_descriptor_1.toValue(value_0.right)));"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 65;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    _descriptor_1.serializeRaw(value_0.left, buffer_0, offset_0 + 1);"
+        "    _descriptor_1.serializeRaw(value_0.right, buffer_0, offset_0 + 33);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_1.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    const val_2 = _descriptor_1.deserializeRaw(buffer_0, offset_0 + 33);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
+        "  }"
         "}"
         ""
         "const _descriptor_7 = new _Either_0();"
@@ -66544,6 +65672,16 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_1.toValue(value_0.bytes);"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_1.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_1.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
         "const _descriptor_9 = new _ContractAddress_0();"
@@ -66559,6 +65697,16 @@ groups than for single tests.
         "  }"
         "  toValue(value_0) {"
         "    return _descriptor_1.toValue(value_0.bytes);"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_1.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_1.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
         "  }"
         "}"
         ""
@@ -66578,6 +65726,20 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_9.toValue(value_0.left).concat(_descriptor_10.toValue(value_0.right)));"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 65;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    _descriptor_9.serializeRaw(value_0.left, buffer_0, offset_0 + 1);"
+        "    _descriptor_10.serializeRaw(value_0.right, buffer_0, offset_0 + 33);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_9.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    const val_2 = _descriptor_10.deserializeRaw(buffer_0, offset_0 + 33);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
+        "  }"
         "}"
         ""
         "const _descriptor_11 = new _Either_1();"
@@ -66594,6 +65756,18 @@ groups than for single tests.
         "  }"
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_11.toValue(value_0.value));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 66;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    _descriptor_11.serializeRaw(value_0.value, buffer_0, offset_0 + 1);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_11.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    return { is_some: val_0, value: val_1 };"
         "  }"
         "}"
         ""
@@ -67053,7 +66227,7 @@ groups than for single tests.
         "  \"sourceRoot\": \"../src/\","
         "  \"sources\": [\"examples/tiny.compact\", \"compiler/ledger-9/standard-library.compact\"],"
         "  \"names\": [],"
-        "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\""
+        "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\""
         "}"))
     (stage-javascript "test-center/ts/tiny.ts")
   )
@@ -80397,142 +79571,74 @@ groups than for single tests.
       )
     (returns
       (program
-        (kernel-declaration (%kernel.299 () (Kernel)))
+        (kernel-declaration (%kernel.0 () (Kernel)))
         (public-ledger-declaration ())
-        (circuit %ping.300 () (ty () ()) (= 1 () (emit 1 9 0)) ())
-        (circuit %note.301 ((argument
-                              (%tag.0 %tag.1)
-                              (ty ((abytes 32))
-                                  ((tunsigned 255)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655))))
-                            (argument
-                              (%data.2 %data.3 %data.4 %data.5 %data.6 %data.7
-                                %data.8 %data.9 %data.10)
-                              (ty ((abytes 256))
-                                  ((tunsigned 18446744073709551615)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)))))
+        (circuit %ping.1 () (ty () ()) (= 1 () (emit 1 9 0)) ())
+        (circuit %note.2 ((argument
+                            (%tag.3 %tag.4)
+                            (ty ((abytes 32))
+                                ((tunsigned 255)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655))))
+                          (argument
+                            (%data.5 %data.6 %data.7 %data.8 %data.9 %data.10
+                              %data.11 %data.12 %data.13)
+                            (ty ((abytes 256))
+                                ((tunsigned 18446744073709551615)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)))))
              (ty () ())
-          (= 1 (%t.237) (bytes->vector %tag.0))
-          (= 1 (%t.268 %t.269 %t.270 %t.271 %t.272 %t.273 %t.274 %t.275
-                %t.276 %t.277 %t.278 %t.279 %t.280 %t.281 %t.282 %t.283
-                %t.284 %t.285 %t.286 %t.287 %t.288 %t.289 %t.290 %t.291
-                %t.292 %t.293 %t.294 %t.295 %t.296 %t.297 %t.298)
-             (bytes->vector %tag.1))
-          (= 1 (%t.12 %t.13 %t.14 %t.15 %t.16 %t.17 %t.18 %t.19)
-             (bytes->vector %data.2))
-          (= 1 (%t.21 %t.22 %t.23 %t.24 %t.25 %t.26 %t.27 %t.28 %t.29 %t.30
-                %t.31 %t.32 %t.33 %t.34 %t.35 %t.36 %t.37 %t.38 %t.39 %t.40
-                %t.41 %t.42 %t.43 %t.44 %t.45 %t.46 %t.47 %t.48 %t.49 %t.50
-                %t.11)
-             (bytes->vector %data.3))
-          (= 1 (%t.52 %t.53 %t.54 %t.55 %t.56 %t.57 %t.58 %t.59 %t.60 %t.61
-                %t.62 %t.63 %t.64 %t.65 %t.66 %t.67 %t.68 %t.69 %t.70 %t.71
-                %t.72 %t.73 %t.74 %t.75 %t.76 %t.77 %t.78 %t.79 %t.80 %t.81
-                %t.20)
-             (bytes->vector %data.4))
-          (= 1 (%t.83 %t.84 %t.85 %t.86 %t.87 %t.88 %t.89 %t.90 %t.91 %t.92
-                %t.93 %t.94 %t.95 %t.96 %t.97 %t.98 %t.99 %t.100 %t.101
-                %t.102 %t.103 %t.104 %t.105 %t.106 %t.107 %t.108 %t.109
-                %t.110 %t.111 %t.112 %t.51)
-             (bytes->vector %data.5))
-          (= 1 (%t.114 %t.115 %t.116 %t.117 %t.118 %t.119 %t.120 %t.121
-                %t.122 %t.123 %t.124 %t.125 %t.126 %t.127 %t.128 %t.129
-                %t.130 %t.131 %t.132 %t.133 %t.134 %t.135 %t.136 %t.137
-                %t.138 %t.139 %t.140 %t.141 %t.142 %t.143 %t.82)
-             (bytes->vector %data.6))
-          (= 1 (%t.145 %t.146 %t.147 %t.148 %t.149 %t.150 %t.151 %t.152
-                %t.153 %t.154 %t.155 %t.156 %t.157 %t.158 %t.159 %t.160
-                %t.161 %t.162 %t.163 %t.164 %t.165 %t.166 %t.167 %t.168
-                %t.169 %t.170 %t.171 %t.172 %t.173 %t.174 %t.113)
-             (bytes->vector %data.7))
-          (= 1 (%t.176 %t.177 %t.178 %t.179 %t.180 %t.181 %t.182 %t.183
-                %t.184 %t.185 %t.186 %t.187 %t.188 %t.189 %t.190 %t.191
-                %t.192 %t.193 %t.194 %t.195 %t.196 %t.197 %t.198 %t.199
-                %t.200 %t.201 %t.202 %t.203 %t.204 %t.205 %t.144)
-             (bytes->vector %data.8))
-          (= 1 (%t.207 %t.208 %t.209 %t.210 %t.211 %t.212 %t.213 %t.214
-                %t.215 %t.216 %t.217 %t.218 %t.219 %t.220 %t.221 %t.222
-                %t.223 %t.224 %t.225 %t.226 %t.227 %t.228 %t.229 %t.230
-                %t.231 %t.232 %t.233 %t.234 %t.235 %t.236 %t.175)
-             (bytes->vector %data.9))
-          (= 1 (%t.238 %t.239 %t.240 %t.241 %t.242 %t.243 %t.244 %t.245
-                %t.246 %t.247 %t.248 %t.249 %t.250 %t.251 %t.252 %t.253
-                %t.254 %t.255 %t.256 %t.257 %t.258 %t.259 %t.260 %t.261
-                %t.262 %t.263 %t.264 %t.265 %t.266 %t.267 %t.206)
-             (bytes->vector %data.10))
-          (= 1 %t.302
-             (vector->bytes %t.11 %t.12 %t.13 %t.14 %t.15 %t.16 %t.17
-               %t.18 %t.19))
-          (= 1 %t.303
-             (vector->bytes %t.20 %t.21 %t.22 %t.23 %t.24 %t.25 %t.26
-              %t.27 %t.28 %t.29 %t.30 %t.31 %t.32 %t.33 %t.34 %t.35 %t.36
-              %t.37 %t.38 %t.39 %t.40 %t.41 %t.42 %t.43 %t.44 %t.45 %t.46
-              %t.47 %t.48 %t.49 %t.50))
-          (= 1 %t.304
-             (vector->bytes %t.51 %t.52 %t.53 %t.54 %t.55 %t.56 %t.57
-              %t.58 %t.59 %t.60 %t.61 %t.62 %t.63 %t.64 %t.65 %t.66 %t.67
-              %t.68 %t.69 %t.70 %t.71 %t.72 %t.73 %t.74 %t.75 %t.76 %t.77
-              %t.78 %t.79 %t.80 %t.81))
-          (= 1 %t.305
-             (vector->bytes %t.82 %t.83 %t.84 %t.85 %t.86 %t.87 %t.88
-              %t.89 %t.90 %t.91 %t.92 %t.93 %t.94 %t.95 %t.96 %t.97 %t.98
-              %t.99 %t.100 %t.101 %t.102 %t.103 %t.104 %t.105 %t.106
-              %t.107 %t.108 %t.109 %t.110 %t.111 %t.112))
-          (= 1 %t.306
-             (vector->bytes %t.113 %t.114 %t.115 %t.116 %t.117 %t.118
-              %t.119 %t.120 %t.121 %t.122 %t.123 %t.124 %t.125 %t.126
-              %t.127 %t.128 %t.129 %t.130 %t.131 %t.132 %t.133 %t.134
-              %t.135 %t.136 %t.137 %t.138 %t.139 %t.140 %t.141 %t.142
-              %t.143))
-          (= 1 %t.307
-             (vector->bytes %t.144 %t.145 %t.146 %t.147 %t.148 %t.149
-              %t.150 %t.151 %t.152 %t.153 %t.154 %t.155 %t.156 %t.157
-              %t.158 %t.159 %t.160 %t.161 %t.162 %t.163 %t.164 %t.165
-              %t.166 %t.167 %t.168 %t.169 %t.170 %t.171 %t.172 %t.173
-              %t.174))
-          (= 1 %t.308
-             (vector->bytes %t.175 %t.176 %t.177 %t.178 %t.179 %t.180
-              %t.181 %t.182 %t.183 %t.184 %t.185 %t.186 %t.187 %t.188
-              %t.189 %t.190 %t.191 %t.192 %t.193 %t.194 %t.195 %t.196
-              %t.197 %t.198 %t.199 %t.200 %t.201 %t.202 %t.203 %t.204
-              %t.205))
-          (= 1 %t.309
-             (vector->bytes %t.206 %t.207 %t.208 %t.209 %t.210 %t.211
-              %t.212 %t.213 %t.214 %t.215 %t.216 %t.217 %t.218 %t.219
-              %t.220 %t.221 %t.222 %t.223 %t.224 %t.225 %t.226 %t.227
-              %t.228 %t.229 %t.230 %t.231 %t.232 %t.233 %t.234 %t.235
-              %t.236))
-          (= 1 %t.310
-             (vector->bytes %t.237 %t.238 %t.239 %t.240 %t.241 %t.242
-              %t.243 %t.244 %t.245 %t.246 %t.247 %t.248 %t.249 %t.250
-              %t.251 %t.252 %t.253 %t.254 %t.255 %t.256 %t.257 %t.258
-              %t.259 %t.260 %t.261 %t.262 %t.263 %t.264 %t.265 %t.266
-              %t.267))
-          (= 1 %t.311
-             (vector->bytes %t.268 %t.269 %t.270 %t.271 %t.272 %t.273
-              %t.274 %t.275 %t.276 %t.277 %t.278 %t.279 %t.280 %t.281
-              %t.282 %t.283 %t.284 %t.285 %t.286 %t.287 %t.288 %t.289
-              %t.290 %t.291 %t.292 %t.293 %t.294 %t.295 %t.296 %t.297
-              %t.298))
+          (= 1 (%t.14 %t.15 %t.16 %t.17 %t.18 %t.19 %t.20 %t.21 %t.22
+                 %t.23)
+             (serialize 288 (ty ((abytes 32) (abytes 256))
+                                ((tunsigned 255)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned 18446744073709551615)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)))
+               %tag.3
+               %tag.4
+               %data.5
+               %data.6
+               %data.7
+               %data.8
+               %data.9
+               %data.10
+               %data.11
+               %data.12
+               %data.13))
           (= 1 ()
-             (emit 1 10 288 %t.302 %t.303 %t.304 %t.305 %t.306 %t.307
-               %t.308 %t.309 %t.310 %t.311))
+             (emit 1 10 288 %t.14 %t.15 %t.16 %t.17 %t.18 %t.19 %t.20
+               %t.21 %t.22 %t.23))
           ())))
     )
 
@@ -80557,7 +79663,14 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty () ())
           (= 1 (%t.3 %t.4) (call %bar.1))
-          (= 1 () (emit 1 0 32 %t.3 %t.4))
+          (= 1 (%t.5 %t.6)
+             (serialize 32 (ty ((abytes 32))
+                               ((tunsigned 255)
+                                 (tunsigned
+                                   452312848583266388373324160190187140051835877600158453279131187530910662655)))
+               %t.3
+               %t.4))
+          (= 1 () (emit 1 0 32 %t.5 %t.6))
           ())))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
@@ -80610,29 +79723,69 @@ groups than for single tests.
         ""
         "const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);"
         ""
-        "const _descriptor_1 = new __compactRuntime.CompactTypeUnsignedInteger(18446744073709551615n, 8);"
-        ""
-        "const _descriptor_2 = __compactRuntime.CompactTypeBoolean;"
-        ""
-        "class _Either_0 {"
+        "class _ShieldedSpend_0 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_0.alignment().concat(_descriptor_0.alignment()));"
+        "    return _descriptor_0.alignment();"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_left: _descriptor_2.fromValue(value_0),"
+        "      nullifier: _descriptor_0.fromValue(value_0)"
+        "    }"
+        "  }"
+        "  toValue(value_0) {"
+        "    return _descriptor_0.toValue(value_0.nullifier);"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.nullifier, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { nullifier: val_0 };"
+        "  }"
+        "}"
+        ""
+        "const _descriptor_1 = new _ShieldedSpend_0();"
+        ""
+        "const _descriptor_2 = new __compactRuntime.CompactTypeUnsignedInteger(18446744073709551615n, 8);"
+        ""
+        "const _descriptor_3 = __compactRuntime.CompactTypeBoolean;"
+        ""
+        "class _Either_0 {"
+        "  alignment() {"
+        "    return _descriptor_3.alignment().concat(_descriptor_0.alignment().concat(_descriptor_0.alignment()));"
+        "  }"
+        "  fromValue(value_0) {"
+        "    return {"
+        "      is_left: _descriptor_3.fromValue(value_0),"
         "      left: _descriptor_0.fromValue(value_0),"
         "      right: _descriptor_0.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_left).concat(_descriptor_0.toValue(value_0.left).concat(_descriptor_0.toValue(value_0.right)));"
+        "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_0.toValue(value_0.left).concat(_descriptor_0.toValue(value_0.right)));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 65;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    _descriptor_0.serializeRaw(value_0.left, buffer_0, offset_0 + 1);"
+        "    _descriptor_0.serializeRaw(value_0.right, buffer_0, offset_0 + 33);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_0.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    const val_2 = _descriptor_0.deserializeRaw(buffer_0, offset_0 + 33);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
         "  }"
         "}"
         ""
-        "const _descriptor_3 = new _Either_0();"
+        "const _descriptor_4 = new _Either_0();"
         ""
-        "const _descriptor_4 = new __compactRuntime.CompactTypeUnsignedInteger(340282366920938463463374607431768211455n, 16);"
+        "const _descriptor_5 = new __compactRuntime.CompactTypeUnsignedInteger(340282366920938463463374607431768211455n, 16);"
         ""
         "class _ContractAddress_0 {"
         "  alignment() {"
@@ -80646,9 +79799,19 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_0.toValue(value_0.bytes);"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
-        "const _descriptor_5 = new _ContractAddress_0();"
+        "const _descriptor_6 = new _ContractAddress_0();"
         ""
         "class _UserAddress_0 {"
         "  alignment() {"
@@ -80662,48 +79825,84 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_0.toValue(value_0.bytes);"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
-        "const _descriptor_6 = new _UserAddress_0();"
+        "const _descriptor_7 = new _UserAddress_0();"
         ""
         "class _Either_1 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_5.alignment().concat(_descriptor_6.alignment()));"
+        "    return _descriptor_3.alignment().concat(_descriptor_6.alignment().concat(_descriptor_7.alignment()));"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_left: _descriptor_2.fromValue(value_0),"
-        "      left: _descriptor_5.fromValue(value_0),"
-        "      right: _descriptor_6.fromValue(value_0)"
+        "      is_left: _descriptor_3.fromValue(value_0),"
+        "      left: _descriptor_6.fromValue(value_0),"
+        "      right: _descriptor_7.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_left).concat(_descriptor_5.toValue(value_0.left).concat(_descriptor_6.toValue(value_0.right)));"
+        "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_6.toValue(value_0.left).concat(_descriptor_7.toValue(value_0.right)));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 65;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    _descriptor_6.serializeRaw(value_0.left, buffer_0, offset_0 + 1);"
+        "    _descriptor_7.serializeRaw(value_0.right, buffer_0, offset_0 + 33);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_6.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    const val_2 = _descriptor_7.deserializeRaw(buffer_0, offset_0 + 33);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
         "  }"
         "}"
         ""
-        "const _descriptor_7 = new _Either_1();"
+        "const _descriptor_8 = new _Either_1();"
         ""
         "class _Maybe_0 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_7.alignment());"
+        "    return _descriptor_3.alignment().concat(_descriptor_8.alignment());"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_some: _descriptor_2.fromValue(value_0),"
-        "      value: _descriptor_7.fromValue(value_0)"
+        "      is_some: _descriptor_3.fromValue(value_0),"
+        "      value: _descriptor_8.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_some).concat(_descriptor_7.toValue(value_0.value));"
+        "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_8.toValue(value_0.value));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 66;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    _descriptor_8.serializeRaw(value_0.value, buffer_0, offset_0 + 1);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_8.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    return { is_some: val_0, value: val_1 };"
         "  }"
         "}"
         ""
-        "const _descriptor_8 = new _Maybe_0();"
+        "const _descriptor_9 = new _Maybe_0();"
         ""
-        "const _descriptor_9 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);"
+        "const _descriptor_10 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);"
         ""
-        "const _descriptor_10 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);"
+        "const _descriptor_11 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);"
         ""
         "export class Contract {"
         "  witnesses;"
@@ -80806,12 +80005,14 @@ groups than for single tests.
         "                                             ["
         "                                              { push: { storage: false,"
         "                                                        value: __compactRuntime.StateValue.newArray()"
-        "                                                                 .arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_10.toValue(1n),"
-        "                                                                                                                  alignment: _descriptor_10.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_9.toValue(0n),"
-        "                                                                                                                                                                                                            alignment: _descriptor_9.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_0.toValue({ nullifier:"
-        "                                                                                                                                                                                                                                                                                                                                      this._bar_0(context,"
-        "                                                                                                                                                                                                                                                                                                                                                  partialProofData) }.nullifier),"
-        "                                                                                                                                                                                                                                                                                                     alignment: _descriptor_0.alignment() }))"
+        "                                                                 .arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_11.toValue(1n),"
+        "                                                                                                                  alignment: _descriptor_11.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_10.toValue(0n),"
+        "                                                                                                                                                                                                            alignment: _descriptor_10.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_0.toValue(__compactRuntime.serialize(_descriptor_1,"
+        "                                                                                                                                                                                                                                                                                                                                                              32,"
+        "                                                                                                                                                                                                                                                                                                                                                              { nullifier:"
+        "                                                                                                                                                                                                                                                                                                                                                                  this._bar_0(context,"
+        "                                                                                                                                                                                                                                                                                                                                                                              partialProofData) })),"
+        "                                                                                                                                                                                                                                                                                                      alignment: _descriptor_0.alignment() }))"
         "                                                                 .encode() } },"
         "                                              'log']);"
         "  }"
@@ -82473,6 +81674,116 @@ groups than for single tests.
         "  await expect(C.circuits.d2(Ctxt, new Uint8Array([0x03, 0x07, 0xff, 0x00, 0xc1, 0x01]))).rejects.toThrow(runtime.CompactError);"
         "  await expect(C.circuits.d2(Ctxt, new Uint8Array([0x01, 0x07, 0xff, 0x32, 0xc1, 0x01]))).rejects.toThrow(runtime.CompactError);"
         "  await expect(C.circuits.d2(Ctxt, new Uint8Array([0x01, 0x07, 0xff, 0x00, 0xc1, 0xff]))).rejects.toThrow(runtime.CompactError);"
+        "});"
+        ))
+    )
+
+  ;; serialize and deserialize in untaken branches: invalid encodings and out-of-range inputs
+  ;; must not cause failures in either backend when the branch is not taken.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "enum E { x, y, z }"
+      "struct S { a: Boolean, b: Uint<0..1000>, c: Field, e: E }"
+      "export circuit dBool(g: Boolean, bv: Bytes<1>): Boolean {"
+      "  forceProof();"
+      "  return g ? deserialize<Boolean, 1>(bv) : false;"
+      "}"
+      "export circuit dField(g: Boolean, bv: Bytes<32>): Field {"
+      "  forceProof();"
+      "  return g ? deserialize<Field, 32>(bv) : 0 as Field;"
+      "}"
+      "export circuit dS(g: Boolean, bv: Bytes<37>): S {"
+      "  forceProof();"
+      "  return g ? deserialize<S, 37>(bv) : default<S>;"
+      "}"
+      "export circuit sNarrow(g: Boolean, x: Uint<16>): Bytes<2> {"
+      "  forceProof();"
+      "  return g ? serialize<Uint<8>, 2>(x as Uint<8>) : default<Bytes<2>>;"
+      "}"
+      "export circuit sRound(g: Boolean, bv: Bytes<37>): Bytes<37> {"
+      "  forceProof();"
+      "  return g ? serialize<S, 37>(deserialize<S, 37>(bv)) : default<Bytes<37>>;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "describe('serialization in untaken branches', () => {"
+        "  function le(v: bigint, n: number): Uint8Array {"
+        "    const bytes = new Uint8Array(n);"
+        "    for (let i = 0; i < n; i++) {"
+        "      bytes[i] = Number((v >> BigInt(8 * i)) & 0xffn);"
+        "    }"
+        "    return bytes;"
+        "  }"
+        "  // S = { a: true, b: 999, c: 5, e: z } followed by one byte of non-zero padding."
+        "  const sBytes = new Uint8Array([1, 0xe7, 0x03, ...le(5n, 32), 2, 0xaa]);"
+        "  const sValue = { a: true, b: 999n, c: 5n, e: 2 };"
+        "  const invalid = new Uint8Array(37).fill(0xff);"
+        "  test('Boolean', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.dBool(Ctxt, false, new Uint8Array([2]))).result).toEqual(false);"
+        "    expect((await C.circuits.dBool(Ctxt, true, new Uint8Array([1]))).result).toEqual(true);"
+        "    await expect(C.circuits.dBool(Ctxt, true, new Uint8Array([2]))).rejects.toThrow();"
+        "  });"
+        "  test('Field', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    const p = le(runtime.FIELD_MODULUS, 32);"
+        "    expect((await C.circuits.dField(Ctxt, false, p)).result).toEqual(0n);"
+        "    expect((await C.circuits.dField(Ctxt, true, le(runtime.MAX_FIELD, 32))).result).toEqual(runtime.MAX_FIELD);"
+        "    await expect(C.circuits.dField(Ctxt, true, p)).rejects.toThrow();"
+        "  });"
+        "  test('struct', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.dS(Ctxt, false, invalid)).result).toEqual({ a: false, b: 0n, c: 0n, e: 0 });"
+        "    expect((await C.circuits.dS(Ctxt, true, sBytes)).result).toEqual(sValue);"
+        "    await expect(C.circuits.dS(Ctxt, true, invalid)).rejects.toThrow();"
+        "  });"
+        "  test('serialize of a failed downcast', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.sNarrow(Ctxt, false, 300n)).result).toEqual(new Uint8Array(2));"
+        "    expect((await C.circuits.sNarrow(Ctxt, true, 200n)).result).toEqual(new Uint8Array([200, 0]));"
+        "    await expect(C.circuits.sNarrow(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
+        "  test('round trip', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.sRound(Ctxt, false, invalid)).result).toEqual(new Uint8Array(37));"
+        "    expect((await C.circuits.sRound(Ctxt, true, sBytes)).result).toEqual(new Uint8Array([...sBytes.slice(0, 36), 0]));"
+        "  });"
+        "});"
+        ))
+    )
+
+  ;; Casts of out-of-range values (from failing downcasts) in untaken branches.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit castUint(g: Boolean, x: Uint<16>): Bytes<1> {"
+      "  forceProof();"
+      "  return g ? (x as Uint<8>) as Bytes<1> : default<Bytes<1>>;"
+      "}"
+      "export circuit castVector(g: Boolean, x: Uint<16>): Bytes<2> {"
+      "  forceProof();"
+      "  return g ? [x as Uint<8>, 1] as Bytes<2> : default<Bytes<2>>;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "describe('casts in untaken branches', () => {"
+        "  test('Uint to Bytes', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.castUint(Ctxt, false, 300n)).result).toEqual(new Uint8Array(1));"
+        "    expect((await C.circuits.castUint(Ctxt, true, 200n)).result).toEqual(new Uint8Array([200]));"
+        "    await expect(C.circuits.castUint(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
+        "  test('Vector to Bytes', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.castVector(Ctxt, false, 300n)).result).toEqual(new Uint8Array(2));"
+        "    expect((await C.circuits.castVector(Ctxt, true, 200n)).result).toEqual(new Uint8Array([200, 1]));"
+        "    await expect(C.circuits.castVector(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
         "});"
         ))
     )
@@ -87162,7 +86473,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("<standard library>" "serialization is not yet supported for curve type ~a" ("Curve25519Point")))
+      irritants: '("<standard library>" "~a is not a serializable type" ("Curve25519Point")))
     )
 
   (test
@@ -87186,7 +86497,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("<standard library>" "deserialization is not yet supported for curve type ~a" ("Curve25519Point")))
+      irritants: '("<standard library>" "~a is not a serializable type" ("Curve25519Point")))
     )
 
   (test
@@ -87215,6 +86526,268 @@ groups than for single tests.
     (oops
       message: "~a:\n  ~?"
       irritants: '("<standard library>" "expected ~a type to be an ordinary Compact type but received ADT type ~a" ("circuit return" "Map<Boolean, Set<Boolean>>")))
+    )
+
+  ;; Differential test of the current (unversioned) serialization format.
+  ;; Each call is compared with an independent reference implementation in TypeScript,
+  ;; and with ZKIR's off-circuit execution: through the harness for successful calls,
+  ;; and through checkProofData with swapped inputs for rejected ones.
+  (test
+    `(
+      "import CompactStandardLibrary;"
+      "export enum E3 { a, b, c }"
+      "export struct S { a: Boolean, b: Uint<12>, c: Field, d: E3 }"
+      "export enum E1 { only }"
+      "export struct Empty { }"
+      "ledger flag: Boolean;"
+      ,@(fold-right
+          (lambda (t acc)
+            (let ([name (car t)] [type (cadr t)] [size (caddr t)])
+              (fold-right
+                (lambda (fmt acc)
+                  ;; Chez Scheme `format` requires the arguments to be consumed.
+                  (cons (format (string-append fmt "~3@*") name type size) acc))
+                acc
+                '("ledger lb_~a: Bytes<~2@*~a>;"
+                  "ledger lv_~a: ~a;"
+                  "export circuit serialize_~a(x: ~a): Bytes<~a> {"
+                  "  lb_~a = disclose(serialize<~a, ~a>(x));"
+                  "  return lb_~a;"
+                  "}"
+                  "export circuit deserialize_~a(b: Bytes<~2@*~a>): ~1@*~a {"
+                  "  lv_~a = disclose(deserialize<~a, ~a>(b));"
+                  "  return lv_~a;"
+                  "}"
+                  "export circuit check_~a(b: Bytes<~2@*~a>): [] {"
+                  "  deserialize<~1@*~a, ~a>(disclose(b));"
+                  "  flag = true;"
+                  "}"))))
+          '()
+          '(("bool" "Boolean" 1)
+            ("u8" "Uint<8>" 1)
+            ("u12" "Uint<12>" 2)
+            ("u1000" "Uint<0..1000>" 2)
+            ("u128" "Uint<128>" 16)
+            ("field" "Field" 32)
+            ("b5" "Bytes<5>" 5)
+            ("e3" "E3" 1)
+            ("jjs" "JubjubScalar" 32)
+            ("k1b" "Secp256k1Base" 32)
+            ("c25s" "Curve25519Scalar" 32)
+            ("s" "S" 36)
+            ("spad" "S" 39)
+            ("v" "Vector<3, Uint<16>>" 6)
+            ("u0" "Uint<0..1>" 0)
+            ("e1" "E1" 0)
+            ("b0" "Bytes<0>" 0)
+            ("v0" "Vector<0, Field>" 0)
+            ("empty" "Empty" 0)
+            ("t" "[Boolean, Uint<16>, Field]" 35)
+            ("t0" "[]" 0)))
+      )
+    (stage-javascript
+      `(
+        "test('serialize and deserialize agree with a reference implementation and with ZKIR', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        ,(format "  const P = ~dn;" (1+ (max-field)))
+        ,(format "  const R = ~dn;" (1+ (max-jubjub-scalar)))
+        ,(format "  const Q = ~dn;" (1+ (max-secp256k1-base)))
+        ,(format "  const L = ~dn;" (1+ (max-curve25519-scalar)))
+        "  // The reference implementation of the current serialization format for one Compact type,"
+        "  // with generators for its test inputs."
+        "  type Reference<T> = {"
+        "    size: number,"
+        "    encode: (v: T) => Uint8Array,"
+        "    decode: (b: Uint8Array) => T,"
+        "    randomValue: () => T,"
+        "    edgeCases: Uint8Array[],"
+        "  };"
+        "  // Deterministic xorshift64, so failures are reproducible."
+        "  const M64 = (1n << 64n) - 1n;"
+        "  let seed = 0x9E3779B97F4A7C15n;"
+        "  function rnd64(): bigint {"
+        "    seed = (seed ^ (seed << 13n)) & M64;"
+        "    seed ^= seed >> 7n;"
+        "    seed = (seed ^ (seed << 17n)) & M64;"
+        "    return seed;"
+        "  }"
+        "  function rndBytes(n: number): Uint8Array {"
+        "    const a = new Uint8Array(n);"
+        "    for (let i = 0; i < n; i++) a[i] = Number(rnd64() & 0xffn);"
+        "    return a;"
+        "  }"
+        "  function le(n: bigint, len: number): Uint8Array {"
+        "    const a = new Uint8Array(len);"
+        "    for (let i = 0; i < len; i++) { a[i] = Number(n & 0xffn); n >>= 8n; }"
+        "    return a;"
+        "  }"
+        "  function unle(b: Uint8Array): bigint {"
+        "    let n = 0n;"
+        "    for (let i = b.length - 1; i >= 0; i--) n = n * 256n + BigInt(b[i]);"
+        "    return n;"
+        "  }"
+        "  function concat(as: Uint8Array[]): Uint8Array {"
+        "    const r = new Uint8Array(as.reduce((s, a) => s + a.length, 0));"
+        "    let o = 0;"
+        "    for (const a of as) { r.set(a, o); o += a.length; }"
+        "    return r;"
+        "  }"
+        "  function ones(n: number): Uint8Array { return new Uint8Array(n).fill(0xff); }"
+        "  function fail(): never { throw new Error('reject'); }"
+        "  // A numeric atom of `size` bytes with values below `bound`;"
+        "  // out-of-range encodings are rejected, or reduced modulo `bound` if `reduce` is set."
+        "  function num(size: number, bound: bigint, reduce: boolean, extra: bigint[] = []): Reference<bigint> {"
+        "    return {"
+        "      size,"
+        "      encode: (v) => le(v, size),"
+        "      decode: (b) => {"
+        "        const n = unle(b);"
+        "        return reduce ? n % bound : (n < bound ? n : fail());"
+        "      },"
+        "      randomValue: () => unle(rndBytes(size)) % bound,"
+        "      edgeCases: ["
+        "        le(0n, size),"
+        "        le(bound - 1n, size),"
+        "        ...[bound, ...extra].filter((n) => n < 256n ** BigInt(size)).map((n) => le(n, size)),"
+        "        ones(size),"
+        "      ],"
+        "    };"
+        "  }"
+        "  const bool: Reference<boolean> = {"
+        "    size: 1,"
+        "    encode: (v) => new Uint8Array([v ? 1 : 0]),"
+        "    decode: (b) => (b[0] === 0 ? false : b[0] === 1 ? true : fail()),"
+        "    randomValue: () => (rnd64() & 1n) === 1n,"
+        "    edgeCases: [new Uint8Array([0]), new Uint8Array([1]), new Uint8Array([2]), ones(1)],"
+        "  };"
+        "  function bytes(size: number): Reference<Uint8Array> {"
+        "    return {"
+        "      size,"
+        "      encode: (v) => v,"
+        "      decode: (b) => b,"
+        "      randomValue: () => rndBytes(size),"
+        "      edgeCases: [new Uint8Array(size), ones(size)],"
+        "    };"
+        "  }"
+        "  // The number of bytes needed for unsigned integers up to `max`: 0 when `max` is 0."
+        "  function unsignedSize(max: bigint): number {"
+        "    let size = 0;"
+        "    while (max > 0n) { max >>= 8n; size++; }"
+        "    return size;"
+        "  }"
+        "  // An enumeration with `n` elements, serialized as its index."
+        "  function enumOf(n: number): Reference<number> {"
+        "    const r = num(unsignedSize(BigInt(n - 1)), BigInt(n), false);"
+        "    return {"
+        "      ...r,"
+        "      encode: (v) => r.encode(BigInt(v)),"
+        "      decode: (b) => Number(r.decode(b)),"
+        "      randomValue: () => Number(r.randomValue()),"
+        "    };"
+        "  }"
+        "  const e3 = enumOf(3);"
+        "  // A tuple of the given element types, represented in JavaScript as an array."
+        "  function tuple(ts: Reference<any>[]): Reference<any[]> {"
+        "    const s = struct(ts.map((t, i): [string, Reference<any>] => [String(i), t]));"
+        "    return {"
+        "      ...s,"
+        "      encode: (v) => s.encode({ ...v }),"
+        "      decode: (b) => Object.values(s.decode(b)),"
+        "      randomValue: () => Object.values(s.randomValue()),"
+        "    };"
+        "  }"
+        "  function vector<T>(n: number, t: Reference<T>): Reference<T[]> {"
+        "    return tuple(Array(n).fill(t));"
+        "  }"
+        "  function struct(fields: [string, Reference<any>][]): Reference<any> {"
+        "    const size = fields.reduce((s, [, t]) => s + t.size, 0);"
+        "    return {"
+        "      size,"
+        "      encode: (v) => concat(fields.map(([k, t]) => t.encode(v[k]))),"
+        "      decode: (b) => {"
+        "        let o = 0;"
+        "        const r: any = {};"
+        "        for (const [k, t] of fields) { r[k] = t.decode(b.slice(o, o + t.size)); o += t.size; }"
+        "        return r;"
+        "      },"
+        "      randomValue: () => Object.fromEntries(fields.map(([k, t]) => [k, t.randomValue()])),"
+        "      edgeCases: [new Uint8Array(size), ones(size)],"
+        "    };"
+        "  }"
+        "  // `t` serialized into `extra` more bytes: zeros when encoding, any bytes when decoding."
+        "  function padded<T>(t: Reference<T>, extra: number): Reference<T> {"
+        "    return {"
+        "      size: t.size + extra,"
+        "      encode: (v) => concat([t.encode(v), new Uint8Array(extra)]),"
+        "      decode: (b) => t.decode(b.slice(0, t.size)),"
+        "      randomValue: t.randomValue,"
+        "      edgeCases: [...t.edgeCases, t.encode(t.randomValue()), t.encode(t.randomValue())]"
+        "        .map((e) => concat([e, rndBytes(extra)])),"
+        "    };"
+        "  }"
+        "  const S = struct(["
+        "    ['a', bool],"
+        "    ['b', num(2, 4096n, false)],"
+        "    ['c', num(32, P, false)],"
+        "    ['d', e3],"
+        "  ]);"
+        "  const types: Record<string, Reference<any>> = {"
+        "    bool,"
+        "    u8: num(1, 256n, false),"
+        "    u12: num(2, 4096n, false),"
+        "    u1000: num(2, 1000n, false),"
+        "    u128: num(16, 1n << 128n, false),"
+        "    field: num(32, P, false),"
+        "    b5: bytes(5),"
+        "    e3,"
+        "    jjs: num(32, R, true, [P]),"
+        "    k1b: num(32, Q, true),"
+        "    c25s: num(32, L, true),"
+        "    s: S,"
+        "    spad: padded(S, 3),"
+        "    v: vector(3, num(2, 65536n, false)),"
+        "    u0: num(0, 1n, false),"
+        "    e1: enumOf(1),"
+        "    b0: bytes(0),"
+        "    v0: vector(0, num(32, P, false)),"
+        "    empty: struct([]),"
+        "    t: tuple([bool, num(2, 65536n, false), num(32, P, false)]),"
+        "    t0: tuple([]),"
+        "  };"
+        "  const K = 8;"
+        "  function call(kind: string, name: string, arg: any): Promise<any> {"
+        "    return (C.circuits as any)[`${kind}_${name}`](Ctxt, arg);"
+        "  }"
+        "  for (const [name, t] of Object.entries(types)) {"
+        "    // Values: serialize matches the reference, and deserialize inverts it."
+        "    for (let i = 0; i < K; i++) {"
+        "      const v = t.randomValue();"
+        "      const b = (await call('serialize', name, v)).result;"
+        "      expect(b, `serialize_${name}`).toEqual(t.encode(v));"
+        "      expect((await call('deserialize', name, b)).result, `deserialize_${name}`).toEqual(v);"
+        "    }"
+        "    // Byte vectors: deserialize accepts, rejects, or reduces exactly as the reference does."
+        "    const B = new runtime.CompactTypeBytes(t.size);"
+        "    const vectors = [...t.edgeCases, ...Array.from({ length: K }, () => rndBytes(t.size))];"
+        "    for (const b of vectors) {"
+        "      let expected: { v: any } | undefined;"
+        "      try { expected = { v: t.decode(b) }; } catch { expected = undefined; }"
+        "      if (expected) {"
+        "        expect((await call('deserialize', name, b)).result, `deserialize_${name}`).toEqual(expected.v);"
+        "      } else {"
+        "        await expect(call('deserialize', name, b), `deserialize_${name}`).rejects.toThrow();"
+        "        // ZKIR must reject too: rerun a valid check_ call's proof data with the input swapped."
+        "        const good = (await call('check', name, t.encode(t.randomValue()))).context.callProofDataTrace.at(-1);"
+        "        const swap = (x: Uint8Array) => ({ ...good, input: { value: B.toValue(x), alignment: B.alignment() } });"
+        "        await expect(checkProofData(contractCode.contractDir, `check_${name}`, swap(b)), `check_${name}`)"
+        "          .rejects.toThrow();"
+        "        // Control: swapping in another valid encoding is accepted."
+        "        await checkProofData(contractCode.contractDir, `check_${name}`, swap(t.encode(t.randomValue())));"
+        "      }"
+        "    }"
+        "  }"
+        "});"
+        ))
     )
 
   (test
