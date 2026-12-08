@@ -35,6 +35,7 @@
          "curve25519ScalarMul"
          "curve25519ScalarSub"
          "decodeContractAddress"
+         "deserialize"
          "mulField"
          "prepareVerification"
          "secp256k1BaseAdd"
@@ -49,6 +50,7 @@
          "secp256r1ScalarAdd"
          "secp256r1ScalarMul"
          "secp256r1ScalarSub"
+         "serialize"
          "subField"
          "typeError"
          ))
@@ -950,6 +952,85 @@
         (display-string "\n"))
 
       (define (print-contract-descriptors src descriptor-id* type*)
+        (define (unsigned-size nat) (quotient (+ (integer-length nat) 7) 8))
+
+        ;; The size in bytes of the raw serialized representation of type, or #f if type is
+        ;; not serializable.  Uint<0..1> and single-element enumerations take no bytes.
+        (define (raw-serialized-size type)
+          (nanopass-case (Ltypescript Type) (de-alias type)
+            [(tboolean ,src) 1]
+            [(tfield ,src ,ftype)
+             (strict-nanopass-case (Ltypescript Field-Type) ftype
+               [(field-native) 32]
+               [(field-base ,ctype)
+                (strict-nanopass-case (Ltypescript Curve-Type) ctype
+                  [(curve-curve25519) 32]
+                  [(curve-jubjub) (assert cannot-happen)]
+                  [(curve-secp256k1) 32]
+                  [(curve-secp256r1) 32])]
+               [(field-scalar ,ctype)
+                (strict-nanopass-case (Ltypescript Curve-Type) ctype
+                  [(curve-curve25519) 32]
+                  [(curve-jubjub) 32]
+                  [(curve-secp256k1) 32]
+                  [(curve-secp256r1) 32])])]
+            [(tunsigned ,src ,nat) (unsigned-size nat)]
+            [(tbytes ,src ,len) len]
+            [(tvector ,src ,len ,type) (let ([n (raw-serialized-size type)]) (and n (* len n)))]
+            [(ttuple ,src ,type* ...) (fold-sizes + 0 type*)]
+            [(tstruct ,src ,struct-name (,elt-name* ,type*) ...) (fold-sizes + 0 type*)]
+            [(tenum ,src ,enum-name ,elt-name ,elt-name* ...) (unsigned-size (length elt-name*))]
+            [else #f]))
+
+        ;; fold-left with an early exit for an unserializable type.
+        (define (fold-sizes f acc type*)
+          (let loop ([acc acc] [type* type*])
+            (if (null? type*)
+                acc
+                (let ([n (raw-serialized-size (car type*))])
+                  (and n (loop (f acc n) (cdr type*)))))))
+
+        (define (print-raw-serialization-methods type* descriptor-name* elt-name* make-elt-ref make-result)
+          ;; The start offsets of the elements, then the end offset (the total size), in reverse
+          ;; order, starting from 0 for the first element.  #f if any element is not serializable.
+          (let ([offset* (fold-sizes (lambda (offset* n) (cons (+ (car offset*) n) offset*)) '(0) type*)])
+            (if (not offset*)
+                ;; The compiler never serializes this type, but the descriptor must still satisfy
+                ;; the CompactType interface.
+                (let ([throw "throw new __compactRuntime.CompactError('value is not serializable');"])
+                  (printf "  get rawSerializedSize() {\n    ~a\n  }\n" throw)
+                  (printf "  serializeRaw() {\n    ~a\n  }\n" throw)
+                  (printf "  deserializeRaw() {\n    ~a\n  }\n" throw))
+                (let ([size (car offset*)] [offset* (reverse (cdr offset*))])
+                  (define (plus offset k) (if (zero? k) offset (format "~a + ~d" offset k)))
+                  (printf "  get rawSerializedSize() {\n")
+                  (printf "    return ~d;\n" size)
+                  (printf "  }\n")
+                  (with-local-unique-names
+                    (let ([value (format-internal-binding unique-local-name (make-temp-id src 'value))]
+                          [buffer (format-internal-binding unique-local-name (make-temp-id src 'buffer))]
+                          [offset (format-internal-binding unique-local-name (make-temp-id src 'offset))])
+                      (printf "  serializeRaw(~a, ~a, ~a) {\n" value buffer offset)
+                      (for-each
+                        (lambda (descriptor-name elt-name k)
+                          (printf "    ~a.serializeRaw(~a, ~a, ~a);\n"
+                            descriptor-name (make-elt-ref value elt-name) buffer (plus offset k)))
+                        descriptor-name* elt-name* offset*)
+                      (printf "  }\n")))
+                  (with-local-unique-names
+                    (let ([buffer (format-internal-binding unique-local-name (make-temp-id src 'buffer))]
+                          [offset (format-internal-binding unique-local-name (make-temp-id src 'offset))])
+                      (printf "  deserializeRaw(~a, ~a) {\n" buffer offset)
+                      (let ([val* (maplr
+                                    (lambda (descriptor-name k)
+                                      (let ([val (format-internal-binding unique-local-name (make-temp-id src 'val))])
+                                        (printf "    const ~a = ~a.deserializeRaw(~a, ~a);\n"
+                                          val descriptor-name buffer (plus offset k))
+                                        val))
+                                    descriptor-name* offset*)])
+                        (printf "    return ~a;\n" (make-result elt-name* val*)))
+                      (printf "  }\n")))))))
+
         (define (print-struct-class class-name elt-name* type*)
           (let ([descriptor-name* (map type->descriptor-name type*)])
             (printf "class ~a {\n" class-name)
@@ -980,6 +1061,11 @@
                                  elt-name*
                                  descriptor-name*)))
                 (printf "  }\n")))
+            (print-raw-serialization-methods type* descriptor-name* elt-name*
+              (lambda (value elt-name) (format "~a.~a" value elt-name))
+              (lambda (elt-name* val*)
+                (format "{~{ ~a~^,~} }"
+                  (map (lambda (elt-name val) (format "~a: ~a" elt-name val)) elt-name* val*))))
             (printf "}\n\n")))
         (define (print-tuple-class tuple-name type*)
           (let ([descriptor-name* (map type->descriptor-name type*)])
@@ -1010,6 +1096,9 @@
                                  (enumerate type*)
                                  descriptor-name*)))
                 (printf "  }\n")))
+            (print-raw-serialization-methods type* descriptor-name* (enumerate type*)
+              (lambda (value i) (format "~a[~d]" value i))
+              (lambda (i* val*) (format "[~{~a~^, ~}]" val*)))
             (printf "}\n\n")))
         (define (print-descriptor descriptor-id type)
           (define (byte-length n) (div (+ (integer-length n) 7) 8))
@@ -2660,6 +2749,20 @@
          expr
          "."
          (format "~s" elt-name)))]
+    [(serialize ,src ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
+     (parenthesize level (precedence call)
+       (make-Qconcat
+         (compact-stdlib "serialize")
+         "("
+         ((make-Qsep ",") (type->descriptor-name type) (format "~d" len) expr)
+         ")"))]
+    [(deserialize ,src ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
+     (parenthesize level (precedence call)
+       (make-Qconcat
+         (compact-stdlib "deserialize")
+         "("
+         ((make-Qsep ",") (type->descriptor-name type) expr)
+         ")"))]
     [(emit ,src ,event-version ,event-tag ,len ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,vm-code)
      (let* ([bytes-type (with-output-language (Ltypescript Type) `(tbytes ,src ,len))]
             [vminstr*   (expand-vm-code src #f #f

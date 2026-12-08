@@ -459,6 +459,15 @@
          [else (assert cannot-happen)]))]
     [(elt-ref ,src ,[expr ctv] ,elt-name)
      (handle-elt-ref src expr ctv elt-name)]
+    [(serialize ,src ,len ,[type] ,[expr ctv])
+     ;; TODO(kmillikin): we could fold serialization of constant values.
+     (values
+       `(serialize ,src ,len ,type ,expr)
+       (CTV-unknown no-var-name))]
+    [(deserialize ,src ,len ,[type] ,[expr ctv])
+     (values
+       `(deserialize ,src ,len ,type ,expr)
+       (CTV-unknown no-var-name))]
     [(emit ,src ,event-version ,event-tag ,len ,[expr ctv] ,vm-code)
      (values
        `(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)

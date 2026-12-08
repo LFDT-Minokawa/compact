@@ -490,7 +490,7 @@
                   (loop (cdr elt-name*) (cdr type*) (fx+ i 1)))))]
        [else (source-errorf src "expected structure type, received ~a"
                             (format-type type))])]
-    [(emit ,src ,type ,[Care : expr -> * type^])
+    [(emit ,src ,type ,len ,[Care : expr -> * type^])
      (validate-event-type! src type)
      (with-output-language (Lnodca Type) `(ttuple ,src))]
     [(serialize ,src ,len ,type ,[Care : expr -> type^])

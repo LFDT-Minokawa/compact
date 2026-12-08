@@ -177,7 +177,7 @@
     [(call ,src ,function-name^ ,[expr*] ...)
      (process-function-name! function-name^ src)
      ir]
-    [(emit ,src ,type ,expr)
+    [(emit ,src ,type ,len ,expr)
      (nanopass-case (Lnodca Type) (de-alias type)
        [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
         (let ([what (format "emit event ~a" struct-name)])

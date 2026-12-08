@@ -40,7 +40,6 @@
           Lwithpaths0 unparse-Lwithpaths0 Lwithpaths0-pretty-formats
           Lwithpaths unparse-Lwithpaths Lwithpaths-pretty-formats
           Lnodisclose unparse-Lnodisclose Lnodisclose-pretty-formats
-          Lnoserialize unparse-Lnoserialize Lnoserialize-pretty-formats
           Lloweredemit unparse-Lloweredemit Lloweredemit-pretty-formats Lloweredemit-Export-Type-Definition?
           Ltypescript unparse-Ltypescript Ltypescript-pretty-formats Ltypescript-ADT-Op? Ltypescript-ADT-Runtime-Op?
           Lposttypescript unparse-Lposttypescript Lposttypescript-pretty-formats
@@ -737,7 +736,7 @@
       (default src type)                      => (default type)
       (if src expr0 expr1 expr2)              => (if expr0 3 expr1 3 expr2)
       (elt-ref src expr elt-name nat)         => (elt-ref expr elt-name nat)
-      (emit src type expr)                    => (emit expr)
+      (emit src type len expr)                => (emit expr)
       (serialize src len type expr)           => (serialize len type expr)
       (deserialize src len type expr)         => (deserialize len type expr)
       (enum-ref src type elt-name)            => (enum-ref type elt-name)
@@ -951,15 +950,7 @@
     (Expression (expr index)
       (- (disclose src expr))))
 
-  (define-language/pretty Lnoserialize (extends Lnodisclose)
-    (Expression (expr index)
-      (- (serialize src len type expr)
-         (deserialize src len type expr)
-         (emit src type expr))
-      ; expr here is serialized; type is retained for downstream type-checkers
-      (+ (emit src type len expr) => (emit expr))))
-
-  (define-language/pretty Lloweredemit (extends Lnoserialize)
+  (define-language/pretty Lloweredemit (extends Lnodisclose)
     (terminals
       (- (field (nat kindex)))
       (+ (field (nat kindex event-version event-tag))))
@@ -1163,6 +1154,8 @@
       (call src function-name triv* ...)     => (call function-name #f triv* ...)
       (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...) =>
         (public-ledger ledger-field-name (path-elt* ...) adt-op #f triv* ...)
+      (serialize src len type triv)          => (serialize len type triv)
+      (deserialize src len type triv)        => (deserialize len type triv)
       (emit src event-version event-tag len triv vm-code) =>
         (emit event-version event-tag len triv)
       (contract-call src elt-name (triv type) triv* ...) =>
@@ -1278,6 +1271,8 @@
          (bytes->vector len triv)
          (call src function-name triv* ...)
          (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...)
+         (serialize src len type triv)
+         (deserialize src len type triv)
          (emit src event-version event-tag len triv vm-code)
          (contract-call src elt-name (triv type) triv* ...)
          (field->bytes src len ftype triv)
@@ -1309,11 +1304,13 @@
          (div-mod-power-of-two triv bits)
          (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...) =>
            (public-ledger ledger-field-name (path-elt* 0 ...) adt-op #f triv* ...)
-         ; Receiver of a cross-contract call has Bytes<32> shape: its alignment is
-         ; (abytes 32) and it occupies multiple primitive-types (e.g. two `tfield`s).
-         ; So the receiver-triv slot is a list, not a single triv.
+         (serialize src len type triv* ...)        => (serialize len type #f triv* ...)
+         (deserialize src len type triv* ...)      => (deserialize len type #f triv* ...)
          (emit src event-version event-tag len triv* ... vm-code) =>
            (emit event-version event-tag len triv* ...)
+         ;; Receiver of a cross-contract call has Bytes<32> shape: its alignment is
+         ;; (abytes 32) and it occupies multiple primitive-types (e.g. two `tfield`s).
+         ;; So the receiver-triv slot is a list, not a single triv.
          (contract-call src elt-name ((recv* ...) primitive-type) triv* ...) =>
            (contract-call elt-name 4 ((recv* 0 ...) primitive-type) #f triv* ...)))
     (Triv (triv test recv)
@@ -1379,6 +1376,7 @@
       (assert inp)
       (bytes_from_natives outp imm inp* ...)
       (bytes_into_natives (outp* ...) inp)
+      (concat outp inp* ...)
       (cond_select outp inp0 inp1 inp2)
       (constrain_bits inp imm)
       (constrain_eq inp0 inp1)

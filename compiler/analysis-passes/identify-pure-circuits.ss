@@ -113,7 +113,7 @@
     [(public-ledger ,src ,ledger-field-name ,sugar? ,accessor* ...)
      (raise (make-impure-condition function-name src
               (format "accesses ledger field ~s" (id-sym ledger-field-name))))]
-    [(emit ,src ,type ,[expr])
+    [(emit ,src ,type ,len ,[expr])
      (nanopass-case (Lnodca Type) (de-alias type)
        [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
         (raise (make-impure-condition function-name src

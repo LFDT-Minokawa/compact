@@ -202,14 +202,9 @@
                                      (if (dead? env2) '() (list p2))))))))))]
           [(elt-ref ,src ,expr ,elt-name ,nat)
            (none (Typed (list expr) env))]
-          [(emit ,src ,type ,expr) (none (Typed (list expr) env))]
-          [(serialize ,src ,len ,type ,expr) (none (No-Accumulator expr env "the argument of serialize"))]
-          ;; an Accumulator built from arbitrary bytes would be unchecked
-          [(deserialize ,src ,len ,type ,expr)
-           (let ([env (Typed (list expr) env)])
-             (when (accumulator-type? type)
-               (source-errorf src "an Accumulator cannot be deserialized"))
-             (none env))]
+          [(emit ,src ,type ,len ,expr) (none (Typed (list expr) env))]
+          [(serialize ,src ,len ,type ,expr) (none (Typed (list expr) env))]
+          [(deserialize ,src ,len ,type ,expr) (none (Typed (list expr) env))]
           [(tuple ,src ,tuple-arg* ...) (none (No-Accumulator* (map tuple-arg-expr tuple-arg*) env "a tuple element"))]
           [(vector ,src ,tuple-arg* ...) (none (No-Accumulator* (map tuple-arg-expr tuple-arg*) env "a vector element"))]
           [(tuple-ref ,src ,expr ,kindex) (none (Typed (list expr) env))]

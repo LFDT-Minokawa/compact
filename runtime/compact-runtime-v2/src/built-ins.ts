@@ -827,6 +827,29 @@ export function curve25519MulGenerator(b: bigint): Curve25519Point {
 }
 
 /**
+ * Serializes `value` into a byte vector of length `length`, padded with zeros.
+ *
+ * This is the implementation of the standard library's `serialize` circuit for
+ * type `rtType`.
+ */
+export function serialize<A>(rtType: CompactType<A>, length: number, value: A): Uint8Array {
+  const buffer = new Uint8Array(length);
+  rtType.serializeRaw(value, buffer, 0);
+  return buffer;
+}
+
+/**
+ * Deserializes a value from the start of `buffer`, ignoring any bytes beyond
+ * the serialized size.
+ *
+ * This is the implementation of the standard library's `deserialize` circuit
+ * for type `rtType`.
+ */
+export function deserialize<A>(rtType: CompactType<A>, buffer: Uint8Array): A {
+  return rtType.deserializeRaw(buffer, 0);
+}
+
+/**
  * Concatenates multiple {@link AlignedValue}s
  * @internal
  */

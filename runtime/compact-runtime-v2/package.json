@@ -1,6 +1,6 @@
 {
   "name": "@midnightntwrk/compact-runtime-v2",
-  "version": "0.22.101",
+  "version": "0.22.102",
   "description": "Compact Runtime",
   "type": "module",
   "exports": {
