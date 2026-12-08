@@ -23,7 +23,8 @@ import {
   ConstructorContext,
   CircuitResults,
   ConstructorResult,
-  Module as RuntimeModule
+  Module as RuntimeModule,
+  PartialProofData
 } from '@midnightntwrk/compact-runtime-v1';
 import { checkProofData } from './key-provider.js';
 
@@ -106,6 +107,16 @@ export const flushProofChecks = async (): Promise<void> => {
   if (rejected) throw rejected.reason;
 }
 
+/**
+ * Whether a call recorded anything its circuit's ZKIR must agree with: public operations or,
+ * for ledger 10, inner proofs. Only a call that did has a ZKIR file to check against, so a
+ * missing file for one is a failure, not a call with nothing to check.
+ */
+export const hasProofCheckInputs = (proofData: PartialProofData): boolean =>
+  proofData.publicTranscript.length > 0 ||
+  // ledger 9's proof data has no innerProofs
+  ((proofData as { innerProofs?: Uint8Array[] }).innerProofs?.length ?? 0) > 0;
+
 export const startContract = async <
   PS,
   W extends Witnesses<PS>,
@@ -137,13 +148,16 @@ export const startContract = async <
       context.callContext.circuitId = circuitId;
       const circuitResult = await (circuit as any)(context, ...cArgs);
       // For circuits subject to proving, schedule async proof validation and register it globally.
+      const proofData = circuitResult.context.callProofDataTrace.at(-1);
       const zkirFile = `${module.contractDir}/zkir/${circuitId}.zkir`;
       if (fs.existsSync(zkirFile)) {
         const validation = (async () => {
-          await checkProofData(module.contractDir, circuitId, circuitResult.context.callProofDataTrace.at(-1));
+          await checkProofData(module.contractDir, circuitId, proofData);
         })();
 
         registerProofCheck(validation);
+      } else if (hasProofCheckInputs(proofData)) {
+        throw new Error(`ZKIR file not found for circuit ${circuitId} at expected path ${zkirFile}`);
       }
 
       return circuitResult;

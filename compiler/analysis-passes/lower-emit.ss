@@ -15,16 +15,15 @@
 
 #!chezscheme
 
-(define-pass lower-emit : Lnoserialize (ir) -> Lloweredemit ()
+(define-pass lower-emit : Lnodisclose (ir) -> Lloweredemit ()
   (definitions
-    ; generates the vm-code instruction for `emit` which is `log' in vm.
+    ;; Generates the Impact instruction sequence for appending to the event log.
     (define emit-vm-code-source
       #'((push [storage #f]
                [value (state-value 'array
                         ((state-value 'cell (align emit-version 4))
                          (state-value 'cell (align emit-tag 1))
                          (state-value 'cell emit-payload)))])
-         ; this is the op code from the vm and has to stay log
          (log))))
   (Program : Program (ir) -> Program ()
     [(program ,src (,[contract-type*] ...) ((,struct-name* ,[type*]) ...) ((,export-name* ,name*) ...) ,[pelt*] ...)
@@ -35,6 +34,6 @@
        [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
         (let ([event-tag (or (event-tag-of struct-name)
                              (source-errorf src "~a is not a declared event type" struct-name))])
-          `(emit ,src ,event-version ,event-tag ,len ,expr
+          `(emit ,src ,event-version ,event-tag ,len (serialize ,src ,len ,type ,expr)
                 ,(make-vm-code emit-vm-code-source)))]
        [else (assert cannot-happen)])]))

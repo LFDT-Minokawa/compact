@@ -31,6 +31,11 @@ export interface PartialProofData {
    * The transcript of the witness call outputs
    */
   privateTranscriptOutputs: ocrt.AlignedValue[];
+  /**
+   * The inner proofs from the `prepareVerification` calls the circuit executes, in order;
+   * pass them as the last argument of `proofDataIntoSerializedPreimage`
+   */
+  innerProofs: Uint8Array[];
 }
 
 /**

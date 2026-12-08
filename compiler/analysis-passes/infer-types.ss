@@ -93,6 +93,7 @@
                          (format "Uint<~d>" bits))))
              (format "Uint<0..~d>" (+ nat 1)))]
         [(tpoint ,src ,ctype) (format-point-type ctype)]
+        [(taccumulator ,src) "Accumulator"]
         [(topaque ,src ,opaque-type) (format "Opaque<~s>" opaque-type)]
         [(tunknown) "Unknown"]
         [(tundeclared) "Undeclared"]
@@ -123,6 +124,19 @@
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
          (format-public-adt adt-name adt-arg*)]
         [else (internal-errorf 'format-type "unrecognized type ~a" type)]))
+    (define (format-compact-type type)
+      (nanopass-case (Ltypes Type) type
+        [(tvector ,src ,len ,type) (format "Vector<~d, ~a>" len (format-compact-type type))]
+        [(ttuple ,src ,type* ...) (format "[~{~a~^, ~}]" (map format-compact-type type*))]
+        [(tstruct ,src ,struct-name (,elt-name* ,type*) ...) (symbol->string struct-name)]
+        [(tenum ,src ,enum-name ,elt-name ,elt-name* ...) (symbol->string enum-name)]
+        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+         (symbol->string contract-name)]
+        [(talias ,src ,nominal? ,type-name ,type)
+         (if nominal?
+             (symbol->string type-name)
+             (format-compact-type type))]
+        [else (format-type type)]))
     (define (de-alias type nominal-too?)
       (nanopass-case (Ltypes Type) type
         [(talias ,src ,nominal? ,type-name ,type)
@@ -195,6 +209,7 @@
                 [(tunsigned ,src1 ,nat1) (T type2 [(tunsigned ,src2 ,nat2) (= nat1 nat2)])]
                 [(tpoint ,src1 ,ctype1)
                  (T type2 [(tpoint ,src2 ,ctype2) (same-curve-type? ctype1 ctype2)])]
+                [(taccumulator ,src1) (T type2 [(taccumulator ,src2) #t])]
                 [(tbytes ,src1 ,len1) (T type2 [(tbytes ,src2 ,len2) (= len1 len2)])]
                 [(topaque ,src1 ,opaque-type1)
                  (T type2
@@ -264,6 +279,7 @@
                 [(tunsigned ,src1 ,nat1) (T type2 [(tunsigned ,src2 ,nat2) (<= nat1 nat2)])]
                 [(tpoint ,src1 ,ctype1)
                  (T type2 [(tpoint ,src2 ,ctype2) (same-curve-type? ctype1 ctype2)])]
+                [(taccumulator ,src1) (T type2 [(taccumulator ,src2) #t])]
                 [(tbytes ,src1 ,len1) (T type2 [(tbytes ,src2 ,len2) (= len1 len2)])]
                 [(topaque ,src1 ,opaque-type1)
                  (T type2
@@ -328,7 +344,7 @@
       (nanopass-case (Ltypes Type) (de-alias type #t)
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #t]
         [else #f]))
-    (define (verify-non-adt-type! src type fmt . arg*)
+    (define (check-non-adt-type! src type fmt . arg*)
       (when (public-adt? type)
         (source-errorf src
                         "expected ~a type to be an ordinary Compact type but received ADT type ~a"
@@ -338,8 +354,28 @@
       (syntax-rules ()
         [(_ ?type ?src ?fmt ?arg ...)
          (let ([type (Type ?type)])
-           (verify-non-adt-type! ?src type ?fmt ?arg ...)
+           (check-non-adt-type! ?src type ?fmt ?arg ...)
            type)]))
+    ;; An Accumulator a circuit computes lives only in its registers, so it has no
+    ;; value to store, return from an exported circuit, or pass to a witness or
+    ;; another contract, and it cannot sit inside an aggregate.  Only one supplied
+    ;; from outside has an encoding: a witness may return one and an exported
+    ;; circuit may take one.
+    (define (contains-accumulator? type)
+      (type-contains? type
+        (lambda (type)
+          (T type [(taccumulator ,src) #t]))))
+    (define (verify-no-accumulator! src type fmt . arg*)
+      (when (contains-accumulator? type)
+        (source-errorf src "~a cannot be or contain an Accumulator, but has type ~a"
+                       (apply format fmt arg*)
+                       (format-type type))))
+    (define (verify-no-accumulator-args! what arg*)
+      (for-each
+        (lambda (arg)
+          (verify-no-accumulator! (id-src (arg->name arg)) (arg->type arg)
+            "argument '~a' of ~a" (id-sym (arg->name arg)) what))
+        arg*))
     (define (type-contains? type base-predicate)
       (let recur ([type type])
         (nanopass-case (Ltypes Type) type
@@ -786,8 +822,8 @@
         (with-output-language (Ltypes Type) `(tboolean ,src))))
     (define (equality-operator src expr1 expr2 k)
       (let*-values ([(expr1 type1) (Care expr1)] [(expr2 type2) (Care expr2)])
-        (verify-non-adt-type! src type1 "equality-operator left operand")
-        (verify-non-adt-type! src type2 "equality-operator right operand")
+        (check-non-adt-type! src type1 "equality-operator left operand")
+        (check-non-adt-type! src type2 "equality-operator right operand")
         (let ([type (cond
                       [(subtype? type1 type2) type2]
                       [(subtype? type2 type1) type1]
@@ -944,13 +980,59 @@
                   type*)]
                [else (source-errorf src "non-contract type ~a in contract implements form"
                                     (format-type type))])]))))
-    (define (serializable? type)
-      (nanopass-case (Ltypes Type) (de-alias type #t)
-        [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #f]
-        [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...) #f]
-        [(topaque ,src^ ,opaque-type) #f]
-        [else #t]))
-    (define (validate-event-type! src type)
+    (define (check-serializable! src type)
+      (define (contains component)
+        (source-errorf src "~a is not a serializable type because it contains ~a"
+          (format-compact-type type) (format-compact-type component)))
+      (let check ([type type]
+                  [fail (lambda (t)
+                          (source-errorf src "~a is not a serializable type" (format-compact-type t)))])
+        (nanopass-case (Ltypes Type) type
+          [(tvector ,src^ ,len ,type^) (check type^ contains)]
+          [(ttuple ,src^ ,type* ...) (for-each (lambda (t) (check t contains)) type*)]
+          [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...) (for-each (lambda (t) (check t contains)) type*)]
+          [(talias ,src^ ,nominal? ,type-name ,type^) (check type^ (if nominal? (lambda (t) (fail type)) fail))]
+          [(tpoint ,src^ ,ctype)
+           ;; Intended but not implemented yet.
+           (fail type)]
+          [(topaque ,src^ ,opaque-type) (fail type)]
+          ;; an Accumulator has no bytes of its own, and one deserialized from arbitrary
+          ;; bytes would be unchecked
+          [(taccumulator ,src^) (fail type)]
+          [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...) (fail type)]
+          [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) (fail type)]
+          [else (void)])))
+    (define (serialized-size type)
+      ;; Uint<0..1> and single-element enumerations take no bytes.
+      (define (unsigned-size nat)
+        (quotient (+ (integer-length nat) 7) 8))
+      (let size ([type type])
+        (nanopass-case (Ltypes Type) type
+          [(tboolean ,src) 1]
+          [(tfield ,src ,ftype)
+           (strict-nanopass-case (Ltypes Field-Type) ftype
+             [(field-native) (1+ (field-bytes))]
+             [(field-base ,ctype)
+              (strict-nanopass-case (Ltypes Curve-Type) ctype
+                [(curve-curve25519) 32]
+                [(curve-jubjub) (assert cannot-happen)]
+                [(curve-secp256k1) 32]
+                [(curve-secp256r1) 32])]
+             [(field-scalar ,ctype)
+              (strict-nanopass-case (Ltypes Curve-Type) ctype
+                [(curve-curve25519) 32]
+                [(curve-jubjub) 32]
+                [(curve-secp256k1) 32]
+                [(curve-secp256r1) 32])])]
+          [(tunsigned ,src ,nat) (unsigned-size nat)]
+          [(tbytes ,src ,len) len]
+          [(tvector ,src ,len ,type) (* len (size type))]
+          [(ttuple ,src ,type* ...) (fold-left (lambda (n t) (+ n (size t))) 0 type*)]
+          [(tstruct ,src ,struct-name (,elt-name* ,type*) ...) (fold-left (lambda (n t) (+ n (size t))) 0 type*)]
+          [(tenum ,src ,enum-name ,elt-name ,elt-name* ...) (unsigned-size (length elt-name*))]
+          [(talias ,src ,nominal? ,type-name ,type) (size type)]
+          [else (assert cannot-happen)])))
+    (define (check-event-type! src type)
       (let ([type (de-alias type #t)])
         (nanopass-case (Ltypes Type) type
           [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
@@ -978,8 +1060,8 @@
                   (let ([ht (make-hashtable symbol-hash eq?)])
                     (for-each (lambda (n t) (hashtable-set! ht n t)) struct-name* type*)
                     ht)])
-       (fluid-let ([contract-type-ht (make-contract-type-hashtable)])
-         (maplr Program-Element unused-pelt*))
+       (let ([unused-pelt* (fluid-let ([contract-type-ht (make-contract-type-hashtable)])
+                             (maplr Program-Element unused-pelt*))])
        (fluid-let ([contract-type-ht (make-contract-type-hashtable)])
          (let* ([pelt* (maplr Program-Element pelt*)]
                 [contract-type*
@@ -990,7 +1072,8 @@
                        (symbol->string (contract-name ct2))))
                    (vector->list (hashtable-keys contract-type-ht)))])
            (for-each (contract-implements! pelt* export-name* name*) cidecl*)
-           `(program ,src (,contract-type* ...) ((,struct-name* ,type*) ...) ((,export-name* ,name*) ...) ,pelt* ...))))])
+           (check-accumulator-usage! (append unused-pelt* pelt*))
+           `(program ,src (,contract-type* ...) ((,struct-name* ,type*) ...) ((,export-name* ,name*) ...) ,pelt* ...)))))])
   (Set-Program-Element-Type! : Program-Element (ir) -> * (void)
     (definitions
       (define (build-function kind is-native name arg* type)
@@ -1006,6 +1089,7 @@
      (unless (public-adt? type)
        (source-errorf src "expected ADT-type for ledger declaration after expand-modules-and-types, received ~a"
                           (format-type type)))
+     (verify-no-accumulator! src type "ledger field ~a" (id-sym ledger-field-name))
      (set-idtype! ledger-field-name (Idtype-Base type))]
     [else (void)])
   (External-Contract-Declaration! : External-Contract-Declaration (ir) -> * (void)
@@ -1013,14 +1097,20 @@
      (for-each External-Contract-Circuit! ecdecl-circuit*)])
   (External-Contract-Circuit! : External-Contract-Circuit (ir) -> * (void)
     [(,src ,pure-dcl ,elt-name (,[arg*] ...) ,type)
-     (Non-ADT-Type type src "circuit ~a return" elt-name)])
+     (let ([what (format "contract circuit ~a" elt-name)])
+       (verify-no-accumulator-args! what arg*)
+       (verify-no-accumulator! src (Non-ADT-Type type src "circuit ~a return" elt-name)
+         "return value of ~a" what))])
   (Program-Element : Program-Element (ir) -> Program-Element ())
   (Ledger-Constructor : Ledger-Constructor (ir) -> Ledger-Constructor ()
     [(constructor ,src (,[arg*] ...) ,expr)
+     (verify-no-accumulator-args! "the ledger constructor" arg*)
      (let-values ([(expr return-type) (do-circuit-body src "ledger constructor" arg* (with-output-language (Ltypes Type) `(ttuple ,src)) expr)])
        `(constructor ,src (,arg* ...) ,expr))])
   (Circuit-Definition : Circuit-Definition (ir) -> Circuit-Definition ()
     [(circuit ,src ,function-name (,[arg*] ...) ,[Return-Type : type src "circuit" -> type] ,expr)
+     (when (id-exported? function-name)
+       (verify-no-accumulator! src type "return value of exported circuit ~a" (id-sym function-name)))
      (let-values ([(expr return-type) (do-circuit-body src (format "circuit ~a" (id-sym function-name)) arg* type expr)])
        `(circuit ,src ,function-name (,arg* ...) ,return-type ,expr))])
   (Native-Declaration : Native-Declaration (ir) -> Native-Declaration ()
@@ -1028,12 +1118,17 @@
      `(native ,src ,function-name ,native-entry (,arg* ...) ,type)])
   (Witness-Declaration : Witness-Declaration (ir) -> Witness-Declaration ()
     [(witness ,src ,function-name (,[arg*] ...) ,[Return-Type : type src "witness" -> type])
+     ;; a witness may return an Accumulator, which prepareVerification binds to
+     ;; an inner proof and accumulates, but cannot take one
+     (verify-no-accumulator-args! (format "witness ~a" (id-sym function-name)) arg*)
      `(witness ,src ,function-name (,arg* ...) ,type)])
   (Export-Type-Definition :  Export-Type-Definition (ir) -> Export-Type-Definition ()
     [(export-typedef ,src ,type-name (,tvar-name* ...) ,[type])
      (if (public-adt? type)
          (source-errorf src "cannot export alias for ADT types from the top level")
-         `(export-typedef ,src ,type-name (,tvar-name* ...) ,type))])
+         (begin
+           (verify-no-accumulator! src type "exported type ~a" type-name)
+           `(export-typedef ,src ,type-name (,tvar-name* ...) ,type)))])
   (ADT-Op : ADT-Op (ir) -> ADT-Op ())
   (ADT-Op-Class : ADT-Op-Class (ir) -> ADT-Op-Class ())
   (Argument : Argument (ir) -> Argument ()
@@ -1048,34 +1143,45 @@
     [(tfield ,src ,[ftype]) `(tfield ,src ,ftype)]
     [(tunsigned ,src ,nat) `(tunsigned ,src ,nat)]
     [(tpoint ,src ,[ctype]) `(tpoint ,src ,ctype)]
+    [(taccumulator ,src) `(taccumulator ,src)]
     [(topaque ,src ,opaque-type) `(topaque ,src ,opaque-type)]
     [(tundeclared) `(tundeclared)]
     [(tvector ,src ,len ,type)
      (let ([type (Non-ADT-Type type src "vector element")])
+       (verify-no-accumulator! src type "vector element")
        `(tvector ,src ,len ,type))]
     [(tbytes ,src ,len)
      `(tbytes ,src ,len)]
     [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
      (let ([type** (map (lambda (type* elt-name)
                           (map (lambda (type i)
-                                 (Non-ADT-Type type src "circuit '~a' argument ~d" elt-name (fx+ i 1)))
+                                 (let ([type (Non-ADT-Type type src "circuit '~a' argument ~d" elt-name (fx+ i 1))])
+                                   (verify-no-accumulator! src type "circuit '~a' argument ~d" elt-name (fx+ i 1))
+                                   type))
                                type*
                                (enumerate type*)))
                         type**
                         elt-name*)]
-           [type* (map (lambda (type elt-name) (Non-ADT-Type type src "circuit '~a' return" elt-name))
+           [type* (map (lambda (type elt-name)
+                         (let ([type (Non-ADT-Type type src "circuit '~a' return" elt-name)])
+                           (verify-no-accumulator! src type "circuit '~a' return" elt-name)
+                           type))
                        type*
                        elt-name*)])
        `(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...))]
     [(ttuple ,src ,type* ...)
      (let ([type* (map (lambda (type i)
-                         (Non-ADT-Type type src "tuple element ~d" (fx+ i 1)))
+                         (let ([type (Non-ADT-Type type src "tuple element ~d" (fx+ i 1))])
+                           (verify-no-accumulator! src type "tuple element ~d" (fx+ i 1))
+                           type))
                        type*
                        (enumerate type*))])
        `(ttuple ,src ,type* ...))]
     [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
      (let ([type* (map (lambda (type elt-name)
-                         (Non-ADT-Type type src "struct field '~a'" elt-name))
+                         (let ([type (Non-ADT-Type type src "struct field '~a'" elt-name)])
+                           (verify-no-accumulator! src type "struct field '~a'" elt-name)
+                           type))
                        type*
                        elt-name*)])
        `(tstruct ,src ,struct-name (,elt-name* ,type*) ...))]
@@ -1236,7 +1342,10 @@
        [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
         (guard (eq? adt-name 'Kernel))
         (source-errorf src "default is not defined for ADT type Kernel")]
-       [else (values `(default ,src ,type) type)])]
+       [else
+        (when (contains-accumulator? type)
+          (source-errorf src "default is not defined for type ~a" (format-type type)))
+        (values `(default ,src ,type) type)])]
     [(if ,src ,[Care : expr0 type0] ,expr1 ,expr2)
      (unless (nanopass-case (Ltypes Type) (de-alias type0 #t)
                [(tboolean ,src1) #t]
@@ -1284,13 +1393,16 @@
      (let-values ([(expr type) (elt-call-lhs ir src "." #f)])
        (desugar-ledger-read src expr type))]
     [(emit ,src ,[Care : expr type])
-     (validate-event-type! src type)
+     (check-event-type! src type)
      (values
-       `(emit ,src ,type ,expr)
+       `(emit ,src ,type ,(serialized-size type) ,expr)
        (with-output-language (Ltypes Type) `(ttuple ,src)))]
     [(serialize ,src ,len ,[type] ,[Care : expr type^])
-     (unless (serializable? type)
-       (source-errorf src "~a is not a serializable type" (format-type type)))
+     (check-serializable! src type)
+     (let ([size (serialized-size type)])
+       (unless (<= size len)
+         (source-errorf src "actual serialized size ~d exceeds specified length ~d for type ~a"
+           size len (format-compact-type type))))
      (unless (subtype? type^ type)
        (source-errorf src "mismatch between actual type ~a and parameterized type ~a in call to serialize"
                       (format-type type^)
@@ -1299,8 +1411,11 @@
        `(serialize ,src ,len ,type ,(maybe-safecast src type type^ expr))
        (with-output-language (Ltypes Type) `(tbytes ,src ,len)))]
     [(deserialize ,src ,len ,[type] ,[Care : expr type^])
-     (unless (serializable? type)
-       (source-errorf src "~a is not a serializable type" (format-type type)))
+     (check-serializable! src type)
+     (let ([size (serialized-size type)])
+       (unless (<= size len)
+         (source-errorf src "actual serialized size ~d exceeds specified length ~d for type ~a"
+           size len (format-compact-type type))))
      (let ([expected-type (with-output-language (Ltypes Type) `(tbytes ,src ,len))])
        (unless (sametype? type^ expected-type)
          (source-errorf src "expected deserialize argument to have type ~a, received ~a"
@@ -1806,6 +1921,48 @@
                             ...)
                   ,expr)
                 body-type)))))]
+    [(prepare-verification ,src ,vk (,expr1* ...) ,expr2)
+     ;; each element of the public inputs is either an Accumulator the inner proof
+     ;; carries or a value whose type flattens to native fields, one for each
+     ;; Field, Uint, or Boolean it holds
+     ;; keep in step with field-representable? in check-types-Lnodca.ss and check-types-Linlined.ss
+     (define (field-representable? type)
+       (nanopass-case (Ltypes Type) (de-alias type #t)
+         [(tfield ,src^ ,ftype)
+          (nanopass-case (Ltypes Field-Type) ftype
+            [(field-native) #t]
+            [else #f])]
+         [(tunsigned ,src^ ,nat) #t]
+         [(tboolean ,src^) #t]
+         [(tvector ,src^ ,len ,type) (field-representable? type)]
+         [(ttuple ,src^ ,type* ...) (andmap field-representable? type*)]
+         [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...) (andmap field-representable? type*)]
+         [else #f]))
+     (let ([pubin* (maplr
+                     (lambda (expr1)
+                       (let-values ([(expr1 type1) (Care expr1)])
+                         (cond
+                           [(nanopass-case (Ltypes Type) (de-alias type1 #t)
+                              [(taccumulator ,src^) #t]
+                              [else #f])
+                            (with-output-language (Ltypes Public-Input) `(pi-accumulator ,expr1))]
+                           [(field-representable? type1)
+                            (with-output-language (Ltypes Public-Input) `(pi-fields ,expr1 ,type1))]
+                           [else
+                            (source-errorf src "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a"
+                                           (verifying-key-keyword vk)
+                                           (format-type type1))])))
+                     expr1*)])
+       (let-values ([(expr2 type2) (Care expr2)])
+         (unless (nanopass-case (Ltypes Type) (de-alias type2 #t)
+                   [(topaque ,src^ ,opaque-type) (string=? opaque-type "Uint8Array")]
+                   [else #f])
+           (source-errorf src "expected the proof of ~a to have type Opaque<'Uint8Array'>, received ~a"
+                          (verifying-key-keyword vk)
+                          (format-type type2)))
+         (values
+           `(prepare-verification ,src ,vk (,pubin* ...) ,expr2)
+           (with-output-language (Ltypes Type) `(taccumulator ,src)))))]
     [(assert ,src ,[Care : expr type0] ,mesg)
      (unless (nanopass-case (Ltypes Type) (de-alias type0 #t)
                [(tboolean ,src1) #t]
@@ -2016,7 +2173,7 @@
     [else (internal-errorf 'Care "unexpected ir ~s" ir)])
   (Tuple-Argument : Tuple-Argument (ir) -> Expression (type kind nat elt-type*)
     [(single ,src ,[Care : expr type])
-     (verify-non-adt-type! src type "tuple element")
+     (check-non-adt-type! src type "tuple element")
      (values expr type 'single 1 (list type))]
     [(spread ,src ,[Care : expr type])
      (nanopass-case (Ltypes Type) (de-alias type #t)
