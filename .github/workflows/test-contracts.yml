@@ -47,7 +47,7 @@ jobs:
           attic_token: ${{ secrets.ATTIC_CACHE_TOKEN }}
 
       - name: Realize runtime from cache
-        run: nix build --no-link .#runtime.package
+        run: nix build --no-link .#runtime-v1.package
 
       - name: Test contracts
         run: ./test-contracts/test.sh

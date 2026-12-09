@@ -14,7 +14,7 @@
 // limitations under the License.
 
 import { concatBytes, numberToBytesLE } from '@noble/curves/utils.js';
-import { MAX_FIELD, MAX_JUBJUB_SCALAR } from '@midnight-ntwrk/compact-runtime';
+import { MAX_FIELD, MAX_JUBJUB_SCALAR } from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';

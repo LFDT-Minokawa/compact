@@ -459,6 +459,15 @@
          [else (assert cannot-happen)]))]
     [(elt-ref ,src ,[expr ctv] ,elt-name)
      (handle-elt-ref src expr ctv elt-name)]
+    [(serialize ,src ,len ,[type] ,[expr ctv])
+     ;; TODO(kmillikin): we could fold serialization of constant values.
+     (values
+       `(serialize ,src ,len ,type ,expr)
+       (CTV-unknown no-var-name))]
+    [(deserialize ,src ,len ,[type] ,[expr ctv])
+     (values
+       `(deserialize ,src ,len ,type ,expr)
+       (CTV-unknown no-var-name))]
     [(emit ,src ,event-version ,event-tag ,len ,[expr ctv] ,vm-code)
      (values
        `(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
@@ -640,7 +649,14 @@
      (values
        `(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
        (CTV-unknown no-var-name))]
+    [(prepare-verification ,src ,vk (,[Public-Input : pubin*] ...) ,[expr ctv])
+     (values
+       `(prepare-verification ,src ,vk (,pubin* ...) ,expr)
+       (CTV-unknown no-var-name))]
     [else (internal-errorf 'Expression "unexpected expr ~s" (unparse-Lnosafecast ir))])
+  (Public-Input : Public-Input (ir) -> Public-Input ()
+    [(pi-fields ,[expr ctv] ,[type]) `(pi-fields ,expr ,type)]
+    [(pi-accumulator ,[expr ctv]) `(pi-accumulator ,expr)])
   (Tuple-Argument : Tuple-Argument (ir) -> Tuple-Argument (maybe-ctv*)
     [(single ,src ,[expr ctv]) (values `(single ,src ,expr) (list ctv))]
     [(spread ,src ,nat ,[expr ctv])
