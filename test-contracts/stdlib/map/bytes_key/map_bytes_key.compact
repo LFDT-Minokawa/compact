@@ -1,0 +1,38 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger m: Map<Bytes<32>, Field>;
+
+// A Map with Bytes<32> keys supports the same operations as one with Field keys.
+export circuit map_bytes_key(): [] {
+  const zero = pad(32, "0");
+  const one = pad(32, "1");
+  assert(m.isEmpty(), "map starts empty");
+  assert(m.size() == 0, "initial size is 0");
+  m.insert(zero, 7 as Field);
+  assert(m.lookup(zero) == 7 as Field, "key zero maps to 7");
+  m.insertDefault(one);
+  assert(m.size() == 2, "size after insertDefault is 2");
+  assert(m.lookup(one) == 0 as Field, "key one maps to the default value");
+  assert(m.member(one), "key one is a member after insertDefault");
+  m.remove(zero);
+  assert(m.size() == 1, "size after remove is 1");
+  assert(!m.member(zero), "key zero is not a member after remove");
+  m.resetToDefault();
+  assert(m.isEmpty(), "map is empty after reset");
+  assert(m.size() == 0, "size after reset is 0");
+}
