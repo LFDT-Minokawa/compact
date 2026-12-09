@@ -1583,7 +1583,6 @@ The serialized size of `T` is two version bytes plus the size of its raw seriali
 and is determined by `T` alone.
 `N` must be at least the serialized size of `T`; otherwise the program is rejected at compile time.
 If `N` is larger than the serialized size of `T`, the remaining bytes are zero.
-The serialized size of each standard library event type is given in its description.
 
 The encoding is versioned.  Format 0.0 will not change; a later format will use different version bytes,
 which `deserialize` in a program compiled for format 0.0 will reject rather than misreading.

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `serialize` and `deserialize` now produce and accept a versioned serialization
+- `serialize` and `deserialize` now produce and accept versioned serialization
   values.  A serialized value has two version bytes, `[0x0, 0x0]` for
   serialization format 0.0, followed by the raw serialized representation.
   `deserialize` fails if the version bytes are not those of the type being

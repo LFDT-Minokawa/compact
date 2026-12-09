@@ -84311,6 +84311,74 @@ groups than for single tests.
         ))
     )
 
+  ;; deserialize rejects a wrong version, in both backends.  Only the version bytes are wrong, the
+  ;; payload is a valid encoding, so the version check is the only thing that can reject it.  JS
+  ;; is tested by calling the circuits.  ZKIR is tested by rerunning a valid call's proof data with
+  ;; the input swapped, as JS would throw before producing proof data for a wrong version.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { a: Boolean, b: Uint<16> }"
+      "struct Empty { }"
+      "ledger flag: Boolean;"
+      "export circuit checkS(bv: Bytes<5>): [] {"
+      "  deserialize<S, 5>(disclose(bv));"
+      "  flag = true;"
+      "}"
+      "export circuit checkEmpty(bv: Bytes<2>): [] {"
+      "  deserialize<Empty, 2>(disclose(bv));"
+      "  flag = true;"
+      "}"
+      "export circuit checkUnderIf(g: Boolean, bv: Bytes<5>): [] {"
+      "  if (disclose(g)) {"
+      "    deserialize<S, 5>(disclose(bv));"
+      "  }"
+      "  flag = true;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "describe('deserialize with a wrong version', () => {"
+        "  // S { a: true, b: 0xbeef }, and the wrong versions: major, minor, both, and the high bit."
+        "  const payload = new Uint8Array([1, 0xef, 0xbe]);"
+        "  const wrong = [[1, 0], [0, 1], [0xff, 0xff], [0x80, 0]];"
+        "  const withVersion = (v: number[], raw: Uint8Array) => new Uint8Array([...v, ...raw]);"
+        "  test('is rejected by JS', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    await C.circuits.checkS(Ctxt, withVersion([0, 0], payload));"
+        "    await C.circuits.checkEmpty(Ctxt, withVersion([0, 0], new Uint8Array(0)));"
+        "    for (const v of wrong) {"
+        "      await expect(C.circuits.checkS(Ctxt, withVersion(v, payload)), `S ${v}`)"
+        "        .rejects.toThrow(/deserialization version mismatch/);"
+        "      await expect(C.circuits.checkEmpty(Ctxt, withVersion(v, new Uint8Array(0))), `Empty ${v}`)"
+        "        .rejects.toThrow(/deserialization version mismatch/);"
+        "    }"
+        "  });"
+        "  test('is rejected by ZKIR', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    for (const [circuit, len, raw] of [['checkS', 5, payload], ['checkEmpty', 2, new Uint8Array(0)]] as const) {"
+        "      const B = new runtime.CompactTypeBytes(len);"
+        "      const good = (await (C.circuits as any)[circuit](Ctxt, withVersion([0, 0], raw))).context.callProofDataTrace.at(-1);"
+        "      const swap = (x: Uint8Array) => ({ ...good, input: { value: B.toValue(x), alignment: B.alignment() } });"
+        "      // Control: the proof data with the right version is accepted."
+        "      await checkProofData(contractCode.contractDir, circuit, swap(withVersion([0, 0], raw)));"
+        "      for (const v of wrong) {"
+        "        await expect(checkProofData(contractCode.contractDir, circuit, swap(withVersion(v, raw))), `${circuit} ${v}`)"
+        "          .rejects.toThrow();"
+        "      }"
+        "    }"
+        "  });"
+        "  test('is ignored in an untaken branch', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    // The harness also checks this call's proof data against the ZKIR."
+        "    await C.circuits.checkUnderIf(Ctxt, false, withVersion([1, 0], payload));"
+        "    await expect(C.circuits.checkUnderIf(Ctxt, true, withVersion([1, 0], payload)))"
+        "      .rejects.toThrow(/deserialization version mismatch/);"
+        "  });"
+        "});"
+        ))
+    )
+
   ;; Casts of out-of-range values (from failing downcasts) in untaken branches.
   (test
     '(
@@ -89217,7 +89285,7 @@ groups than for single tests.
       irritants: '("<standard library>" "expected ~a type to be an ordinary Compact type but received ADT type ~a" ("circuit return" "Map<Boolean, Set<Boolean>>")))
     )
 
-  ;; Differential test of the current (unversioned) serialization format.
+  ;; Differential test of the current serialization format.
   ;; Each call is compared with an independent reference implementation in TypeScript,
   ;; and with ZKIR's off-circuit execution: through the harness for successful calls,
   ;; and through checkProofData with swapped inputs for rejected ones.

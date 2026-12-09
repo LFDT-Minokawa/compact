@@ -104,8 +104,7 @@
   (define (min-merkle-tree-depth) 2)
 
   (define (version? x)
-    (or (not x)
-        (and (bytevector? x) (eqv? (bytevector-length x) 2))))
+    (and (bytevector? x) (eqv? (bytevector-length x) 2)))
 
   (define (zkir-field-rep? x)
     (and (integer? x)
@@ -963,6 +962,10 @@
       (- (program src (contract-type* ...) ((struct-name* type*) ...) ((export-name* name*) ...) pelt* ...))
       (+ (program src (contract-type* ...) ((export-name* name*) ...) pelt* ...) => (program #f pelt* ...)))
     (Expression (expr index)
+      (- (serialize src version len type expr)
+         (deserialize src version len type expr))
+      (+ (serialize src (maybe version) len type expr)   => (serialize version len type expr)
+         (deserialize src (maybe version) len type expr) => (deserialize version len type expr))
       (- (emit src type len expr))
       (+ (emit src event-version event-tag len expr vm-code) =>
            (emit event-version event-tag expr))))
@@ -1160,8 +1163,8 @@
       (call src function-name triv* ...)      => (call function-name #f triv* ...)
       (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...) =>
         (public-ledger ledger-field-name (path-elt* ...) adt-op #f triv* ...)
-      (serialize src version len type triv)   => (serialize len type triv)
-      (deserialize src version len type triv) => (deserialize len type triv)
+      (serialize src (maybe version) len type triv)   => (serialize len type triv)
+      (deserialize src (maybe version) len type triv) => (deserialize len type triv)
       (emit src event-version event-tag len triv vm-code) =>
         (emit event-version event-tag len triv)
       (contract-call src elt-name (triv type) triv* ...) =>
@@ -1277,8 +1280,8 @@
          (bytes->vector len triv)
          (call src function-name triv* ...)
          (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...)
-         (serialize src version len type triv)
-         (deserialize src version len type triv)
+         (serialize src (maybe version) len type triv)
+         (deserialize src (maybe version) len type triv)
          (emit src event-version event-tag len triv vm-code)
          (contract-call src elt-name (triv type) triv* ...)
          (field->bytes src len ftype triv)
@@ -1310,8 +1313,8 @@
          (div-mod-power-of-two triv bits)
          (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...) =>
            (public-ledger ledger-field-name (path-elt* 0 ...) adt-op #f triv* ...)
-         (serialize src version len type triv* ...)   => (serialize version len type #f triv* ...)
-         (deserialize src version len type triv* ...) => (deserialize version len type #f triv* ...)
+         (serialize src (maybe version) len type triv* ...)   => (serialize version len type #f triv* ...)
+         (deserialize src (maybe version) len type triv* ...) => (deserialize version len type #f triv* ...)
          (emit src event-version event-tag len triv* ... vm-code) =>
            (emit event-version event-tag len triv* ...)
          ;; Receiver of a cross-contract call has Bytes<32> shape: its alignment is
