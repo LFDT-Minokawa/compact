@@ -232,13 +232,12 @@ fn test_sc34_update_latest_format_verbose_same_file_twice() {
             "--verbose",
         ],
         None,
-        Some("./output/format/std_format_verbose_two_files.txt"),
+        // formatted once: two processes rewriting the file at once could read it half-written
+        Some("./output/format/std_format_verbose_one_file.txt"),
         None,
         &[
             ("[CONTRACT_PATH]", formated_contract_as_string),
             ("[STATUS]", "formatted"),
-            ("[CONTRACT_PATH_TWO]", formated_contract_as_string),
-            ("[STATUS_TWO]", "formatted"),
         ],
         Some(0),
     );

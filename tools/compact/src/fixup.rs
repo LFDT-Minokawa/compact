@@ -93,4 +93,4 @@ pub async fn fixup_file(
     }
 }
 
-pub use crate::formatter::compact_files_excluding_gitignore;
+pub use crate::formatter::{compact_files_excluding_gitignore, files_to_process};

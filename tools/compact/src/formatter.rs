@@ -14,6 +14,7 @@
 // limitations under the License.
 
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     process::Stdio,
 };
@@ -79,6 +80,31 @@ pub async fn format_file(
     }
 }
 
+/// The `.compact` files `paths` name, each once by resolved path, so no two
+/// concurrent processes rewrite the same file; unresolvable paths are kept as given.
+pub fn files_to_process(paths: &[String]) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    let mut files = Vec::new();
+
+    for path in paths.iter().map(PathBuf::from) {
+        let found: Vec<PathBuf> = if path.is_dir() {
+            compact_files_excluding_gitignore(&path).collect()
+        } else {
+            vec![path]
+        };
+
+        for file in found {
+            let resolved = std::fs::canonicalize(&file).unwrap_or_else(|_| file.clone());
+
+            if seen.insert(resolved) {
+                files.push(file);
+            }
+        }
+    }
+
+    files
+}
+
 pub fn compact_files_excluding_gitignore(dir: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     ignore::WalkBuilder::new(dir)
         .follow_links(true)
@@ -125,4 +151,70 @@ pub fn diff_file(original: &str, formatted: &str) -> String {
     }
 
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::files_to_process;
+    use std::path::PathBuf;
+
+    fn arg(path: &std::path::Path) -> String {
+        path.display().to_string()
+    }
+
+    #[test]
+    fn a_file_named_twice_is_processed_once() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let file = dir.path().join("a.compact");
+        std::fs::write(&file, "").expect("write");
+
+        assert_eq!(files_to_process(&[arg(&file), arg(&file)]), vec![file]);
+    }
+
+    #[test]
+    fn a_file_named_and_found_under_a_directory_is_processed_once() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let file = dir.path().join("a.compact");
+        std::fs::write(&file, "").expect("write");
+
+        assert_eq!(files_to_process(&[arg(&file), arg(dir.path())]), vec![file]);
+    }
+
+    #[test]
+    fn overlapping_directories_name_each_file_once() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let sub = dir.path().join("sub");
+        std::fs::create_dir(&sub).expect("mkdir");
+        let top = dir.path().join("a.compact");
+        let nested = sub.join("b.compact");
+        std::fs::write(&top, "").expect("write");
+        std::fs::write(&nested, "").expect("write");
+
+        let mut files = files_to_process(&[arg(dir.path()), arg(&sub)]);
+        files.sort();
+        assert_eq!(files, vec![top, nested]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_reached_through_a_link_is_processed_once() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let file = dir.path().join("a.compact");
+        let link = dir.path().join("link.compact");
+        std::fs::write(&file, "").expect("write");
+        std::os::unix::fs::symlink(&file, &link).expect("symlink");
+
+        assert_eq!(files_to_process(&[arg(&file), arg(&link)]), vec![file]);
+    }
+
+    #[test]
+    fn a_missing_path_is_kept_as_given() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let missing = dir.path().join("missing.compact");
+
+        assert_eq!(
+            files_to_process(&[arg(&missing), arg(&missing)]),
+            vec![PathBuf::from(&missing)]
+        );
+    }
 }
