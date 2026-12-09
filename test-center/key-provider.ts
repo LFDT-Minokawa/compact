@@ -101,7 +101,18 @@ export const createKeyMaterialProvider = (contractDir: string): KeyMaterialProvi
 
 export const checkProofData = async (contractDir: string, circuitName: string, proofData: ProofData): Promise<(bigint | undefined)[]> => {
   const json = await readZkirJson(contractDir, circuitName);
-  const preimage = proofDataIntoSerializedPreimage(proofData.input, proofData.output, proofData.publicTranscript, proofData.privateTranscriptOutputs, circuitName);
+  // Ledger 10's proof data records the inner proofs a circuit verified, and its on-chain
+  // runtime takes them as a last argument.  Ledger 9 has neither, so there the argument
+  // is undefined and ignored.
+  const intoSerializedPreimage = proofDataIntoSerializedPreimage as (...args: unknown[]) => Uint8Array;
+  const preimage = intoSerializedPreimage(
+    proofData.input,
+    proofData.output,
+    proofData.publicTranscript,
+    proofData.privateTranscriptOutputs,
+    circuitName,
+    (proofData as { innerProofs?: Uint8Array[] }).innerProofs
+  );
   const keyProvider = createKeyMaterialProvider(contractDir);
   return backendFor(json).check(preimage, keyProvider);
 };
