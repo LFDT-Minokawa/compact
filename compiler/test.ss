@@ -1755,7 +1755,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -4726,7 +4726,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -9199,7 +9199,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -10136,7 +10136,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -10428,7 +10428,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -10871,11 +10871,10 @@ groups than for single tests.
         (public-ledger-declaration
           %x11.28
           (__compact_Cell
-            (tstruct QualifiedShieldedCoinInfo
+            (tstruct ShieldedCoinInfo
               (nonce (tbytes 32))
               (color (tbytes 32))
-              (value (tunsigned 340282366920938463463374607431768211455))
-              (mt_index (tunsigned 18446744073709551615)))))
+              (value (tunsigned 340282366920938463463374607431768211455)))))
         (public-ledger-declaration
           %x13.29
           (__compact_Cell
@@ -52572,11 +52571,10 @@ groups than for single tests.
         (public-ledger-declaration
           %x11.40
           (__compact_Cell
-            (tstruct QualifiedShieldedCoinInfo
+            (tstruct ShieldedCoinInfo
               (nonce (tbytes 32))
               (color (tbytes 32))
-              (value (tunsigned 340282366920938463463374607431768211455))
-              (mt_index (tunsigned 18446744073709551615)))))
+              (value (tunsigned 340282366920938463463374607431768211455)))))
         (public-ledger-declaration
           %x13.41
           (__compact_Cell
@@ -52646,11 +52644,10 @@ groups than for single tests.
               (tstruct MerkleTreeDigest (field (tfield (field-native))))))
           (%x11.40
             (__compact_Cell
-              (tstruct QualifiedShieldedCoinInfo
+              (tstruct ShieldedCoinInfo
                 (nonce (tbytes 32))
                 (color (tbytes 32))
-                (value (tunsigned 340282366920938463463374607431768211455))
-                (mt_index (tunsigned 18446744073709551615)))))
+                (value (tunsigned 340282366920938463463374607431768211455)))))
           (%x13.41
             (__compact_Cell
               (tstruct ContractAddress (bytes (tbytes 32)))))
@@ -52785,11 +52782,10 @@ groups than for single tests.
              (%x11.40
                (1 4)
                (__compact_Cell
-                 (tstruct QualifiedShieldedCoinInfo
+                 (tstruct ShieldedCoinInfo
                    (nonce (tbytes 32))
                    (color (tbytes 32))
-                   (value (tunsigned 340282366920938463463374607431768211455))
-                   (mt_index (tunsigned 18446744073709551615)))))
+                   (value (tunsigned 340282366920938463463374607431768211455)))))
              (%x13.41
                (1 5)
                (__compact_Cell
@@ -52876,15 +52872,14 @@ groups than for single tests.
              (%x11.40
                (1 4)
                (__compact_Cell
-                 (ty ((abytes 32) (abytes 32) (abytes 16) (abytes 8))
+                 (ty ((abytes 32) (abytes 32) (abytes 16))
                      ((tunsigned 255)
                        (tunsigned
                          452312848583266388373324160190187140051835877600158453279131187530910662655)
                        (tunsigned 255)
                        (tunsigned
                          452312848583266388373324160190187140051835877600158453279131187530910662655)
-                       (tunsigned 340282366920938463463374607431768211455)
-                       (tunsigned 18446744073709551615)))))
+                       (tunsigned 340282366920938463463374607431768211455)))))
              (%x13.41
                (1 5)
                (__compact_Cell
@@ -57239,6 +57234,8 @@ groups than for single tests.
         "}"))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -57579,7 +57576,290 @@ groups than for single tests.
         "    { \"op\": \"output\", \"vals\": [\"%q.16\"] }"
         "  ]"
         "}"))
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "struct Foo {"
+      "  bar: Bytes<32>;"
+      "  baz: Boolean;"
+      "  rats: Vector<1, ShieldedCoinInfo>;"
+      "  mice: Uint<16>;"
+      "}"
+      ""
+      "ledger field0: Counter;"
+      "ledger field1: Boolean;"
+      "ledger field2: Set<Field>;"
+      "ledger field3: Map<Field, Foo>;"
+      "ledger field4: List<Foo>;"
+      "ledger field5: MerkleTree<10, Foo>;"
+      "ledger field6: HistoricMerkleTree<10, Field>;"
+      "ledger field7: ShieldedCoinInfo;"
+      "ledger field8: Set<ShieldedCoinInfo>;"
+      "ledger field9: Map<Field, ShieldedCoinInfo>;"
+      "ledger field10: List<ShieldedCoinInfo>;"
+      ""
+      "export circuit foo(x: Field, y: Foo, ci: ShieldedCoinInfo): Boolean {"
+      "  field0.resetToDefault();"
+      "  field0.increment(5);"
+      "  field0.decrement(2);"
+      "  assert(field0.lessThan(4), 'oops 1');"
+      "  field1.write(true);"
+      "  const q = field1.read();"
+      "  field2.resetToDefault();"
+      "  assert(field2.isEmpty(), 'oops 2a');"
+      "  assert(field2.size() == 0, 'oops 2b');"
+      "  assert(!field2.member(disclose(x)), 'oops 2c');"
+      "  field2.insert(disclose(x));"
+      "  field2.insert(disclose(x) + 1);"
+      "  field2.insert(disclose(x) + 2);"
+      "  field2.insert(disclose(x) + 1);"
+      "  assert(field2.size() == 3, 'oops 2d');"
+      "  field2.remove(disclose(x )+ 1);"
+      "  assert(field2.size() == 2, 'oops 2e');"
+      "  assert(!field2.isEmpty(), 'oops 2f');"
+      "  assert(field2.member(disclose(x)), 'oops 2g');"
+      "  assert(!field2.member(disclose(x )+ 1), 'oops 2h');"
+      "  assert(field2.member(disclose(x )+ 2), 'oops 2i');"
+      "  field3.resetToDefault();"
+      "  field3.insert(disclose(x), disclose(y));"
+      "  field4.resetToDefault();"
+      "  field5.resetToDefault();"
+      "  field6.resetToDefault();"
+      "  field7.write(disclose(ci));"
+      "  field8.resetToDefault();"
+      "  field8.insert(disclose(ci));"
+      "  field9.resetToDefault();"
+      "  field9.insert(disclose(x), disclose(ci));"
+      "  field10.resetToDefault();"
+      "  field10.pushFront(disclose(ci));"
+      "  return q;"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%x.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.2\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.3\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.4\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.5\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.6\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.7\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.8\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.9\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.10\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.11\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.12\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.13\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.14\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "    \"Scalar<BLS12-381>\""
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.1\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.2\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%y.3\" },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.4\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.5\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.6\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.7\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.8\", \"bits\": 128 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.9\", \"bits\": 16 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.10\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.11\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.12\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.13\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.14\", \"bits\": 128 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0e\", \"0x05\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0f\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.15\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x08\", \"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.15\"] },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.15\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%q.16\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0c\", \"0x01\", \"0x01\", \"%q.16\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.17\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.17\"] },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.17\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.18\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x08\", \"%t.18\"] },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.19\", \"a\": \"%t.18\", \"b\": \"0x00\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.19\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.20\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.20\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.21\", \"bit\": \"%t.20\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.21\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"add\", \"output\": \"%tmp.22\", \"a\": \"%x.0\", \"b\": \"0x01\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.22\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"add\", \"output\": \"%tmp.23\", \"a\": \"%x.0\", \"b\": \"0x02\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.23\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.22\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.24\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x08\", \"%t.24\"] },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.25\", \"a\": \"%t.24\", \"b\": \"0x03\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.25\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.22\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x19\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.26\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x08\", \"%t.26\"] },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.27\", \"a\": \"%t.26\", \"b\": \"0x02\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.27\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.28\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.28\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.29\", \"bit\": \"%t.28\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.29\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.30\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.30\"] },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.30\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.31\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.22\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.31\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.32\", \"bit\": \"%t.31\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.32\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.33\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.23\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.33\"] },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.33\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x03\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x03\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x06\", \"0x20\", \"0x01\", \"0x20\", \"0x20\", \"0x10\", \"0x02\", \"%y.1\", \"%y.2\", \"%y.3\", \"%y.4\", \"%y.5\", \"%y.6\", \"%y.7\", \"%y.8\", \"%y.9\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x33\", \"0x00\", \"0x00\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x05\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x23\", \"0xa4\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x06\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x33\", \"0xa4\", \"0x01\", \"0x01\", \"0x08\", \"0x00\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x32\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0a\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa2\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x07\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x03\", \"0x20\", \"0x20\", \"0x10\", \"%ci.10\", \"%ci.11\", \"%ci.12\", \"%ci.13\", \"%ci.14\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x08\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x08\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x03\", \"0x20\", \"0x20\", \"0x10\", \"%ci.10\", \"%ci.11\", \"%ci.12\", \"%ci.13\", \"%ci.14\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x09\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x09\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x03\", \"0x20\", \"0x20\", \"0x10\", \"%ci.10\", \"%ci.11\", \"%ci.12\", \"%ci.13\", \"%ci.14\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x0a\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x33\", \"0x00\", \"0x00\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x0a\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0e\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x33\", \"0x01\", \"0x03\", \"0x20\", \"0x20\", \"0x10\", \"%ci.10\", \"%ci.11\", \"%ci.12\", \"%ci.13\", \"%ci.14\", \"0x00\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa2\"] },"
+        "    { \"op\": \"output\", \"vals\": [\"%q.16\"] }"
+        "  ]"
+        "}"))
+    )])
 
   (test
     '(
@@ -58444,6 +58724,8 @@ groups than for single tests.
         "}"))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -58475,7 +58757,40 @@ groups than for single tests.
       "}"
      )
     (output-file "compiler/testdir/zkir/public_key.zkir" #f)
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "enum LedgerState { setup, commit, reveal, final, }"
+      ""
+      "ledger organizer: Bytes<32>;"
+      "ledger state: LedgerState;"
+      "ledger topic: Maybe<Opaque<'string'>>;"
+      "ledger beneficiary: Maybe<ZswapCoinPublicKey>;"
+      "ledger yes: Counter;"
+      "ledger no: Counter;"
+      "ledger round: Counter;"
+      "ledger committed_votes: MerkleTree<10, Bytes<32>>;"
+      "ledger eligible_voters: HistoricMerkleTree<10, Bytes<32>>;"
+      "ledger committed: Set<Bytes<32>>;"
+      "ledger revealed: Set<Bytes<32>>;"
+      ""
+      "ledger pot: ShieldedCoinInfo;"
+      "ledger pot_has_coin: Boolean;"
+      ""
+      "constructor(organizer_secret_key: Bytes<32>) {"
+      "  organizer = public_key(disclose(organizer_secret_key));"
+      "  state = LedgerState.setup;"
+      "}"
+      ""
+      "circuit public_key(sk: Bytes<32>): Bytes<32> {"
+      "  return persistentHash<Vector<2, Bytes<32>>>([pad(32, 'lares:udao:pk:'), sk]);"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/public_key.zkir" #f)
+    )])
 
   (test
     '(
@@ -59599,6 +59914,8 @@ groups than for single tests.
         (file-exists? "compiler/testdir/zkir/viaArg.zkir")))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
@@ -59670,7 +59987,78 @@ groups than for single tests.
                  "compiler/testdir/zkir/foo.zkir")
     (output-file "compiler/testdir/zkir/M2$bar.zkir"
                  "compiler/testdir/zkir/foo.zkir")
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "module M1 {"
+      "  import CompactStandardLibrary;"
+      "  export { ShieldedCoinInfo, ZswapCoinPublicKey, ContractAddress };"
+      "  export { left, ownPublicKey, createZswapInput, createZswapOutput };"
+      "}"
+      "import M1 prefix std$;"
+      "circuit foo(input: std$ShieldedCoinInfo, coin: std$ShieldedCoinInfo): [] {"
+      "  forceProof();"
+      "  std$createZswapInput(input);"
+      "  std$createZswapOutput(coin, std$left<std$ZswapCoinPublicKey, std$ContractAddress>(std$ownPublicKey()));"
+      "}"
+      "module M2 {"
+      "  import CompactStandardLibrary;"
+      "  export circuit bar(input: ShieldedCoinInfo, coin: ShieldedCoinInfo): [] {"
+      "    forceProof();"
+      "    createZswapInput(input);"
+      "    createZswapOutput(coin, left<ZswapCoinPublicKey, ContractAddress>(ownPublicKey()));"
+      "  }"
+      "}"
+      "import M2;"
+      "import M2 prefix M2$;"
+      "export { foo, bar, M2$bar };"
+      )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%input.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.2\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.3\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.4\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.5\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.6\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.7\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.8\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.9\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.0\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.1\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.2\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.3\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.4\", \"bits\": 128 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.5\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.6\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.7\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.8\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.9\", \"bits\": 128 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%value.10\", \"guard\": null },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%value.10\", \"bits\": 8 },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%value.11\", \"guard\": null },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%value.11\", \"bits\": 248 }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/bar.zkir"
+                 "compiler/testdir/zkir/foo.zkir")
+    (output-file "compiler/testdir/zkir/M2$bar.zkir"
+                 "compiler/testdir/zkir/foo.zkir")
+    )])
 
   (test
     '(
@@ -59708,6 +60096,8 @@ groups than for single tests.
                  "compiler/testdir/zkir/bar.zkir")
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -59717,8 +60107,21 @@ groups than for single tests.
       "}"
       )
     (output-file "compiler/testdir/zkir/foo.zkir" #f)
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit foo(input: ShieldedCoinInfo, coin: ShieldedCoinInfo): [] {"
+      "  createZswapInput(input);"
+      "  createZswapOutput(coin, left<ZswapCoinPublicKey, ContractAddress>(ownPublicKey()));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/foo.zkir" #f)
+    )])
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -59770,7 +60173,58 @@ groups than for single tests.
         "    { \"op\": \"constrain_bits\", \"val\": \"%value.12\", \"bits\": 248 }"
         "  ]"
         "}"))
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit foo(input: ShieldedCoinInfo, coin: ShieldedCoinInfo): [] {"
+      "  forceProof();"
+      "  createZswapInput(input);"
+      "  createZswapOutput(coin, left<ZswapCoinPublicKey, ContractAddress>(ownPublicKey()));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%input.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.2\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.3\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.4\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.5\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.6\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.7\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.8\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.9\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.0\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.1\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.2\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.3\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.4\", \"bits\": 128 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.5\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.6\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.7\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.8\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.9\", \"bits\": 128 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%value.10\", \"guard\": null },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%value.10\", \"bits\": 8 },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%value.11\", \"guard\": null },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%value.11\", \"bits\": 248 }"
+        "  ]"
+        "}"))
+    )])
 
   (test
     '(
@@ -67240,6 +67694,8 @@ groups than for single tests.
         ))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -67308,7 +67764,77 @@ groups than for single tests.
         "  expect(typeof(C.circuits)).toEqual('object');"
         "});"
         ))
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "struct Foo {"
+      "  bar: Bytes<32>;"
+      "  baz: Boolean;"
+      "  rats: Vector<1, ShieldedCoinInfo>;"
+      "  mice: Uint<16>;"
+      "}"
+      ""
+      "ledger field0: Counter;"
+      "ledger field1: Boolean;"
+      "ledger field2: Set<Field>;"
+      "ledger field3: Map<Field, Foo>;"
+      "ledger field4: List<Foo>;"
+      "ledger field5: MerkleTree<10, Foo>;"
+      "ledger field6: HistoricMerkleTree<10, Field>;"
+      "ledger field7: ShieldedCoinInfo;"
+      "ledger field8: Set<ShieldedCoinInfo>;"
+      "ledger field9: Map<Field, ShieldedCoinInfo>;"
+      "ledger field10: List<ShieldedCoinInfo>;"
+      ""
+      "export circuit foo(x0: Field, y0: Foo, ci0: ShieldedCoinInfo): Boolean {"
+      "  const x = disclose(x0); const y = disclose(y0); const ci = disclose(ci0);"
+      "  field0.resetToDefault();"
+      "  field0.increment(5);"
+      "  field0.decrement(2);"
+      "  assert(field0.lessThan(4), 'oops 1');"
+      "  field1.write(true);"
+      "  const q = field1.read();"
+      "  field2.resetToDefault();"
+      "  assert(field2.isEmpty(), 'oops 2a');"
+      "  assert(field2.size() == 0, 'oops 2b');"
+      "  assert(!field2.member(x), 'oops 2c');"
+      "  field2.insert(x);"
+      "  field2.insert(x + 1);"
+      "  field2.insert(x + 2);"
+      "  field2.insert(x + 1);"
+      "  assert(field2.size() == 3, 'oops 2d');"
+      "  field2.remove(x + 1);"
+      "  assert(field2.size() == 2, 'oops 2e');"
+      "  assert(!field2.isEmpty(), 'oops 2f');"
+      "  assert(field2.member(x), 'oops 2g');"
+      "  assert(!field2.member(x + 1), 'oops 2h');"
+      "  assert(field2.member(x + 2), 'oops 2i');"
+      "  field3.resetToDefault();"
+      "  field3.insert(x, y);"
+      "  field4.resetToDefault();"
+      "  field5.resetToDefault();"
+      "  field6.resetToDefault();"
+      "  field7.write(ci);"
+      "  field8.resetToDefault();"
+      "  field8.insert(ci);"
+      "  field9.resetToDefault();"
+      "  field9.insert(x, ci);"
+      "  field10.resetToDefault();"
+      "  field10.pushFront(ci);"
+      "  return q;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect(typeof(C.circuits)).toEqual('object');"
+        "});"
+        ))
+    )])
 
   #|
   (test ;;FIXME uncomment composable contract
@@ -67475,9 +68001,15 @@ groups than for single tests.
         "});"
         )))
 
+  (target-case
+  [ledger-9
   (test
     "test-center/compact/unshielded-tokens.compact"
-    (stage-javascript "test-center/ts/unshielded-tokens.ts"))
+    (stage-javascript "test-center/ts/unshielded-tokens.ts"))]
+  [ledger-10
+  (test
+    "test-center/compact/ledger-10/unshielded-tokens.compact"
+    (stage-javascript "test-center/ts/ledger-10/unshielded-tokens.ts"))])
 
   (test
     "test-center/compact/threading.compact"
@@ -67487,9 +68019,15 @@ groups than for single tests.
     "test-center/compact/threading.compact"
     (stage-javascript "test-center/ts/threading-hacky.ts"))
 
+  (target-case
+  [ledger-9
   (test
     "test-center/compact/numbered-set.compact"
-    (stage-javascript "test-center/ts/numbered-set.ts"))
+    (stage-javascript "test-center/ts/numbered-set.ts"))]
+  [ledger-10
+  (test
+    "test-center/compact/ledger-10/numbered-set.compact"
+    (stage-javascript "test-center/ts/ledger-10/numbered-set.ts"))])
 
   (test
     "test-center/composable/Recursion/Single/Self.compact"
@@ -68308,6 +68846,8 @@ groups than for single tests.
         ))
     )
 
+  (target-case
+  [ledger-9
   (test
    "test-center/test-contracts/micro-dao.compact"
    (stage-javascript
@@ -68326,7 +68866,27 @@ groups than for single tests.
        "  expect(typeof(C.circuits)).toEqual('object');"
        "});"
        ))
-   )
+   )]
+  [ledger-10
+  (test
+   "test-center/test-contracts/ledger-10/micro-dao.compact"
+   (stage-javascript
+     '(
+       "const witnesses = {"
+       "                   local_secret_key(): any { return; },"
+       "                   local_state(): any { return; },"
+       "                   local_advance_state(): any { return; },"
+       "                   local_record_vote(vote: any): any { return; },"
+       "                   local_vote_cast(): any { return; },"
+       "                   local_path_of_cm(cm: any): any { return; }"
+       "                   };"
+       "test('check 1', async () => {"
+       "  const sk = new Uint8Array([108, 97, 114, 101, 115, 58, 116, 105, 110, 121, 58, 112, 107, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);"
+       "  const [C, Ctxt] = await startContract(contractCode, witnesses, 0, sk, {seed_dust: 2n, buy_in_dust: 2n});"
+       "  expect(typeof(C.circuits)).toEqual('object');"
+       "});"
+       ))
+   )])
 
   (test
    "test-center/test-contracts/bboard.compact"
@@ -68342,6 +68902,8 @@ groups than for single tests.
        ))
    )
 
+  (target-case
+  [ledger-9
   (test
    "test-center/test-contracts/coracle.compact"
    (stage-javascript
@@ -68360,7 +68922,27 @@ groups than for single tests.
        "  expect(typeof(C.circuits)).toEqual('object');"
        "});"
        ))
-   )
+   )]
+  [ledger-10
+  (test
+   "test-center/test-contracts/ledger-10/coracle.compact"
+   (stage-javascript
+     '(
+       "const witnesses = {"
+       "                   local_secret_key(): any { return; },"
+       "                   local_board(): any { return; },"
+       "                   local_set_board(board: any): any { return; },"
+       "                   fresh_nonce(): any { return; },"
+       "                   ownPublicKey(): any { return; },"
+       "                   createZswapInput(): any { return; },"
+       "                   createZswapOutput(): any { return; }"
+       "                  };"
+       "test('check 1', async () => {"
+       "  const [C, Ctxt] = await startContract(contractCode, witnesses, 0);"
+       "  expect(typeof(C.circuits)).toEqual('object');"
+       "});"
+       ))
+   )])
 
   (test ; just see if it succeeds
     "test-center/test-contracts/counter.compact"
@@ -69163,6 +69745,8 @@ groups than for single tests.
       )
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -69206,7 +69790,52 @@ groups than for single tests.
         "});"
         )
       )
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "enum LedgerState { setup, commit, reveal, final, }"
+      ""
+      "ledger organizer: Bytes<32>;"
+      "ledger state: LedgerState;"
+      "ledger topic: Maybe<Opaque<'string'>>;"
+      "ledger beneficiary: Maybe<ZswapCoinPublicKey>;"
+      "export ledger yes: Counter;"
+      "ledger no: Counter;"
+      "ledger round: Counter;"
+      "export ledger committedVotes: MerkleTree<10, Bytes<32>>;"
+      "export ledger eligibleVoters: HistoricMerkleTree<10, Bytes<32>>;"
+      "ledger committed: Set<Bytes<32>>;"
+      "ledger revealed: Set<Bytes<32>>;"
+      ""
+      "ledger pot: ShieldedCoinInfo;"
+      "export ledger potHasCoin: Boolean;"
+      ""
+      "constructor(organizerSecretKey: Bytes<32>) {"
+      "  organizer = publicKey(disclose(organizerSecretKey));"
+      "  state = LedgerState.setup;"
+      "}"
+      ""
+      "circuit publicKey(sk: Bytes<32>): Bytes<32> {"
+      "  return persistentHash<Vector<2, Bytes<32>>>([pad(32, 'lares:udao:pk:'), sk]);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('check 1', async () => {"
+        "  const sk = new Uint8Array([108, 97, 114, 101, 115, 58, 116, 105, 110, 121, 58, 112, 107, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0, sk);"
+        "  const L = contractCode.ledger(Ctxt.callContext.currentQueryContext.state);"
+        "  expect(L.yes).toEqual(0n);"
+        "  expect(L.potHasCoin).toEqual(false);"
+        "  expect(typeof(L.committedVotes.root())).toEqual('object');"
+        "  expect(typeof(L.eligibleVoters.history())).toEqual('object');"
+        "});"
+        )
+      )
+    )])
 
   (test
     '(
@@ -71233,6 +71862,8 @@ groups than for single tests.
         ))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -71259,7 +71890,34 @@ groups than for single tests.
         "  })"
         "});"
         ))
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit foo(input: ShieldedCoinInfo, coin: ShieldedCoinInfo): [] {"
+      "  createZswapInput(input);"
+      "  createZswapOutput(coin, left<ZswapCoinPublicKey, ContractAddress>(ownPublicKey()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const input = { nonce: new Uint8Array([1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]), color: new Uint8Array([1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]), value: 57n };"
+        "  const coin = { nonce: new Uint8Array([1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]), color: new Uint8Array([1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]), value: 73n };"
+        "  const encodedOwnPublicKey = runtime.encodeCoinPublicKey('0'.repeat(64))"
+        "  const expectedRecipient = { is_left: true, left: { bytes: encodedOwnPublicKey }, right: { bytes: new Uint8Array(32) } }"
+        "  const circuitResult = await C.circuits.foo(Ctxt, input, coin)"
+        "  expect(circuitResult.result).toEqual([]);"
+        "  expect(circuitResult.context.callContext.currentZswapLocalState).toEqual({"
+        "    coinPublicKey: { bytes: runtime.encodeCoinPublicKey('0'.repeat(64)) },"
+        "    outputs: [{ coinInfo: coin, recipient: expectedRecipient}],"
+        "    inputs: [input]"
+        "  })"
+        "});"
+        ))
+    )])
 
   (test
     '(
@@ -72968,178 +73626,6 @@ groups than for single tests.
         "  var { result, context } = await C.circuits.foo5(context);"
         "  expect(result).toEqual([]);"
         "  });"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  receiveShielded(disclose(dust));"
-      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion succeeds for lists', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).resolves.toBeDefined();"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion fails informatively for lists when coin commitment does not exit in query context', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  receiveShielded(disclose(dust));"
-      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion succeeds for maps', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).resolves.toBeDefined();"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion fails informatively for maps when coin commitment does not exit in query context', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  receiveShielded(disclose(dust));"
-      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion succeeds for sets', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).resolves.toBeDefined();"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion fails informatively for sets when coin commitment does not exit in query context', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coin: QualifiedShieldedCoinInfo;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  receiveShielded(disclose(dust));"
-      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion succeeds for cells', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).resolves.toBeDefined();"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coin: QualifiedShieldedCoinInfo;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion fails informatively for cells when coin commitment does not exit in query context', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
-        "});"
         ))
     )
 
@@ -88934,23 +89420,6 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
-      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
-      "constructor(c: ShieldedCoinInfo) {"
-      "  coins.insertCoin(disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
-      "}"
-      )
-    (stage-javascript
-      `(
-        "test('Set insertCoin in a constructor', async () => {"
-        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
-        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
       "export ledger counter: Counter;"
       "circuit checkedWide(allowed: Boolean): Uint<1> {"
       "  assert(allowed, \"not allowed\");"
@@ -88971,23 +89440,6 @@ groups than for single tests.
         "  expect(contractCode.ledger(r.context.callContext.currentQueryContext.state).counter).toEqual(3n);"
         "  const [C2, Ctxt2] = await startContract(contractCode, {}, 0);"
         "  await expect(C2.circuits.affectedWide(Ctxt2, false)).rejects.toThrow('not allowed');"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
-      "constructor(c: ShieldedCoinInfo) {"
-      "  coins.insertCoin(1 as Field, disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
-      "}"
-      )
-    (stage-javascript
-      `(
-        "test('Map insertCoin in a constructor', async () => {"
-        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
-        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
         "});"
         ))
     )
@@ -89029,23 +89481,6 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
-      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
-      "constructor(c: ShieldedCoinInfo) {"
-      "  coins.pushFrontCoin(disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
-      "}"
-      )
-    (stage-javascript
-      `(
-        "test('List pushFrontCoin in a constructor', async () => {"
-        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
-        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
       "witness probe(k: Uint<8>): Uint<0..1>;"
       "circuit wrapped<#N>(k: Uint<8>): Uint<0..N> {"
       "  return probe(k);"
@@ -89074,6 +89509,256 @@ groups than for single tests.
         "  const [W, WCtxt] = await startContract(contractCode, witnesses, 0);"
         "  expect((await W.circuits.wide(WCtxt, 7n)).result).toEqual(false);"
         "  expect(calls).toEqual(3);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger ctorKey: Bytes<32>;"
+      "constructor() {"
+      "  ctorKey = ownPublicKey().bytes;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('ownPublicKey in a constructor', async () => {"
+        "  const key = 'ab'.repeat(32);"
+        "  const contract = new contractCode.Contract({});"
+        "  const result = await contract.initialState(runtime.createConstructorContext(undefined, key));"
+        "  const L = contractCode.ledger(result.currentContractState.data);"
+        "  expect(L.ctorKey).toEqual(Uint8Array.from(Buffer.from(key, 'hex')));"
+        "});"
+        ))
+    )
+)
+
+(run-javascript)
+)
+
+;;; QualifiedShieldedCoinInfo and the operations that store one exist for ledger 9 only,
+;;; so the tests of them are run for ledger 9 only.
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for lists', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for lists when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for maps', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for maps when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for sets', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for sets when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for cells', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for cells when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "constructor(c: ShieldedCoinInfo) {"
+      "  coins.insertCoin(disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Set insertCoin in a constructor', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "constructor(c: ShieldedCoinInfo) {"
+      "  coins.insertCoin(1 as Field, disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Map insertCoin in a constructor', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "constructor(c: ShieldedCoinInfo) {"
+      "  coins.pushFrontCoin(disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('List pushFrontCoin in a constructor', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
         "});"
         ))
     )
@@ -89122,30 +89807,9 @@ groups than for single tests.
         "});"
         ))
     )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger ctorKey: Bytes<32>;"
-      "constructor() {"
-      "  ctorKey = ownPublicKey().bytes;"
-      "}"
-      )
-    (stage-javascript
-      `(
-        "test('ownPublicKey in a constructor', async () => {"
-        "  const key = 'ab'.repeat(32);"
-        "  const contract = new contractCode.Contract({});"
-        "  const result = await contract.initialState(runtime.createConstructorContext(undefined, key));"
-        "  const L = contractCode.ledger(result.currentContractState.data);"
-        "  expect(L.ctorKey).toEqual(Uint8Array.from(Buffer.from(key, 'hex')));"
-        "});"
-        ))
-    )
 )
 
 (run-javascript)
-)
 
 ;;; Proof verification is in ledger 10's standard library only, so its tests are run for
 ;;; ledger 10.

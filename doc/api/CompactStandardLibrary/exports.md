@@ -174,6 +174,10 @@ Used in:
 - [`mergeCoinImmediate`](#mergecoinimmediate)
 - [`createZswapOutput`](#createzswapoutput)
 
+When compiling for ledger 10 (using `--feature-ledger-10` flag), a contract also stores and spends its
+coins as `ShieldedCoinInfo`, so it is used in [`sendShielded`](#sendshielded),
+[`mergeCoin`](#mergecoin) and [`createZswapInput`](#createzswapinput) as well.
+
 ```compact
 struct ShieldedCoinInfo {
   nonce: Bytes<32>;
@@ -200,6 +204,8 @@ struct QualifiedShieldedCoinInfo {
   mt_index: Uint<64>;
 }
 ```
+
+**This struct type and circuits referencing it are not available when compiling for ledger 10 (by using `--feature-ledger-10` flag).**
 
 ### `ZswapCoinPublicKey`
 
@@ -1360,9 +1366,19 @@ The coin sent to the current contract, and any change, are received by this
 circuit, so [`receiveShielded`](#receiveshielded) must not be called on them.
 A call can spend a given coin once: spending it a second time fails.
 
+#### When compiling for ledger 9
+
 ```compact
 circuit sendShielded(input: QualifiedShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>, value: Uint<128>): ShieldedSendResult;
 ```
+
+#### When compiling for ledger 10
+
+```compact
+circuit sendShielded(input: ShieldedCoinInfo, recipient: Either<ZswapCoinPublicKey, ContractAddress>, value: Uint<128>): ShieldedSendResult;
+```
+
+The input is a coin the contract owns, whether an earlier transaction created it or this one does.
 
 ### `sendImmediateShielded`
 
@@ -1372,10 +1388,14 @@ Like [`sendShielded`](#sendshielded), but for coins created within this transact
 circuit sendImmediateShielded(input: ShieldedCoinInfo, target: Either<ZswapCoinPublicKey, ContractAddress>, value: Uint<128>): ShieldedSendResult;
 ```
 
+**This circuit is not available when compiling for ledger 10 (`--feature-ledger-10`).**
+
 ### `mergeCoin`
 
 Takes two coins stored on the ledger, and combines them into one.  The two
 coins must be different: merging a coin with itself fails.
+
+#### When compiling for ledger 9
 
 ```compact
 circuit mergeCoin(
@@ -1383,6 +1403,17 @@ circuit mergeCoin(
   b: QualifiedShieldedCoinInfo
 ): ShieldedCoinInfo;
 ```
+
+#### When compiling for ledger 10
+
+```compact
+circuit mergeCoin(
+  a: ShieldedCoinInfo,
+  b: ShieldedCoinInfo
+): ShieldedCoinInfo;
+```
+
+Either coin may be one an earlier transaction created or one this transaction creates.
 
 ### `mergeCoinImmediate`
 
@@ -1395,6 +1426,8 @@ circuit mergeCoinImmediate(
   b: ShieldedCoinInfo
 ): ShieldedCoinInfo;
 ```
+
+**This circuit is not available when compiling for ledger 10 (`--feature-ledger-10`).**
 
 ### `ownPublicKey`
 
@@ -1418,8 +1451,16 @@ Should typically not be called manually, prefer [`sendShielded`](#sendshielded) 
 Like `transientCommit`, this function does not itself disclose its argument, so
 passing witness-derived data to it does not require a `disclose` wrapper.
 
+#### When compiling for ledger 9
+
 ```compact
 witness createZswapInput(coin: QualifiedShieldedCoinInfo): [];
+```
+
+#### When compiling for ledger 10
+
+```compact
+witness createZswapInput(coin: ShieldedCoinInfo): [];
 ```
 
 ### `createZswapOutput`
