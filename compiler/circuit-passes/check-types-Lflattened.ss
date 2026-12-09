@@ -80,6 +80,7 @@
         [(tfield ,ftype) (format-field-type ftype)]
         [(tunsigned ,nat) (format "Uint<0..~d>" (1+ nat))]
         [(tpoint ,ctype) (format-point-type ctype)]
+        [(taccumulator) "Accumulator"]
         [(topaque ,opaque-type) (format "Opaque<~s>" opaque-type)]
         [(tcontract ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
          (format "contract ~a<~{~a~^, ~}>" contract-name
@@ -171,6 +172,7 @@
            ;; default<public-adt> is the only value of type public-adt and is represented by 0
            [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...))
             (eqv? nat1 0)])]
+        [(taccumulator) (T primitive-type2 [(taccumulator) #t])]
         [(tpoint ,ctype)
          (strict-nanopass-case (Lflattened Curve-Type) ctype
            [(curve-curve25519) (T primitive-type2 [(tpoint (curve-curve25519)) #t])]
@@ -252,6 +254,11 @@
           (source-errorf src
                          "expected test to have type Boolean, received ~a"
                          (format-primitive-type type)))))
+    (define (bytes->primitive-types len)
+      (with-output-language (Lflattened Primitive-Type)
+        (let-values ([(q r) (div-and-mod len (field-bytes))])
+          (let ([ls (make-list q `(tunsigned ,(- (expt 2 (* (field-bytes) 8)) 1)))])
+            (if (fx= r 0) ls (cons `(tunsigned ,(- (expt 2 (* r 8)) 1)) ls))))))
     )
   (Program : Program (ir) -> Program ()
     [(program ,src ((,export-name* ,name*) ...) ,pelt* ...)
@@ -434,7 +441,8 @@
     [(= ,test (,var-name* ...) (public-ledger ,src ,ledger-field-name ,sugar? (,[path-elt*] ...) ,src^ ,adt-op ,[* type^*] ...))
      (verify-test src test)
      (nanopass-case (Lflattened ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,ledger-op-formal* ...) (,type* ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,ledger-op-formal* ...)
+          (,type* ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         (let ([arg-type* (apply append (map type->primitive-types type*))]
               [actual-type* type^*]
               [type* (type->primitive-types type)])
@@ -459,11 +467,40 @@
               (set-idtype! var-name (Idtype-Base type)))
             var-name*
             type*))])]
+    [(= ,test (,var-name* ...) (serialize ,src ,len ,type ,[* actual-type*] ...))
+     (verify-test src test)
+     (let ([declared-type* (type->primitive-types type)])
+       (unless (and (= (length actual-type*) (length declared-type*))
+                    (andmap sub-primitive-type? actual-type* declared-type*))
+         (source-errorf src "incompatible arguments for serialize: supplied (~{~a~^, ~}), declared (~{~a~^, ~})"
+           (map format-primitive-type actual-type*)
+           (map format-primitive-type declared-type*))))
+     (let ([chunk-type* (bytes->primitive-types len)])
+       (unless (= (length var-name*) (length chunk-type*))
+         (source-errorf src "expected ~d outputs for serialize to Bytes<~d>, found ~d"
+           (length chunk-type*) len (length var-name*)))
+       (for-each (lambda (var-name type) (set-idtype! var-name (Idtype-Base type)))
+         var-name* chunk-type*))]
+    [(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,[* actual-type*] ...))
+     (verify-test src test)
+     (let ([chunk-type* (bytes->primitive-types len)])
+       (unless (and (= (length actual-type*) (length chunk-type*))
+                    (andmap sub-primitive-type? actual-type* chunk-type*))
+         (source-errorf src "incompatible arguments for deserialize: supplied (~{~a~^, ~}), expected Bytes<~d> (~{~a~^, ~})"
+           (map format-primitive-type actual-type*)
+           len
+           (map format-primitive-type chunk-type*))))
+     (let ([result-type* (type->primitive-types type)])
+       (unless (= (length var-name*) (length result-type*))
+         (source-errorf src "expected ~d outputs for deserialize, found ~d"
+           (length result-type*) (length var-name*)))
+       (for-each (lambda (var-name type) (set-idtype! var-name (Idtype-Base type)))
+         var-name* result-type*))]
     [(= ,test (,var-name* ...) (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code))
      (verify-test src test)]
     [(assert ,src ,test ,mesg)
      (verify-test src test)]
-    [else (internal-errorf 'Statement "unhandled form ~s" ir)])
+    [else (internal-errorf 'Statement "unhandled form ~s" (unparse-Lflattened ir))])
   (Single : Single (ir) -> * (type)
     [,triv (Triv triv)]
     [(+ ,primitive-type ,triv1 ,triv2)
@@ -543,6 +580,29 @@
        (source-errorf src "expected Uint for downcast-unsigned, received ~a"
          (format-primitive-type primitive-type)))
      (with-output-language (Lflattened Primitive-Type) `(tunsigned ,nat1))]
+    [(prepare-verification ,src ,vk ,[* primitive-type] ,pubin* ...)
+     (unless (T primitive-type [(topaque ,opaque-type) (string=? opaque-type "Uint8Array")])
+       (source-errorf src "expected Opaque<'Uint8Array'> for the proof of prepareVerification, received ~a"
+         (format-primitive-type primitive-type)))
+     (let ([field-type (with-output-language (Lflattened Primitive-Type) `(tfield (field-native)))])
+       (for-each
+         (lambda (pubin)
+           (nanopass-case (Lflattened Public-Input) pubin
+             [(pi-fields ,triv* ...)
+              (for-each
+                (lambda (triv)
+                  (let ([primitive-type (Triv triv)])
+                    (unless (sub-primitive-type? primitive-type field-type)
+                      (source-errorf src "expected Field for a public input of prepareVerification, received ~a"
+                        (format-primitive-type primitive-type)))))
+                triv*)]
+             [(pi-accumulator ,triv)
+              (let ([primitive-type (Triv triv)])
+                (unless (T primitive-type [(taccumulator) #t])
+                  (source-errorf src "expected Accumulator for the public input of prepareVerification, received ~a"
+                    (format-primitive-type primitive-type))))]))
+         pubin*))
+     (with-output-language (Lflattened Primitive-Type) `(taccumulator))]
     [else (internal-errorf 'Single "unhandled form ~s\n" ir)])
   (Path-Element : Path-Element (ir) -> Path-Element ()
     [,path-index path-index]

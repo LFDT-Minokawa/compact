@@ -1,0 +1,42 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger tree: HistoricMerkleTree<4, Field>;
+
+// insertHash appends at the next free leaf, insertIndex and insertHashIndex
+// write at the index given, whether ahead of or behind the next free leaf, and
+// insertIndexDefault overwrites an occupied leaf with the default value. A hash
+// insert leaves earlier roots valid.
+export circuit insert_index(value: Field, index: Uint<64>): [] {
+  tree.insertIndex(disclose(value), disclose(index));
+}
+
+export circuit insert_hash(hash: Bytes<32>): [] {
+  tree.insertHash(disclose(hash));
+}
+
+export circuit insert_hash_index(hash: Bytes<32>, index: Uint<64>): [] {
+  tree.insertHashIndex(disclose(hash), disclose(index));
+}
+
+export circuit insert_index_default(index: Uint<64>): [] {
+  tree.insertIndexDefault(disclose(index));
+}
+
+export circuit check_path(path: MerkleTreePath<4, Field>): Boolean {
+  return tree.checkRoot(merkleTreePathRoot<4, Field>(disclose(path)));
+}

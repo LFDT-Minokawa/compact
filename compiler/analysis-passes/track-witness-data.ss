@@ -653,7 +653,7 @@
        [(Abs-multiple abs*) (list-ref abs* nat)]
        [else (assert cannot-happen)])]
 
-    [(emit ,src ,type ,[* abs])
+    [(emit ,src ,type ,len ,[* abs])
      (unless (null? control-witness*)
        (record-leak! src "performing this emit operation" control-witness*))
      (let ([witness* (abs->witnesses
@@ -661,6 +661,30 @@
        (unless (null? witness*)
          (record-leak! src "emit operation" witness*)))
      abs]
+
+    ;; a skipped prepareVerification exposes the trivial Accumulator, so one under
+    ;; witness-dependent control flow discloses the condition; the Accumulator is a
+    ;; deterministic function of the public inputs and the proof, so both are disclosed.
+    [(prepare-verification ,src ,vk (,pubin* ...) ,[* abs])
+     (let ([who (symbol->string (verifying-key-keyword vk))])
+       (unless (null? control-witness*)
+         (record-leak! src (format "performing this ~a" who) control-witness*))
+       (let ([witness* (abs->witnesses
+                         (add-path-point src (format "the proof given to ~a" who) "" abs))])
+         (unless (null? witness*)
+           (record-leak! src who witness*)))
+       (for-each
+         (lambda (pubin)
+           (let ([expr (nanopass-case (Lwithpaths Public-Input) pubin
+                         [(pi-fields ,expr ,type) expr]
+                         [(pi-accumulator ,expr) expr])])
+             (let ([witness* (abs->witnesses
+                               (add-path-point src (format "the public inputs of ~a" who) ""
+                                 (Expression expr p control-witness* disclosing-function-name?)))])
+               (unless (null? witness*)
+                 (record-leak! src who witness*)))))
+         pubin*))
+     (Abs-atomic '())]
 
     [(serialize ,src ,len ,type ,[* abs])
      (Abs-atomic (abs->witnesses abs))]
@@ -856,9 +880,21 @@
 
     [(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,[* abs*] ...)
      (nanopass-case (Lwithpaths ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+          ((,var-name* ,type* ,discloses?*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         (unless (null? control-witness*)
           (record-leak! src^ "performing this ledger operation" control-witness*))
+        (for-each
+          (lambda (path-elt)
+            (nanopass-case (Lwithpaths Path-Element) path-elt
+              [,path-index (void)]
+              [(,src^^ ,type ,expr)
+               (let ([witness* (abs->witnesses
+                                 (add-path-point src^^ "the argument to lookup" ""
+                                   (Expression expr p control-witness* disclosing-function-name?)))])
+                 (unless (null? witness*)
+                   (record-leak! src^^ "ledger operation" witness*)))]))
+          path-elt*)
         (for-each
           (lambda (abs discloses? i?)
             (when discloses?

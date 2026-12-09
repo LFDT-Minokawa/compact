@@ -21,7 +21,9 @@
   ; operations are:
   ;   - ledger ADT functions declared (allowed-in-constructor #f)
   ;   - natives declared (allowed-in-constructor #f)
-  ;   - emit.
+  ;   - emit
+  ;   - prepareVerification, since the constructor is not proved on chain, so the
+  ;     verification would never take effect.
   (definitions
     ; a forbidden-condition records one forbidden operation found within a circuit:
     ;   what: a string describing the forbidden operation, e.g., "call kernel.self"
@@ -81,7 +83,7 @@
       (or (find
             (lambda (adt-op)
               (nanopass-case (Lnodca ADT-Op) adt-op
-                [(,ledger-op^ ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok?)
+                [(,ledger-op^ ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
                  (eq? ledger-op^ ledger-op)]))
             adt-op*)
           (internal-errorf 'reject-constructor-forbidden-ops
@@ -89,13 +91,13 @@
                            ledger-op adt-name)))
     (define (forbidden-in-constructor? adt-op)
       (nanopass-case (Lnodca ADT-Op) adt-op
-        [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok?)
+        [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
          (not constructor-ok?)]))
     ; adt-of-result returns the name and operations of the ADT that adt-op produces, e.g.,
     ; the value ADT of a Map's lookup, or #f and #f if it does not produce an ADT.
     (define (adt-of-result adt-op)
       (nanopass-case (Lnodca ADT-Op) adt-op
-        [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok?)
+        [(,ledger-op ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
          (nanopass-case (Lnodca Type) (de-alias type)
            [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
             (values adt-name adt-op*)]
@@ -175,18 +177,22 @@
     [(call ,src ,function-name^ ,[expr*] ...)
      (process-function-name! function-name^ src)
      ir]
-    [(emit ,src ,type ,expr)
+    [(emit ,src ,type ,len ,expr)
      (nanopass-case (Lnodca Type) (de-alias type)
        [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
         (let ([what (format "emit event ~a" struct-name)])
           (raise (make-forbidden-condition what what src '())))]
        [else (assert cannot-happen)])]
+    [(prepare-verification ,src ,vk (,[pubin*] ...) ,[expr])
+     (let ([what (format "verify a proof against ~s" (verifying-key-pathname vk))])
+       (raise (make-forbidden-condition what (verifying-key-keyword vk) src '())))]
     [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
      (let ([what (format "call circuit ~a from external contract ~a" elt-name (name-of-contract type))])
        (raise (make-forbidden-condition what elt-name src '())))])
   (Ledger-Accessor : Ledger-Accessor (ir function-name) -> Ledger-Accessor ())
   (Tuple-Argument : Tuple-Argument (ir function-name) -> Tuple-Argument ())
   (Map-Argument : Map-Argument (ir function-name) -> Map-Argument ())
+  (Public-Input : Public-Input (ir function-name) -> Public-Input ())
   (Function : Function (ir function-name) -> Function ()
     [(fref ,src ,function-name)
      (process-function-name! function-name src)

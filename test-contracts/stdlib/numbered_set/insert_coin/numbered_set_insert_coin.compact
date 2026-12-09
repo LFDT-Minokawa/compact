@@ -1,0 +1,43 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger s: NumberedSet<QualifiedShieldedCoinInfo>;
+
+// insertCoin numbers each received coin as a QualifiedShieldedCoinInfo carrying the Merkle
+// tree index its commitment was allocated in this transaction; reinserting a coin adds nothing.
+export circuit numbered_set_insert_coin(
+                 first: ShieldedCoinInfo,
+                 second: ShieldedCoinInfo,
+                 recipient: Either<ZswapCoinPublicKey, ContractAddress>
+                 ): [] {
+  receiveShielded(disclose(first));
+  s.insertCoin(disclose(first), disclose(recipient));
+  receiveShielded(disclose(second));
+  s.insertCoin(disclose(second), disclose(recipient));
+  assert(s.size() == 2, "size after two coins is 2");
+  s.insertCoin(disclose(first), disclose(recipient));
+  assert(s.size() == 2, "inserting a present coin does not add one");
+  assert(s == 2, "only the two new coins advanced the counter");
+}
+
+export circuit lookup(coin: QualifiedShieldedCoinInfo): Uint<64> {
+  return s.lookup(disclose(coin));
+}
+
+export circuit member(coin: QualifiedShieldedCoinInfo): Boolean {
+  return s.member(disclose(coin));
+}

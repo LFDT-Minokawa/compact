@@ -16,7 +16,7 @@
 # limitations under the License.
 
 echo "Run debug tests"
-nix build .#runtime.forPublish
+nix build .#runtime-v1.forPublish
 
 cd debug-test
 nix develop .#compiler --command yarn install

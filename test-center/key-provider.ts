@@ -19,7 +19,12 @@ import {
   check as checkV3,
   jsonIrToBinary as jsonIrToBinaryV3
 } from '@midnightntwrk/zkir-v3';
-import { ProofData } from '@midnight-ntwrk/compact-runtime';
+import {
+  KeyMaterialProvider as KeyMaterialProviderV4,
+  check as checkV4,
+  jsonIrToBinary as jsonIrToBinaryV4
+} from '@midnightntwrk/zkir-v4';
+import { ProofData } from '@midnightntwrk/compact-runtime-v1';
 import { proofDataIntoSerializedPreimage } from '@midnightntwrk/onchain-runtime-v4';
 import fs from 'fs/promises';
 import path from 'path';
@@ -33,14 +38,17 @@ const paramsCache: Record<number, Uint8Array> = {};
 type ZkirVersion = { major: number; minor: number };
 
 // Each supported ZKIR major version supplies its own IR encoder and proof checker.  To support a
-// new version (e.g., zkir-v4), import its package above and add an entry here.
+// new version, import its package above and add an entry here.
+type KeyMaterialProvider = KeyMaterialProviderV3 & KeyMaterialProviderV4;
+
 type ZkirBackend = {
   jsonIrToBinary: (json: string) => Uint8Array;
-  check: (preimage: Uint8Array, provider: KeyMaterialProviderV3) => Promise<(bigint | undefined)[]>;
+  check: (preimage: Uint8Array, provider: KeyMaterialProvider) => Promise<(bigint | undefined)[]>;
 };
 
 const zkirBackends: Record<number, ZkirBackend> = {
-  3: { jsonIrToBinary: jsonIrToBinaryV3, check: checkV3 }
+  3: { jsonIrToBinary: jsonIrToBinaryV3, check: checkV3 },
+  4: { jsonIrToBinary: jsonIrToBinaryV4, check: checkV4 }
 };
 
 const readZkirJson = async (contractDir: string, circuitId: string): Promise<string> => {
@@ -69,7 +77,7 @@ const readIrFile = async (contractDir: string, circuitId: string): Promise<Uint8
   return backendFor(json).jsonIrToBinary(json);
 };
 
-export const createKeyMaterialProvider = (contractDir: string): KeyMaterialProviderV3 => {
+export const createKeyMaterialProvider = (contractDir: string): KeyMaterialProvider => {
   const lookupKey = async (circuitId: string): Promise<ProvingKeyMaterial | undefined> => {
     return {
       proverKey: new Uint8Array(0),
@@ -93,7 +101,18 @@ export const createKeyMaterialProvider = (contractDir: string): KeyMaterialProvi
 
 export const checkProofData = async (contractDir: string, circuitName: string, proofData: ProofData): Promise<(bigint | undefined)[]> => {
   const json = await readZkirJson(contractDir, circuitName);
-  const preimage = proofDataIntoSerializedPreimage(proofData.input, proofData.output, proofData.publicTranscript, proofData.privateTranscriptOutputs, circuitName);
+  // Ledger 10's proof data records the inner proofs a circuit verified, and its on-chain
+  // runtime takes them as a last argument.  Ledger 9 has neither, so there the argument
+  // is undefined and ignored.
+  const intoSerializedPreimage = proofDataIntoSerializedPreimage as (...args: unknown[]) => Uint8Array;
+  const preimage = intoSerializedPreimage(
+    proofData.input,
+    proofData.output,
+    proofData.publicTranscript,
+    proofData.privateTranscriptOutputs,
+    circuitName,
+    (proofData as { innerProofs?: Uint8Array[] }).innerProofs
+  );
   const keyProvider = createKeyMaterialProvider(contractDir);
   return backendFor(json).check(preimage, keyProvider);
 };

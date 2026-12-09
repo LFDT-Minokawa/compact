@@ -244,7 +244,7 @@ const TYPES: TypeRow[] = [
     { kind: 'plain', write: '[]' },
     { kind: 'plain', write: (s) => ['[', s.plain, ', ', s.plain, ']'] },
 
-    /* Native types, from compiler/midnight-natives.ss. */
+    /* Native types, from compiler/ledger-9/midnight-natives.ss. */
     { kind: 'plain', write: 'JubjubScalar' },
     { kind: 'plain', write: 'JubjubPoint' },
     { kind: 'plain', write: 'Secp256k1Base' },
@@ -257,7 +257,7 @@ const TYPES: TypeRow[] = [
     { kind: 'plain', write: 'Curve25519Scalar' },
     { kind: 'plain', write: 'Curve25519Point' },
 
-    /* Exported from compiler/standard-library.compact. */
+    /* Exported from compiler/ledger-9/standard-library.compact. */
     { kind: 'plain', write: (s) => ['Maybe<', s.plain, '>'] },
     { kind: 'plain', write: (s) => ['Either<', s.plain, ',', s.plain, '>'] },
     { kind: 'plain', write: 'MerkleTreeDigest' },
@@ -276,7 +276,7 @@ const TYPES: TypeRow[] = [
     { kind: 'plain', write: 'Ed25519Signature' },
 
     /*
-     * The ledger ADTs, from compiler/midnight-ledger.ss. Cell is missing on
+     * The ledger ADTs, from compiler/ledger-9/midnight-ledger.ss. Cell is missing on
      * purpose: the compiler renames it to __compact_Cell, so no program can
      * write it.
      */
@@ -1152,12 +1152,13 @@ const expressions: Grammar = {
 /* ================================================================== *
  * ledger ADTs
  *
- * The Compact-callable surface is examples/camelCase/all/ledger.compact, which is
- * exhaustive; this table is checked against it. Three kinds of entry here are not
+ * The Compact-callable surface is the ADT declarations in
+ * compiler/ledger-9/midnight-ledger.ss and compiler/ledger-10/midnight-ledger.ss;
+ * this table is checked against them. Three kinds of entry here are not
  * on that list and are meant to stay:
  *
  *   deprecated aliases -- `check_root` is the snake_case spelling the compiler
- *     still accepts (compiler/standard-library-aliases.ss). It sits beside
+ *     still accepts (compiler/ledger-9/standard-library-aliases.ss). It sits beside
  *     `checkRoot` so both paths are exercised.
  *   TypeScript-only    -- `findPathForLeaf`, `firstFree`, `root`, `history` exist
  *     on the ledger in TS but are not callable from Compact. Calling one is a

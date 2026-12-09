@@ -27,7 +27,7 @@
           (langs)
           (pass-helpers)
           (natives)
-          (runtime-version)
+          (target)
           (ledger)
           (vm)
           (sourcemaps))

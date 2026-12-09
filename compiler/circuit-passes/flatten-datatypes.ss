@@ -104,6 +104,8 @@
               [(tunsigned ,src ,nat)
                (let ([len (max 1 (ceiling (/ (bitwise-length nat) 8)))])
                  (cons `(abytes ,len) a*))]
+              ;; a placeholder: an Accumulator is never hashed or put in the ledger
+              [(taccumulator ,src) (cons `(anative "Accumulator") a*)]
               [(tpoint ,src ,ctype)
                (strict-nanopass-case (Lcircuit Curve-Type) ctype
                  [(curve-curve25519)
@@ -215,8 +217,12 @@
   (Kernel-Declaration : Kernel-Declaration (ir) -> Kernel-Declaration ())
   (Ledger-Declaration : Ledger-Declaration (ir) -> Ledger-Declaration ())
   (ADT-Op : ADT-Op (ir) -> ADT-Op ()
-    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...) ((,var-name* ,[Type : type* -> type*]) ...) ,[Type : type -> type] ,vm-code)
-     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,(map id-sym var-name*) ...) (,type* ...) ,type ,vm-code)])
+    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...)
+       ((,var-name* ,[Type : type* -> type*]) ...) ,[Type : type -> type]
+       ((,popeq-name* ,[Type : popeq-type* -> popeq-type*]) ...)
+       ,vm-code)
+     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) (,(map id-sym var-name*) ...)
+        (,type* ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)])
   (ADT-Op-Class : ADT-Op-Class (ir) -> ADT-Op-Class ())
   (Type->Wump : Type (ir) -> * (wump) ; produces a wump of Primitive-Types
     [(tvector ,src ,len ,[Type->Wump : type -> * wump])
@@ -239,6 +245,7 @@
     [(tfield ,src ,[ftype]) `(tfield ,ftype)]
     [(tunsigned ,src ,nat) `(tunsigned ,nat)]
     [(tpoint ,src ,[ctype]) `(tpoint ,ctype)]
+    [(taccumulator ,src) `(taccumulator)]
     [(topaque ,src ,opaque-type) `(topaque ,opaque-type)]
     [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,[Type : type**] ...) ,[Type : type*]) ...)
      `(tcontract ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)]
@@ -283,6 +290,7 @@
                           [(curve-secp256k1) (make-zkir-default "Secp256k1Scalar")]
                           [(curve-secp256r1) (make-zkir-default "Secp256r1Scalar")])])]
                     [(tunsigned ,src ,nat) (trivial (Wump-single 0))]
+                    [(taccumulator ,src) (internal-errorf 'flatten-datatypes "Accumulator has no default value")]
                     [(tpoint ,src ,ctype)
                      (with-output-language (Lflattened Statement)
                        (strict-nanopass-case (Lcircuit Curve-Type) ctype
@@ -497,6 +505,22 @@
      (hashtable-set! var-ht var-name (Wump-single var-name))
      (with-output-language (Lflattened Statement)
        (list `(= ,test ,var-name (downcast-unsigned ,src #f ,nat2 ,nat1 ,triv))))]
+    ;; a public input flattens to its fields in the order the TypeScript's descriptor encodes them
+    [(prepare-verification ,src ,vk (,pubin* ...) ,[Single-Triv : triv])
+     (hashtable-set! var-ht var-name (Wump-single var-name))
+     (with-output-language (Lflattened Statement)
+       (list `(= ,test ,var-name
+                (prepare-verification ,src ,vk ,triv
+                  ,(map (lambda (pubin)
+                          (nanopass-case (Lcircuit Public-Input) pubin
+                            [(pi-fields ,triv^)
+                             (with-output-language (Lflattened Public-Input)
+                               `(pi-fields ,(wump->elts (Triv triv^)) ...))]
+                            [(pi-accumulator ,triv^)
+                             (with-output-language (Lflattened Public-Input)
+                               `(pi-accumulator ,(Single-Triv triv^)))]))
+                        pubin*)
+                  ...))))]
     [(elt-ref ,[* wump] ,elt-name)
      (hashtable-set! var-ht var-name
        (Wump-case wump
@@ -516,7 +540,8 @@
                          (values var-name (cons var-name var-name*))))
                      '()
                      (nanopass-case (Lcircuit ADT-Op) adt-op
-                       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+                       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
+                          ((,var-name* ,type*) ...) ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
                         (Type->Wump type)]))])
        (hashtable-set! var-ht var-name wump)
        (let ([triv* (fold-right wump->elts '() actual-wump*)])
@@ -524,6 +549,22 @@
            (list `(= ,test
                     (,var-name* ...)
                     (public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op^ ,triv* ...))))))]
+    [(serialize ,src ,len ,[Type : type] ,[* wump])
+     (let ([var-name* (make-new-ids var-name (ceiling (/ len (field-bytes))))])
+       (hashtable-set! var-ht var-name (Wump-bytes var-name*))
+       (with-output-language (Lflattened Statement)
+         (list `(= ,test (,var-name* ...) (serialize ,src ,len ,type ,(wump->elts wump) ...)))))]
+    [(deserialize ,src ,len ,type ,[* wump])
+     (let-values ([(result-wump var-name*)
+                   (wump-fold-right
+                     (lambda (primitive-type var-name*)
+                       (let ([var-name (make-new-id var-name)])
+                         (values var-name (cons var-name var-name*))))
+                     '()
+                     (Type->Wump type))])
+       (hashtable-set! var-ht var-name result-wump)
+       (with-output-language (Lflattened Statement)
+         (list `(= ,test (,var-name* ...) (deserialize ,src ,len ,(Type type) ,(wump->elts wump) ...)))))]
     [(emit ,src ,event-version ,event-tag ,len ,[* wump] ,vm-code)
      (hashtable-set! var-ht var-name (Wump-vector '()))
      (let ([triv* (wump->elts wump)])

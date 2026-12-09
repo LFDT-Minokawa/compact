@@ -55,7 +55,8 @@
              (let find-adt-op ([adt-op* adt-op*])
                (assert (not (null? adt-op*)))
                (nanopass-case (Lnodca ADT-Op) (car adt-op*)
-                 [(,ledger-op^ ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type ,vm-code ,constructor-ok?)
+                 [(,ledger-op^ ,op-class ((,var-name* ,type* ,discloses?*) ...) ,type
+                    ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
                   (guard (eq? ledger-op^ ledger-op))
                   (if (null? accessor*)
                       (eq? op-class 'read)
@@ -131,6 +132,7 @@
   (Ledger-Accessor : Ledger-Accessor (ir function-name) -> Ledger-Accessor ())
   (Tuple-Argument : Tuple-Argument (ir function-name) -> Tuple-Argument ())
   (Map-Argument : Map-Argument (ir function-name) -> Map-Argument ())
+  (Public-Input : Public-Input (ir function-name) -> Public-Input ())
   (Function : Function (ir function-name) -> Function ()
     [(fref ,src ,function-name)
      (process-function-name! function-name)

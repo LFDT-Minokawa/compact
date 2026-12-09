@@ -37,6 +37,8 @@ They can have several different statuses as they move through the lifecycle of a
 | 3 | [Emit Expression for Structured Event Emission](https://github.com/LFDT-Minokawa/compact/blob/main/coips/coip-0003.md) | Dominik Zajkowski | Language | Draft |
 | 4 | [Dynamic Selection of Implementation for Cross-Contract Calls](https://github.com/LFDT-Minokawa/compact/blob/main/coips/coip-0004.md) | Joseph Denman and Jonathan Sobel | Language | Draft |
 | 5 | [Multi-target Support in Compact](https://github.com/LFDT-Minokawa/compact/blob/main/coips/coip-0005.md) | Parisa Ataei | Tooling | Draft |
+| 6 | [Compact Serialization Format](https://github.com/LFDT-Minokawa/compact/blob/main/coips/coip-0006.md) | Kevin Millikin | Language | Draft |
 | 7 | [Inner circuits and in-circuit proof verification](https://github.com/LFDT-Minokawa/compact/blob/main/coips/coip-0007.md) | Andrzej Kopeć | Language | Draft |
+
 
 ## Rejected, Superseded, Obsolete, and Withdrown CoIPs
