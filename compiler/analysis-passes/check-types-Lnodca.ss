@@ -493,11 +493,13 @@
     [(emit ,src ,type ,len ,[Care : expr -> * type^])
      (validate-event-type! src type)
      (with-output-language (Lnodca Type) `(ttuple ,src))]
-    [(serialize ,src ,len ,type ,[Care : expr -> type^])
+    [(serialize ,src ,version ,len ,type ,[Care : expr -> type^])
+     (assert version)
      (unless (serializable? type)
        (source-errorf src "~a is not a serializable type" (format-type type)))
      (with-output-language (Lnodca Type) `(tbytes ,src ,len))]
-    [(deserialize ,src ,len ,type ,[Care : expr -> type^])
+    [(deserialize ,src ,version ,len ,type ,[Care : expr -> type^])
+     (assert version)
      (unless (serializable? type)
        (source-errorf src "~a is not a serializable type" (format-type type)))
      (let ([expected-type (with-output-language (Lnodca Type) `(tbytes ,src ,len))])

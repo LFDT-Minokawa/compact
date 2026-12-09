@@ -344,12 +344,12 @@
     [(call ,src ,function-name ,[FWD-Triv : triv*] ...)
      (with-output-language (Lflattened Statement)
        (cons `(= ,test (,var-name* ...) (call ,src ,function-name ,triv* ...)) rstmt*))]
-    [(serialize ,src ,len ,type ,[FWD-Triv : triv*] ...)
+    [(serialize ,src ,version ,len ,type ,[FWD-Triv : triv*] ...)
      (with-output-language (Lflattened Statement)
-       (cons `(= ,test (,var-name* ...) (serialize ,src ,len ,type ,triv* ...)) rstmt*))]
-    [(deserialize ,src ,len ,type ,[FWD-Triv : triv*] ...)
+       (cons `(= ,test (,var-name* ...) (serialize ,src ,version ,len ,type ,triv* ...)) rstmt*))]
+    [(deserialize ,src ,version ,len ,type ,[FWD-Triv : triv*] ...)
      (with-output-language (Lflattened Statement)
-       (cons `(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,triv* ...)) rstmt*))]
+       (cons `(= ,test (,var-name* ...) (deserialize ,src ,version ,len ,type ,triv* ...)) rstmt*))]
     [(emit ,src ,event-version ,event-tag ,len ,[FWD-Triv : triv*] ... ,vm-code)
      (with-output-language (Lflattened Statement)
        (cons `(= ,test (,var-name* ...) (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code)) rstmt*))]
@@ -684,14 +684,14 @@
      (cons `(= ,test ,var-name ,single) stmt*)]
     [(= ,[BWD-Triv : test] (,var-name* ...) (call ,src ,function-name ,[BWD-Triv : triv*] ...))
      (cons `(= ,test (,var-name* ...) (call ,src ,function-name ,triv* ...)) stmt*)]
-    [(= ,test (,var-name* ...) (serialize ,src ,len ,type ,triv* ...))
+    [(= ,test (,var-name* ...) (serialize ,src ,version ,len ,type ,triv* ...))
      (guard (andmap (lambda (var-name) (not (hashtable-contains? ref-ht var-name))) var-name*))
      stmt*]
-    [(= ,[BWD-Triv : test] (,var-name* ...) (serialize ,src ,len ,type ,[BWD-Triv : triv*] ...))
-     (cons `(= ,test (,var-name* ...) (serialize ,src ,len ,type ,triv* ...)) stmt*)]
-    [(= ,[BWD-Triv : test] (,var-name* ...) (deserialize ,src ,len ,type ,[BWD-Triv : triv*] ...))
+    [(= ,[BWD-Triv : test] (,var-name* ...) (serialize ,src ,version ,len ,type ,[BWD-Triv : triv*] ...))
+     (cons `(= ,test (,var-name* ...) (serialize ,src ,version ,len ,type ,triv* ...)) stmt*)]
+    [(= ,[BWD-Triv : test] (,var-name* ...) (deserialize ,src ,version ,len ,type ,[BWD-Triv : triv*] ...))
      ;; `deserialize` is kept even if the outputs are unused because the instruction can fail.
-     (cons `(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,triv* ...)) stmt*)]
+     (cons `(= ,test (,var-name* ...) (deserialize ,src ,version ,len ,type ,triv* ...)) stmt*)]
     [(= ,[BWD-Triv : test] (,var-name* ...) (emit ,src ,event-version ,event-tag ,len ,[BWD-Triv : triv*] ... ,vm-code))
      (cons `(= ,test (,var-name* ...) (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code)) stmt*)]
     [(= ,[BWD-Triv : test] (,var-name* ...) (contract-call ,src ,elt-name ((,[BWD-Triv : recv*] ...) ,primitive-type) ,[BWD-Triv : triv*] ...))

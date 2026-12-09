@@ -913,87 +913,109 @@
        [else
         (internal-errorf 'reduce-to-zkir
           "contract-call primitive-type is not a tcontract")])]
-    [(= ,test (,var-name* ...) (serialize ,src ,len ,type ,triv* ...))
+    [(= ,test (,var-name* ...) (serialize ,src ,version ,len ,type ,triv* ...))
      (with-output-language (Lzkir Instruction)
        (nanopass-case (Lflattened Type) type
          [(ty (,alignment* ...) (,primitive-type* ...))
-          ;; Walk the alignment atoms and the inputs `triv*` in parallel to build serialized parts.
-          (let loop ([alignment* alignment*] [primitive-type* primitive-type*] [triv* triv*]
-                     [size 0] [part* '()] [instr* instr*])
-            (if (null? alignment*)
-                (begin
-                  (assert (null? triv*))
-                  ;; Padded with zeros out to `len`.
-                  (let-values ([(part* instr*)
-                                (if (eqv? size len)
-                                    (values part* instr*)
-                                    (let ([padding (make-temp-id src 'padding)]
-                                          [n (- len size)])
-                                      (values
-                                        (cons padding part*)
-                                        (cons `(bytes_from_natives ,padding ,n
-                                                 ,(make-list (ceiling (/ n (field-bytes))) 0) ...)
-                                          instr*))))])
-                    (cond
-                      [(null? part*) instr*]
-                      [(null? (cdr part*))
-                       (cons `(bytes_into_natives (,(reverse var-name*) ...) ,(car part*)) instr*)]
-                      [else
-                        (let ([bytes (make-temp-id src 'bytes)])
-                          (cons*
-                            `(bytes_into_natives (,(reverse var-name*) ...) ,bytes)
-                            `(concat ,bytes ,(reverse part*) ...)
-                            instr*))])))
-                (let ([part (make-temp-id src 'part)])
-                  (nanopass-case (Lflattened Alignment) (car alignment*)
-                    [(afield)
-                     (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*)
-                       (+ size 32)
-                       (cons part part*)
-                       (cons `(to_bytes ,part ,(car triv*)) instr*))]
-                    [(anative ,zkir-type)
-                     (guard (not (member zkir-type '("JubjubPoint" "Secp256k1Point" "Secp256r1Point" "Curve25519Point"))))
-                     ;; JubjubScalar and foreign field types.
-                     (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*)
-                       (+ size 32)
-                       (cons part part*)
-                       (cons `(to_bytes ,part ,(car triv*)) instr*))]
-                    [(abytes ,nat)
-                     (cond
-                       [(zero? nat)
-                        ;; Bytes<0> has no inputs.
-                        (loop (cdr alignment*) primitive-type* triv* size part* instr*)]
-                       [(zero-sized? (car primitive-type*))
-                        ;; In format 0.0 Uint<0..1> and single-element enumerations take no bytes.
-                        (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*) size part* instr*)]
-                       [else
-                         (let ([n (ceiling (/ nat (field-bytes)))])
-                           ;; bytes_from_natives can fail for invalid inputs.
-                           (let-values ([(inp* instr*) (guard-inputs src test (list-head triv* n) instr*)])
-                             (loop (cdr alignment*) (list-tail primitive-type* n) (list-tail triv* n)
-                               (+ size nat)
-                               (cons part part*)
-                               ;; Reverse because `flatten-datatypes` and ZKIR use opposite chunk orders.
-                               (cons `(bytes_from_natives ,part ,nat ,(reverse inp*) ...) instr*))))])]
-                    [else (assert cannot-happen)]))))]))]
-    [(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,triv* ...))
+          ;; The version bytes, if any, are the first part.
+          (let-values ([(size part* instr*)
+                        (if (not version)
+                            (values 0 '() instr*)
+                            (let ([part (make-temp-id src 'version)])
+                              (values 2 (list part)
+                                (cons `(bytes_from_natives ,part 2
+                                         ,(+ (bytevector-u8-ref version 0)
+                                            (* 256 (bytevector-u8-ref version 1))))
+                                  instr*))))])
+            ;; Walk the alignment atoms and the inputs `triv*` in parallel to build serialized parts.
+            (let loop ([alignment* alignment*] [primitive-type* primitive-type*] [triv* triv*]
+                       [size size] [part* part*] [instr* instr*])
+              (if (null? alignment*)
+                  (begin
+                    (assert (null? triv*))
+                    ;; Padded with zeros out to `len`.
+                    (let-values ([(part* instr*)
+                                  (if (eqv? size len)
+                                      (values part* instr*)
+                                      (let ([padding (make-temp-id src 'padding)]
+                                            [n (- len size)])
+                                        (values
+                                          (cons padding part*)
+                                          (cons `(bytes_from_natives ,padding ,n
+                                                   ,(make-list (ceiling (/ n (field-bytes))) 0) ...)
+                                            instr*))))])
+                      (cond
+                        [(null? part*) instr*]
+                        [(null? (cdr part*))
+                         (cons `(bytes_into_natives (,(reverse var-name*) ...) ,(car part*)) instr*)]
+                        [else
+                          (let ([bytes (make-temp-id src 'bytes)])
+                            (cons*
+                              `(bytes_into_natives (,(reverse var-name*) ...) ,bytes)
+                              `(concat ,bytes ,(reverse part*) ...)
+                              instr*))])))
+                  (let ([part (make-temp-id src 'part)])
+                    (nanopass-case (Lflattened Alignment) (car alignment*)
+                      [(afield)
+                       (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*)
+                         (+ size 32)
+                         (cons part part*)
+                         (cons `(to_bytes ,part ,(car triv*)) instr*))]
+                      [(anative ,zkir-type)
+                       (guard (not (member zkir-type '("JubjubPoint" "Secp256k1Point" "Secp256r1Point" "Curve25519Point"))))
+                       ;; JubjubScalar and foreign field types.
+                       (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*)
+                         (+ size 32)
+                         (cons part part*)
+                         (cons `(to_bytes ,part ,(car triv*)) instr*))]
+                      [(abytes ,nat)
+                       (cond
+                         [(zero? nat)
+                          ;; Bytes<0> has no inputs.
+                          (loop (cdr alignment*) primitive-type* triv* size part* instr*)]
+                         [(zero-sized? (car primitive-type*))
+                          ;; In format 0.0 Uint<0..1> and single-element enumerations take no bytes.
+                          (loop (cdr alignment*) (cdr primitive-type*) (cdr triv*) size part* instr*)]
+                         [else
+                           (let ([n (ceiling (/ nat (field-bytes)))])
+                             ;; bytes_from_natives can fail for invalid inputs.
+                             (let-values ([(inp* instr*) (guard-inputs src test (list-head triv* n) instr*)])
+                               (loop (cdr alignment*) (list-tail primitive-type* n) (list-tail triv* n)
+                                 (+ size nat)
+                                 (cons part part*)
+                                 ;; Reverse because `flatten-datatypes` and ZKIR use opposite chunk orders.
+                                 (cons `(bytes_from_natives ,part ,nat ,(reverse inp*) ...) instr*))))])]
+                      [else (assert cannot-happen)])))))]))]
+    [(= ,test (,var-name* ...) (deserialize ,src ,version ,len ,type ,triv* ...))
      (with-output-language (Lzkir Instruction)
        (nanopass-case (Lflattened Type) type
          [(ty (,alignment* ...) (,primitive-type* ...))
-          ;; Convert the inputs to a ZKIR byte vector.  When test is false, select all zero bytes
-          ;; for the input.  For serialization format 0.0 this is a valid encoding of all types so
-          ;; none of the checks below can fail.
           (let* ([bytes (make-temp-id src 'bytes)]
+                 [part (make-temp-id src 'part)]
+                 [actual (make-temp-id src 'version)]
+                 [expected (+ (bytevector-u8-ref version 0) (* 256 (bytevector-u8-ref version 1)))]
+                 ;; Convert the inputs to a ZKIR byte string.  When test is false, the inputs may
+                 ;; have been computed by code that is not executed, so they may be out of range for
+                 ;; bytes_from_natives or encode an invalid value.  Guarding them makes the byte
+                 ;; string all zeros, which is a valid encoding of every type in format 0.0.
                  [instr*
-                   (if (zero? len)
-                       instr*
-                       ;; bytes_from_natives can fail for invalid inputs.
-                       (let-values ([(triv* instr*) (guard-inputs src test triv* instr*)])
+                   (let-values ([(triv* instr*) (guard-inputs src test triv* instr*)])
+                     (append
+                       ;; Check the version bytes, guarded by test.
+                       (if (eqv? test 1)
+                           (list `(constrain_eq ,actual ,expected))
+                           (let ([v (make-temp-id src 'version)])
+                             (list `(constrain_eq ,v ,expected)
+                                   `(cond_select ,v ,test ,actual ,expected))))
+                       (list
+                         `(bytes_into_natives (,actual) ,part)
+                         `(slice ,part ,bytes 0 2)
                          ;; Reverse because `flatten-datatypes` and ZKIR use opposite chunk orders.
-                         (cons `(bytes_from_natives ,bytes ,len ,(reverse triv*) ...) instr*)))])
+                         `(bytes_from_natives ,bytes ,len ,(reverse triv*) ...))
+                       instr*))])
             ;; Walk the alignment atoms and the outputs `var-name*` in parallel to decode each part.
             (let loop ([alignment* alignment*] [primitive-type* primitive-type*] [var-name* var-name*]
-                       [offset 0] [instr* instr*])
+                       [offset 2] [instr* instr*])
               (if (null? alignment*)
                   (begin (assert (null? var-name*)) instr*)
                   (let ([part (make-temp-id src 'part)])
@@ -1026,22 +1048,22 @@
                           (loop (cdr alignment*) (cdr primitive-type*) (cdr var-name*) offset
                             (cons `(copy ,(car var-name*) 0) instr*))]
                          [else
-                          (let* ([n (ceiling (/ nat (field-bytes)))]
-                                 [out* (list-head var-name* n)])
-                            (loop (cdr alignment*) (list-tail primitive-type* n) (list-tail var-name* n)
-                              (+ offset nat)
-                              (let ([instr* (cons*
-                                              `(bytes_into_natives (,(reverse out*) ...) ,part)
-                                              `(slice ,part ,bytes ,offset ,nat)
-                                              instr*)])
-                                ;; A Boolean, Uint or enumeration whose maximum is below 256^nat
-                                ;; needs a range check; bytes_into_natives already bounds the rest.
-                                (if (and (eqv? n 1)
-                                         (nanopass-case (Lflattened Primitive-Type) (car primitive-type*)
-                                           [(tunsigned ,nat^) (< nat^ (- (expt 256 nat) 1))]
-                                           [else #f]))
-                                    (emit-constraints-for (car out*) (car primitive-type*) instr*)
-                                    instr*))))])]
+                           (let* ([n (ceiling (/ nat (field-bytes)))]
+                                  [out* (list-head var-name* n)])
+                             (loop (cdr alignment*) (list-tail primitive-type* n) (list-tail var-name* n)
+                               (+ offset nat)
+                               (let ([instr* (cons*
+                                               `(bytes_into_natives (,(reverse out*) ...) ,part)
+                                               `(slice ,part ,bytes ,offset ,nat)
+                                               instr*)])
+                                 ;; A Boolean, Uint or enumeration whose maximum is below 256^nat
+                                 ;; needs a range check; bytes_into_natives already bounds the rest.
+                                 (if (and (eqv? n 1)
+                                          (nanopass-case (Lflattened Primitive-Type) (car primitive-type*)
+                                            [(tunsigned ,nat^) (< nat^ (- (expt 256 nat) 1))]
+                                            [else #f]))
+                                     (emit-constraints-for (car out*) (car primitive-type*) instr*)
+                                     instr*))))])]
                       [else (assert cannot-happen)])))))]))]
     [(= ,test () (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code))
      (let* ([payload-primitive-type*

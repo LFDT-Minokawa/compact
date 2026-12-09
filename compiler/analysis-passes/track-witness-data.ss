@@ -686,10 +686,10 @@
          pubin*))
      (Abs-atomic '())]
 
-    [(serialize ,src ,len ,type ,[* abs])
+    [(serialize ,src ,version ,len ,type ,[* abs])
      (Abs-atomic (abs->witnesses abs))]
 
-    [(deserialize ,src ,len ,type ,[* abs])
+    [(deserialize ,src ,version ,len ,type ,[* abs])
      (default-value type (abs->witnesses abs))]
 
     [(tuple-ref ,src ,[* abs] ,kindex)

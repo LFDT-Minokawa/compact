@@ -51,6 +51,7 @@
          "secp256r1ScalarMul"
          "secp256r1ScalarSub"
          "serialize"
+         "serializeRaw"
          "subField"
          "typeError"
          ))
@@ -2755,19 +2756,29 @@
          expr
          "."
          (format "~s" elt-name)))]
-    [(serialize ,src ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
+    [(serialize ,src ,version ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
      (parenthesize level (precedence call)
-       (make-Qconcat
-         (compact-stdlib "serialize")
-         "("
-         ((make-Qsep ",") (type->descriptor-name type) (format "~d" len) expr)
-         ")"))]
-    [(deserialize ,src ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
+       (if (not version)
+           ;; The raw serialized representation, used for event payloads.
+           (make-Qconcat (compact-stdlib "serializeRaw") "("
+             ((make-Qsep ",") (type->descriptor-name type) expr)
+             ")")
+           (make-Qconcat (compact-stdlib "serialize") "("
+             ((make-Qsep ",")
+              (type->descriptor-name type)
+              (format "~d" len)
+              expr
+              (format "~d" (bytevector-u8-ref version 0))
+              (format "~d" (bytevector-u8-ref version 1)))
+             ")")))]
+    [(deserialize ,src ,version ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
      (parenthesize level (precedence call)
-       (make-Qconcat
-         (compact-stdlib "deserialize")
-         "("
-         ((make-Qsep ",") (type->descriptor-name type) expr)
+       (make-Qconcat (compact-stdlib "deserialize") "("
+         ((make-Qsep ",")
+          (type->descriptor-name type)
+          expr
+          (format "~d" (bytevector-u8-ref version 0))
+          (format "~d" (bytevector-u8-ref version 1)))
          ")"))]
     [(emit ,src ,event-version ,event-tag ,len ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,vm-code)
      (let* ([bytes-type (with-output-language (Ltypescript Type) `(tbytes ,src ,len))]

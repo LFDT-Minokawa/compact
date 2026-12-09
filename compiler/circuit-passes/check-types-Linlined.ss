@@ -351,12 +351,12 @@
                   (loop (cdr elt-name*) (cdr type*)))))]
        [else (source-errorf src "expected structure type, received ~a"
                             (format-type type))])]
-    [(serialize ,src ,len ,type ,[Care : expr -> * type^])
+    [(serialize ,src ,version ,len ,type ,[Care : expr -> * type^])
      (unless (same-type? type type^)
        (source-errorf src "expected ~a, got ~a for serialize"
          (format-type type) (format-type type^)))
      (with-output-language (Linlined Type) `(tbytes ,src ,len))]
-    [(deserialize ,src ,len ,type ,[Care : expr -> * type^])
+    [(deserialize ,src ,version ,len ,type ,[Care : expr -> * type^])
      (nanopass-case (Linlined Type) type^
        [(tbytes ,src^ ,len^)
         (unless (eqv? len len^)
