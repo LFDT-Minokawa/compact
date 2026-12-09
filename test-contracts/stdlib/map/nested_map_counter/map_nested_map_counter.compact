@@ -1,0 +1,33 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger m: Map<Boolean, Map<Field, Counter>>;
+
+// Operations on a value reached through lookup update the nested Map and Counter in place.
+export circuit map_nested_map_counter(): [] {
+  m.insert(true, default<Map<Field, Counter>>);
+  m.insert(false, default<Map<Field, Counter>>);
+  m.lookup(true).insert(1 as Field, default<Counter>);
+  m.lookup(false).insert(2 as Field, default<Counter>);
+  m.lookup(true).insert(3 as Field, default<Counter>);
+  m.lookup(false).lookup(2 as Field).increment(5);
+  assert(m.lookup(true).size() == 2, "inner map under true has two keys");
+  assert(m.lookup(false).size() == 1, "inner map under false has one key");
+  assert(!m.lookup(false).member(1 as Field), "key 1 was inserted only under true");
+  assert(m.lookup(false).lookup(2 as Field).read() == 5, "nested counter was incremented");
+  assert(m.lookup(true).lookup(1 as Field).read() == 0, "other nested counter is unchanged");
+}

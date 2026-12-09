@@ -1152,8 +1152,9 @@ const expressions: Grammar = {
 /* ================================================================== *
  * ledger ADTs
  *
- * The Compact-callable surface is examples/camelCase/all/ledger.compact, which is
- * exhaustive; this table is checked against it. Three kinds of entry here are not
+ * The Compact-callable surface is the ADT declarations in
+ * compiler/ledger-9/midnight-ledger.ss and compiler/ledger-10/midnight-ledger.ss;
+ * this table is checked against them. Three kinds of entry here are not
  * on that list and are meant to stay:
  *
  *   deprecated aliases -- `check_root` is the snake_case spelling the compiler
