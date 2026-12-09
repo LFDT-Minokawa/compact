@@ -712,7 +712,7 @@
      (idx [cached f-cached] [pushPath #f] [path f])
      (popeq [cached #t] [result (void)])))
   (function read lessThan (allowed-in-constructor #t) ([threshold Uint64]) Boolean
-    "Returns if the counter is less than the given threshold value."
+    "Returns `true` if the counter is less than the given threshold value, otherwise `false`."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (push [storage #f] [value (state-value 'cell threshold)])
@@ -728,6 +728,36 @@
     results in a run-time error."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (subi [immediate (rt-value->int amount)])
+     (ins [cached #t] [n (length f)])))
+  (function update raiseTo (allowed-in-constructor #t) ([threshold Uint64]) Void
+    "Sets the counter to the larger of its current value and the given threshold."
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, counter]
+     (push [storage #t] [value (state-value 'cell threshold)])
+     (dup [n 0])
+     (dup [n 2])
+     ;; [context, effects, path, counter, threshold, threshold, counter]
+     (lt)
+     (branch [skip 1])
+     ;; threshold >= counter: bring the counter to the top
+     (swap [n 0])
+     ;; [context, effects, path, max(counter, threshold), min(counter, threshold)]
+     (pop)
+     (ins [cached #t] [n (length f)])))
+  (function update lowerTo (allowed-in-constructor #t) ([threshold Uint64]) Void
+    "Sets the counter to the smaller of its current value and the given threshold."
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, counter]
+     (push [storage #t] [value (state-value 'cell threshold)])
+     (dup [n 1])
+     (dup [n 1])
+     ;; [context, effects, path, counter, threshold, counter, threshold]
+     (lt)
+     (branch [skip 1])
+     ;; counter >= threshold: bring the counter to the top
+     (swap [n 0])
+     ;; [context, effects, path, min(counter, threshold), max(counter, threshold)]
+     (pop)
      (ins [cached #t] [n (length f)])))
   ;; Also used to setup initial Counter
   (function remove resetToDefault (allowed-in-constructor #t) () Void
@@ -766,7 +796,7 @@
      (size)
      (popeq [cached #t] [result (void)])))
   (function read member (allowed-in-constructor #t) ([elem value_type]) Boolean
-    "Returns if an element is contained within this Set."
+    "Returns `true` if an element is in the set, otherwise `false`."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (push [storage #f] [value (state-value 'cell elem)])
@@ -816,6 +846,269 @@
        (ins [cached #t] [n (length f)])))))
        ;; [context, effects, state']
 
+(declare-ledger-adt NumberedSet ([Type key_type])
+  "like a `Set` of values of type `key_type` but numbers each element of the \
+  set with the value of an embedded counter at the time of its insertion"
+  (initial-value (state-value 'array ((state-value 'cell (align 0 8))
+                                      (state-value 'map ()))))
+  (function read read (allowed-in-constructor #t) () Uint64
+    "Retrieves the current value of the embedded counter, i.e., the number the next inserted element \
+    will receive. Reading the field by name does the same."
+    ((dup [n 0])
+     (idx [cached f-cached] [pushPath #f] [path f])
+     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
+     (popeq [cached #t] [result (void)])))
+  (function read lessThan (allowed-in-constructor #t) ([threshold Uint64]) Boolean
+    "Returns `true` if the embedded counter is less than the given threshold value, otherwise `false`."
+    ((dup [n 0])
+     (idx [cached f-cached] [pushPath #f] [path f])
+     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
+     (push [storage #f] [value (state-value 'cell threshold)])
+     (lt)
+     (popeq [cached #t] [result (void)])))
+  (function read lookup (allowed-in-constructor #t) ([key key_type]) Uint64
+    "Retrieves the number an element received when it was inserted, failing if the \
+    element is not in the set."
+    ((dup [n 0])
+     (idx [cached f-cached] [pushPath #f] [path f])
+     (idx [cached #f] [pushPath #f] [path (list (align 1 1) key)])
+     (popeq [cached #f] [result (void)])))
+  (function read member (allowed-in-constructor #t) ([key key_type]) Boolean
+    "Returns `true` if an element is in the set, otherwise `false`."
+    ((dup [n 0])
+     (idx [cached f-cached] [pushPath #f] [path f])
+     (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
+     (push [storage #f] [value (state-value 'cell key)])
+     (member)
+     (popeq [cached #t] [result (void)])))
+  (function read size (allowed-in-constructor #t) () Uint64
+    "Returns the number of elements in the set."
+    ((dup [n 0])
+     (idx [cached f-cached] [pushPath #f] [path f])
+     (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
+     (size)
+     (popeq [cached #t] [result (void)])))
+  (function read isEmpty (allowed-in-constructor #t) () Boolean
+    "Returns `true` if the set has no elements, otherwise `false`."
+    ((dup [n 0])
+     (idx [cached f-cached] [pushPath #f] [path f])
+     (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
+     (size)
+     (push [storage #f] [value (state-value 'cell (align 0 8))])
+     (eq)
+     (popeq [cached #t] [result (void)])))
+  (function js-only iter () "Iterator<[${key_type}, bigint]>"
+    "Iterates over the elements of the set and their numbers, in no particular order."
+    ("(() => {"
+     "  const map = ${this}.asArray()[1].asMap();"
+     "  const u64Type = new ${rtlib}CompactTypeUnsignedInteger(18446744073709551615n, 8);"
+     "  return map.keys().map("
+     "    (key) => {"
+     "      const num = map.get(key).asCell();"
+     "      return ["
+     "        ${key_type}.fromValue(key.value),"
+     "        u64Type.fromValue(num.value)"
+     "      ];"
+     "    }"
+     "  )[Symbol.iterator]();"
+     "})()"))
+  (function update insert (allowed-in-constructor #t) ([key key_type]) Void
+    "Inserts the specified element if it is not already present, numbering it with the embedded counter's \
+    current value and then incrementing the embedded counter by one.  If the element is already present, \
+    this operation has no effect: the element keeps its number and the embedded counter is unchanged."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 1 1))])
+     (push [storage #f] [value (state-value 'cell key)])
+     ;; [context, effects, path, [counter, map], 1, map, key]
+     (dup [n 1])
+     (dup [n 1])
+     (member)
+     ;; [context, effects, path, [counter, map], 1, map, key, present]
+     (branch [skip 7])
+     ;; absent: number the key with the counter
+     (dup [n 3])
+     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 1, map, key, counter]
+     (ins [cached #f] [n 1])
+     (ins [cached #t] [n 1])
+     ;; [context, effects, path, [counter, map']]
+     ;; then advance the counter, so that the next new key gets the next number
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     (addi [immediate 1])
+     ;; [context, effects, path, [counter, map'], 0, counter + 1]
+     ;; The copy stands in for the key that the present case discards below.
+     (dup [n 0])
+     ;; present: [context, effects, path, [counter, map], 1, map, key]
+     (pop)
+     (ins [cached #t] [n 1])
+     ;; [context, effects, path, [counter, map]] or [counter + 1, map']
+     (ins [cached #t] [n (length f)])))
+     ;; [context, effects, state]
+  (function update insertWithoutAdvancing (allowed-in-constructor #t) ([key key_type]) Void
+    "Inserts the specified element if it is not already present, numbering it with the embedded counter's \
+    current value without advancing the embedded counter.  If the element is already present, this operation has no effect: \
+    the element keeps its number (and the embedded counter is unchanged)."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 1 1) key)])
+     ;; [context, effects, path, [counter, map], 1, map, key, number or null]
+     (dup [n 0])
+     (type)
+     (neg)
+     ;; [context, effects, path, [counter, map], 1, map, key, number or null, 1 if present or 0 if absent]
+     (branch [skip 3])
+     ;; absent: replace null with the counter
+     (pop)
+     ;; [context, effects, path, [counter, map], 1, map, key]
+     (dup [n 3])
+     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 1, map, key, number or counter]
+     (ins [cached #t] [n 2])
+     (ins [cached #t] [n (length f)])))
+     ;; [context, effects, state]
+  (function update increment (allowed-in-constructor #t) ([amount Uint16]) Void
+    "Increments the embedded counter by the given amount.  Inserting a new element already increments \
+    the embedded counter by one, so this is needed only to skip numbers."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
+     (addi [immediate (rt-value->int amount)])
+     ;; [context, effects, path, [counter, map], 0, counter + amount]
+     (ins [cached #t] [n 1])
+     ;; [context, effects, path, [counter + amount, map]]
+     (ins [cached #t] [n (length f)])))
+  (function update decrement (allowed-in-constructor #t) ([amount Uint16]) Void
+    "Decrements the embedded counter by the given amount. Decrementing below zero results in \
+    a run-time error. Elements inserted afterwards can receive numbers already in use."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
+     (subi [immediate (rt-value->int amount)])
+     ;; [context, effects, path, [counter, map], 0, counter - amount]
+     (ins [cached #t] [n 1])
+     (ins [cached #t] [n (length f)])))
+  (function update raiseTo (allowed-in-constructor #t) ([threshold Uint64]) Void
+    "Sets the embedded counter to the larger of its current value and the given threshold."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
+     (push [storage #t] [value (state-value 'cell threshold)])
+     (dup [n 0])
+     (dup [n 2])
+     ;; [context, effects, path, [counter, map], 0, counter, threshold, threshold, counter]
+     (lt)
+     (branch [skip 1])
+     ;; threshold >= counter: bring the counter to the top
+     (swap [n 0])
+     ;; [context, effects, path, [counter, map], 0, max(counter, threshold), min(counter, threshold)]
+     (pop)
+     (ins [cached #t] [n 1])
+     (ins [cached #t] [n (length f)])))
+  (function update lowerTo (allowed-in-constructor #t) ([threshold Uint64]) Void
+    "Sets the embedded counter to the smaller of its current value and the given threshold. \
+     Elements inserted afterwards can receive numbers already in use."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
+     (push [storage #t] [value (state-value 'cell threshold)])
+     (dup [n 1])
+     (dup [n 1])
+     ;; [context, effects, path, [counter, map], 0, counter, threshold, counter, threshold]
+     (lt)
+     (branch [skip 1])
+     ;; counter >= threshold: bring the counter to the top
+     (swap [n 0])
+     ;; [context, effects, path, [counter, map], 0, min(counter, threshold), max(counter, threshold)]
+     (pop)
+     (ins [cached #t] [n 1])
+     (ins [cached #t] [n (length f)])))
+  (function remove remove (allowed-in-constructor #t) ([key key_type]) Void
+    "Removes the specified element from the set."
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 1 1))])
+     (push [storage #f] [value (state-value 'cell key)])
+     ;; [context, effects, path, [counter, map], 1, map, key]
+     (rem [cached #f])
+     ;; [context, effects, path, [counter, map], 1, map']
+     (ins [cached #t] [n 1])
+     (ins [cached #t] [n (length f)])))
+  (function remove resetToDefault (allowed-in-constructor #t) () Void
+    "Resets the embedded counter to 0 and removes every element."
+    ((idx [cached f-cached] [pushPath #t] [path (suppress-null (reverse (cdr (reverse f))))])
+     (push [storage #f] [value (state-value 'cell (car (reverse f)))])
+     (push [storage #t] [value (state-value 'array ((state-value 'cell (align 0 8))
+                                                    (state-value 'map ())))])
+     (ins [cached #f] [n 1])
+     (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
+  (when (= key_type QualifiedShieldedCoinInfo)
+    (function (update-with-coin-check 0 1) insertCoin (allowed-in-constructor #t)
+      ([coin ShieldedCoinInfo] [recipient ShieldedRecipient]) Void
+      "Inserts a ShieldedCoinInfo, numbering it with the embedded counter's current value \
+      and then incrementing the embedded counter by one, \
+      after transforming it into a QualifiedShieldedCoinInfo at runtime by looking up \
+      the relevant Merkle tree index.  This index must have been allocated within the \
+      current transaction or this insertion fails. As for insert, inserting a coin that \
+      is already in the set leaves it, its number, and the embedded counter unchanged. \
+      ShieldedCoinInfo, ContractAddress, Either, and ZswapCoinPublicKey are defined in \
+      CompactStandardLibrary."
+      ;; [context, effects, state]
+      ((idx [cached f-cached] [pushPath #t] [path f])
+       ;; [context, effects, path, [counter, map]]
+       ;; Qualify `coin`, as for Set's insertCoin
+       (dup [n (+ 2 (* (length f) 2))])
+       ;; [context, effects, path, [counter, map], context]
+       (push [storage #f] [value (state-value 'cell (rt-coin-commit coin recipient))])
+       ;; [context, effects, path, [counter, map], context, coin_cm]
+       (idx [cached #t] [pushPath #f] [path (list (align 1 1) 'stack)])
+       ;; [context, effects, path, [counter, map], coin_idx]
+       (push [storage #f] [value (state-value 'cell coin)])
+       (swap [n 0])
+       ;; [context, effects, path, [counter, map], coin, coin_idx]
+       (concat [cached #t] [n 91])
+       ;; [context, effects, path, [counter, map], key]
+       (push [storage #f] [value (state-value 'cell (align 1 1))])
+       (swap [n 0])
+       (dup [n 2])
+       (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
+       (swap [n 0])
+       ;; [context, effects, path, [counter, map], 1, map, key]
+       ;; From here on, as for insert
+       (dup [n 1])
+       (dup [n 1])
+       (member)
+       ;; [context, effects, path, [counter, map], 1, map, key, present]
+       (branch [skip 7])
+       ;; absent: number the key with the counter
+       (dup [n 3])
+       (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
+       ;; [context, effects, path, [counter, map], 1, map, key, counter]
+       (ins [cached #f] [n 1])
+       (ins [cached #t] [n 1])
+       ;; [context, effects, path, [counter, map']]
+       ;; then advance the counter, so that the next new key gets the next number
+       (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+       (addi [immediate 1])
+       ;; [context, effects, path, [counter, map'], 0, counter + 1]
+       ;; The copy stands in for the key that the present case discards below.
+       (dup [n 0])
+       ;; present: [context, effects, path, [counter, map], 1, map, key]
+       (pop)
+       (ins [cached #t] [n 1])
+       ;; [context, effects, path, [counter, map]] or [counter + 1, map']
+       (ins [cached #t] [n (length f)])))))
+
 (declare-ledger-adt Map ([Type key_type] [ADT/Type value_type])
   "an unbounded set of mappings between values of type key_type and values of type value_type"
   (initial-value (state-value 'map ()))
@@ -838,7 +1131,7 @@
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
   (function read isEmpty (allowed-in-constructor #t) () Boolean
-    "Returns if this Map is the empty map."
+    "Returns `true` if this Map is the empty map, otherwise `false`."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (size)
@@ -852,7 +1145,7 @@
      (size)
      (popeq [cached #t] [result (void)])))
   (function read member (allowed-in-constructor #t) ([key key_type]) Boolean
-    "Returns if a key is contained within this Map."
+    "Returns `true` if the key is contained within this Map, otherwise `false`."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (push [storage #f] [value (state-value 'cell key)])
@@ -947,7 +1240,7 @@
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
   (function read isEmpty (allowed-in-constructor #t) () Boolean
-    "Returns if this List is the empty list."
+    "Returns `true` if this List is the empty list, otherwise `false`."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
@@ -1143,8 +1436,8 @@
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
   (function read isFull (allowed-in-constructor #t) () Boolean
-    "Returns if this Merkle tree is full and further items cannot be \
-    directly inserted."
+    "Returns `true` if this Merkle tree is full and further items cannot be \
+    directly inserted, otherwise `false`."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
@@ -1313,8 +1606,8 @@
      (ins [cached #f] [n 1])
      (ins [cached #t] [n (suppress-zero (sub1 (length f)))])))
   (function read isFull (allowed-in-constructor #t) () Boolean
-    "Returns if this Merkle tree is full and further items cannot be \
-    directly inserted."
+    "Returns `true` if this Merkle tree is full and further items cannot be \
+    directly inserted, otherwise `false`."
     ((dup [n 0])
      (idx [cached f-cached] [pushPath #f] [path f])
      (idx [cached #f] [pushPath #f] [path (list (align 1 1))])

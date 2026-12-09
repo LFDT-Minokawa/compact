@@ -1,0 +1,38 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger m: Map<Field, QualifiedShieldedCoinInfo>;
+
+// A Map can hold QualifiedShieldedCoinInfo values.
+export circuit map_qualified_coin_info_value(): [] {
+  const one = QualifiedShieldedCoinInfo { pad(32, "nonce"), pad(32, "color"), 1, 0 };
+  const two = QualifiedShieldedCoinInfo { pad(32, "nonce"), pad(32, "color"), 2, 0 };
+  m.insert(1 as Field, one);
+  m.insert(2 as Field, two);
+  assert(m.lookup(1 as Field) == one, "key 1 maps to the first coin");
+  assert(m.lookup(2 as Field) == two, "key 2 maps to the second coin");
+  assert(m.member(1 as Field), "key 1 is a member after insert");
+  m.insertDefault(3 as Field);
+  assert(m.lookup(3 as Field) == default<QualifiedShieldedCoinInfo>,
+         "insertDefault stores the default coin"
+         );
+  m.remove(2 as Field);
+  assert(!m.member(2 as Field), "key 2 is not a member after remove");
+  m.resetToDefault();
+  assert(m.isEmpty(), "map is empty after reset");
+  assert(m.size() == 0, "size after reset is 0");
+}

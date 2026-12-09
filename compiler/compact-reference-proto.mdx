@@ -1461,6 +1461,7 @@ The following *ledger-state types* are supported.
 - *T*, for any regular Compact type *T*
 - `Counter`
 - `Set<`*T*`>`, for any Compact type *T*
+- `NumberedSet<`*T*`>`, for any Compact type *T*
 - `Map<`*K*, *T*`>`, for any Compact types *K* and *T*
 - `Map<`*K*, *V*`>`, for any Compact type *K* and ledger-state type *V* (see the following section)
 - `List<`*T*`>`, for any Compact type *T*
@@ -1524,6 +1525,12 @@ export circuit getF(): Uint<64> {
   return F;
 }
 ```
+
+The same abbreviations apply to a field of type `NumberedSet<`*T*`>`, where they
+operate on the embedded counter: a reference to the field name reads the
+counter, and *F* `+=` *e* and *F* `-=` *e* increment and decrement it.
+In particular, *F* `+=` *e* does not insert *e* into the set; use `insert` to
+add an element.
 
 The selection of an appropriate ledger-state type can reduce a transaction's
 dependency on the exact contents of the ledger state and thus reduce the chance
@@ -1622,12 +1629,12 @@ Notes:
     fld.lookup(b); // ERROR: incomplete chain of indirects
   }
   ```
-- When the last operation is a write of a base type, increment of a Counter type,
-  or decrement of a Counter type, one can replace the `write`, `increment`, or
+- When the last operation is a write of a base type, or an increment or
+  decrement of a Counter or NumberedSet type, one can replace the `write`, `increment`, or
   `decrement` operation with the `=`, `+=`, or `-=` assignment syntax, as
   illustrated by `incrementNestedCounter1` and `incrementNestedCounter2`,
   which have the same behavior.
-- When the last operation is a read of a Counter or base type one can omit the
+- When the last operation is a read of a Counter, NumberedSet, or base type one can omit the
   explicit `read()` indirect, as illustrated by
   `readNestedCounter1` and `readNestedCounter2`, which have the
   same behavior.
@@ -2266,10 +2273,14 @@ has static type *T* and evaluates to the default value of that type as follows:
   `Curve25519Point`): the additive identity point.
 - `Counter`: a Counter initialized to `0`
 - `Set<`*T*`>`: an empty Set
+- `NumberedSet<`*T*`>`: an empty NumberedSet whose counter is initialized to `0`
 - `Map<`*K*`, `*T*`>`: an empty Map
 - `List<`*T*`>`: an empty List
 - `MerkleTree<`*n*`, `*T*`>`: an empty Merkle tree
 - `HistoricMerkleTree<`*n*`, `*T*`>`: an empty historic Merkle tree
+
+The `Accumulator` type of ledger 10's standard library has no default value, so
+`default<Accumulator>` is a static error.
 
 Compact provides no constructor for the foreign curve point types,
 so `default<`*T*`>` is the only way to create one in circuit.
@@ -2333,6 +2344,7 @@ to be related.
 That is, the type of *e<sub>1</sub>* must be a subtype of the type of *e<sub>2</sub>*,
 or the type of *e<sub>2</sub>* must be a subtype of the type of *e<sub>1</sub>*.
 Otherwise, it is a static error.
+Neither operand of equals or not equals may be an `Accumulator`; that too is a static error.
 
 Less than, greater than, less than or equals, and greater than or equals require
 the types of *e<sub>1</sub>* and *e<sub>2</sub>* to be unsigned integer types.

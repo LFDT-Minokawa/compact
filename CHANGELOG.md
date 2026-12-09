@@ -5,14 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Toolchain 0.37.101, language 0.29.0, runtime-v1 0.22.100, runtime-v2 0.22.101]
+## [Toolchain 0.37.104, language 0.29.101, runtime-v1 0.22.101, runtime-v2 0.22.103]
 
 ### Removed
 
 - For ledger 10 only (`--feature-ledger-10`): `QualifiedShieldedCoinInfo`,
   `sendImmediateShielded`, `mergeCoinImmediate`, and the ledger operations
-  `writeCoin` (`Cell`), `insertCoin` (`Set`, `Map`) and `pushFrontCoin`
-  (`List`). A contract compiled for ledger 10 holds and spends coins as
+  `writeCoin` (`Cell`), `insertCoin` (`Set`, `NumberedSet`, `Map`) and
+  `pushFrontCoin` (`List`). A contract compiled for ledger 10 holds and spends coins as
   `ShieldedCoinInfo`; `sendShielded`, `mergeCoin` and `createZswapInput` take
   one, settled or created in this transaction. These removals enable contract
   authors to treat coins like any other Compact values and allows essentially
@@ -42,6 +42,131 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `test-center/compact/test.compact` no longer declares a
   `QualifiedShieldedCoinInfo` field, because CI and the e2e smoke tests compile
   that one file for both ledgers.
+
+## [Toolchain 0.37.103, language 0.29.101, runtime-v1 0.22.101, runtime-v2 0.22.102]
+
+### Added
+
+- Two new operations on the `Counter` ledger ADT: `raiseTo(n)` and `lowerTo(n)`.
+  `raiseTo(n)` increases the counter's value to `n` if it is not already `n` or
+  more, and `lowerTo(n)` decreases the counter's value to `n` if it is not already
+  `n` or less.
+- A new ledger ADT: `NumberedSet<key_type>`, which is like a `Set` but numbers
+  each element of the set with the value of an embedded counter at the time of
+  its insertion.
+  Inserting an element that is not already in the set via `insert` advances the
+  counter by one and via `insertWithoutAdvancing` leaves the counter unchanged.
+  The former should be used when keys should receive unique numbers, and the latter
+  should be used to allow keys to receive the same numbers.
+  Inserting an element that is already in the set changes neither its number
+  nor the counter.
+  The number associated with an element `x` of a `NumberedSet` value `numberedset`
+  can be retrieved via `numberedset.lookup(x)`.
+  In addition, `NumberedSet` supports all of the operations of the `Set` ADT
+  as well as all of the operations of the `Counter` ADT.
+  The `Counter` operations give access to the embedded counter.
+  `NumberedSet`'s `insert`, `insertWithoutAdvancing`, `increment`, `decrement`,
+  `raiseTo` and `lowerTo` operations are non-contentive: none of them
+  interferes with another, so a circuit can, for example, insert an element, and thereby advance the counter,
+  without conflicting with a concurrent transaction that does the same.
+  In TypeScript, a `NumberedSet` field is an object with a `read()` method,
+  rather than a getter as for `Counter`, and iterating over a `NumberedSet` value
+  yields `[element, number]` pairs, rather than just elements as for `Set`.
+## [Toolchain 0.37.102, language 0.29.100, runtime-v1 0.22.101, runtime-v2 0.22.102]
+
+### Added
+
+- Circuits compiled for ledger 10 (`--feature-ledger-10`) can verify other
+  proofs.  Ledger 10's standard library has a new type `Accumulator` and new
+  circuits `verifyProof`, `prepareVerification`, `accumulate`, and
+  `verifyAccumulator`; ledger 9's does not, so without the flag these names are
+  not defined.  `verifyProof(vk, publicInputs, proof)`
+  verifies one inner proof.  To verify several with one accumulator,
+  `prepareVerification(vk, publicInputs, proof)` partially verifies an inner
+  proof against a verifying key read from a file at compile time and returns
+  an `Accumulator` holding its final check;
+  `accumulate` combines accumulators, and `verifyAccumulator` exposes one to be
+  checked with the transaction's own proof.  An inner proof that carries an
+  accumulator is verified by passing that accumulator, from a witness or an
+  argument of the exported circuit, in its public inputs.  The standard library
+  documentation gives the full rules; among them:
+  - each accumulator is used exactly once, and a branch of an `if`, or the code
+    after a `return` inside one, cannot use one bound outside it;
+  - the key file is a regular `.verifier` file of at most 1 MiB, resolved
+    first from the directory of the file containing the call;
+  - a constructor cannot call `prepareVerification`;
+  - public inputs and proofs derived from witness data must be wrapped in
+    `disclose`, and calling `prepareVerification` under a witness-dependent
+    condition discloses that condition.
+
+  **Proving a circuit that verifies proofs needs a proof server built on zkir
+  `4.0.0-rc.2` or later.**  The one in ledger `10.1.0.0-rc.0` is built on
+  `4.0.0-rc.1`.
+
+- `@midnightntwrk/compact-runtime-v2`, the runtime for ledger 10, has new
+  functions `prepareVerification`, `accumulate`, and `verifyAccumulator`,
+  records the inner proofs a circuit verifies in a new `innerProofs` field of
+  `PartialProofData`, and checks each one when the circuit runs, with its new
+  dependency `@midnightntwrk/zkir-v4`.  Code generated for ledger 10 sets
+  `innerProofs` in each `partialProofData`.  `@midnightntwrk/compact-runtime-v1`
+  and code generated for ledger 9 are unchanged.  Pass
+  `innerProofs` as the last argument of `proofDataIntoSerializedPreimage`: the
+  parameter is optional, so leaving it out type-checks but proving fails.
+
+### Changed
+
+- Ledger 10's standard library now exports `Accumulator`, `verifyProof`,
+  `prepareVerification`, `accumulate`, and `verifyAccumulator`.  A contract that
+  imports `CompactStandardLibrary` and also defines one of these names at its
+  top level no longer compiles with `--feature-ledger-10`; rename its own
+  definition.
+
+## [Toolchain 0.37.101, language 0.29.0, runtime-v1 0.22.101, runtime-v2 0.22.101]
+
+### Added
+
+- The Compact runtime type descriptors now have support for serialization and
+  deserialization.  There are three new required members in the `CompactType`
+  interface: a readonly `rawSerializedSize` property and the methods
+  `serializeRaw` and `deserializeRaw`.  They are implemented for the runtime's
+  built-in descriptors.  Compiler-generated descriptors have implementations of
+  the new methods.  This is a **breaking change** for DApps that use
+  hand-written descriptors.
+
+- The runtime exports `serialize` and `deserialize` functions built on the
+  descriptor methods.
+
+### Changed
+
+- The JavaScript backend now implements serialization and deserialization using
+  the type's descriptor.  **The serialization format is unchanged.**
+
+- The ZKIR backend now uses ZKIR 3.1 byte vector instructions to build
+  serialized representations.  Circuits that use `serialize`, `deserialize`, or
+  `emit` will compile to different ZKIR output so their prover and verifier keys
+  will change.
+
+### Internal notes
+
+- The `expand-serialize` pass and its `Lnoserialize` output language have been
+  removed.  The static checks for `serialize`, `deserialize`, and `emit` are
+  moved into `infer-types`.
+
+- `serialize` and `deserialize` forms are carried through to the TypeScript and
+  ZKIR backends.
+
+- This is generally a code quality improvement for both JS (vectors are now
+  serialized and deserialized in a loop instead of in unrolled code, for
+  instance, see issues
+  [#633](https://github.com/LFDT-Minokawa/compact/issues/633) and
+  [#634](https://github.com/LFDT-Minokawa/compact/issues/634)) and ZKIR
+  (resulting in smaller circuits except for some simple cases that could be
+  further optimized).
+
+- The runtime API is chosen to be a "streaming" one that writes into and reads
+  from a `Uint8Array` buffer, rather than concatenating and slicing
+  `Uint8Array`s.  It's intended for the compiler's implementation, but this
+  choice does make hand-written descriptors more delicate.
 
 ## [Toolchain 0.37.100, language 0.29.0, runtime-v1 0.22.100, runtime-v2 0.22.100]
 

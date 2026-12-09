@@ -37,6 +37,8 @@ export type SignatureType =
   | { readonly tag: 'Curve25519Base' }
   | { readonly tag: 'Curve25519Scalar' }
   | { readonly tag: 'Curve25519Point' }
+  /** Only an exported circuit's argument: a `contract T { }` block cannot declare one. */
+  | { readonly tag: 'Accumulator' }
   /** `maxval` is the maximum representable value as a decimal string, not a
    *  width. `Uint<128>` carries 2**128-1, which is not exactly representable
    *  as a JavaScript number. */

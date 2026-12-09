@@ -14,6 +14,8 @@
 // limitations under the License.
 
 import { Result } from 'execa';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
     Arguments,
@@ -30,7 +32,19 @@ import {
 } from '@';
 
 const CONTRACT_WITH_ERRORS_FILE_PATH = buildPathTo('/errors/multiSource.compact');
-const CONTRACT_NO_ERRORS = buildPathTo('/adt/exports/counter.compact');
+// A contract with no errors, written here so these smoke tests do not depend on examples/.
+const CONTRACT_NO_ERRORS = path.join(createTempFolder(), 'counter.compact');
+fs.writeFileSync(
+    CONTRACT_NO_ERRORS,
+    `import CompactStandardLibrary;
+
+export ledger c: Counter;
+
+export circuit increment(amount: Uint<16>): [] {
+  c.increment(disclose(amount));
+}
+`,
+);
 
 function matchError(): string {
     if (isMacOS()) {

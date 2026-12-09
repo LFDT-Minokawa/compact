@@ -1667,14 +1667,7 @@ to get the analysis to iterate many times over the same circuit.
 
 This pass drops `disclose`.
 
-### expand-serialize (Lnodisclose -> Lnoserialize)
-
-This pass serializes the payload of a `emit` expression and
-drops the `serialize` and `deserialize` forms and inlines the
-body of instantiated circuits for `serialize` and `deserialize`.
-
-
-### lower-emit (Lnoserialize -> Lloweredemit)
+### lower-emit (Lnodisclose -> Lloweredemit)
 
 This pass generates the vm-code instructions for emitting an event.
 
@@ -1689,7 +1682,8 @@ by Compactc. For contract `C`, this file contains the following in this order:
   within `C`, whether, `C` actually calls them or not,
 - the ledger layout of `C`, listing every ledger field (both exported and
   non-exported) with its name, path index, export status, storage kind
-  (Cell, Counter, Map, Set, List, MerkleTree, HistoricMerkleTree), and
+  (Cell, Counter, Map, Set, NumberedSet, List, MerkleTree,
+  HistoricMerkleTree), and
   fully-resolved type tree. Non-exported fields are included because the
   full layout is required to navigate the on-chain state tree.
 
