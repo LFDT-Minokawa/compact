@@ -66,10 +66,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `compact format` and `compact fixup` process each file once, however many
   times it is named: given twice, given along with a directory holding it, or
-  reached through a link. Each file was given to its own process, so a file
-  named twice had two processes rewriting it at once, and one could read it
-  half-written and fail -- or, if what it read still parsed, write back a
-  truncated file.
+  named both directly and through a symbolic link. Each name was given to its
+  own process, so a file named twice had two processes rewriting it at once,
+  and one could read it half-written and fail -- or, if what it read still
+  parsed, write back a truncated file.
+- `compact format` and `compact fixup` write a file named through a symbolic
+  link to the link's target, and leave the link in place. They replaced the
+  link with a regular file holding the result, so the target was left as it
+  was.
 
 ## [Compact tools 0.5.3]
 

@@ -232,7 +232,7 @@ fn test_sc34_update_latest_format_verbose_same_file_twice() {
             "--verbose",
         ],
         None,
-        // formatted once: two processes rewriting the file at once could read it half-written
+        // Named twice but formatted once, so no two processes rewrite it at once.
         Some("./output/format/std_format_verbose_one_file.txt"),
         None,
         &[

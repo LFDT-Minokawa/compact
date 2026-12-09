@@ -34,8 +34,9 @@ pub enum FormatStatus {
 pub async fn format_file(
     bin: &Path,
     check: bool,
-    path: PathBuf,
+    file: FileToProcess,
 ) -> Result<(PathBuf, &'static str, FormatStatus)> {
+    let FileToProcess { path, destination } = file;
     let original_file = tokio::fs::read_to_string(&path)
         .await
         .context("reading original source file for comparison")?;
@@ -43,7 +44,7 @@ pub async fn format_file(
     let args = if check {
         vec![&path]
     } else {
-        vec![&path, &path]
+        vec![&path, &destination]
     };
 
     let mut cmd = tokio::process::Command::new(bin);
@@ -63,7 +64,7 @@ pub async fn format_file(
     let formatted_output = if check {
         String::from_utf8(output.stdout).context("reading formatter output")?
     } else {
-        tokio::fs::read_to_string(&path)
+        tokio::fs::read_to_string(&destination)
             .await
             .context("reading source file after format")?
     };
@@ -80,9 +81,24 @@ pub async fn format_file(
     }
 }
 
-/// The `.compact` files `paths` name, each once by resolved path, so no two
-/// concurrent processes rewrite the same file; unresolvable paths are kept as given.
-pub fn files_to_process(paths: &[String]) -> Vec<PathBuf> {
+/// A file for format-compact or fixup-compact: read from `path`, as it was named,
+/// so imports are found beside that name, and written to `destination`, the file
+/// that name resolves to.
+///
+/// The backends replace the file they write rather than writing into it, so
+/// writing to a symlink would replace the symlink and leave its target as it was.
+#[derive(Debug, PartialEq)]
+pub struct FileToProcess {
+    pub path: PathBuf,
+    pub destination: PathBuf,
+}
+
+/// The `.compact` files `paths` name, each once, so no two concurrent processes
+/// rewrite the same file. Names match when they resolve to the same path, and the
+/// first name given is the one read; a path that cannot be resolved matches only
+/// itself and is written in place. Hard links resolve to different paths, so each
+/// is processed.
+pub fn files_to_process(paths: &[String]) -> Vec<FileToProcess> {
     let mut seen = HashSet::new();
     let mut files = Vec::new();
 
@@ -94,10 +110,13 @@ pub fn files_to_process(paths: &[String]) -> Vec<PathBuf> {
         };
 
         for file in found {
-            let resolved = std::fs::canonicalize(&file).unwrap_or_else(|_| file.clone());
+            let destination = std::fs::canonicalize(&file).unwrap_or_else(|_| file.clone());
 
-            if seen.insert(resolved) {
-                files.push(file);
+            if seen.insert(destination.clone()) {
+                files.push(FileToProcess {
+                    path: file,
+                    destination,
+                });
             }
         }
     }
@@ -155,11 +174,19 @@ pub fn diff_file(original: &str, formatted: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::files_to_process;
-    use std::path::PathBuf;
+    use super::{FileToProcess, files_to_process};
+    use std::path::{Path, PathBuf};
 
-    fn arg(path: &std::path::Path) -> String {
+    fn arg(path: &Path) -> String {
         path.display().to_string()
+    }
+
+    /// Read from `path` and written to the file it resolves to.
+    fn named(path: &Path) -> FileToProcess {
+        FileToProcess {
+            path: path.to_path_buf(),
+            destination: std::fs::canonicalize(path).expect("resolve"),
+        }
     }
 
     #[test]
@@ -168,7 +195,10 @@ mod tests {
         let file = dir.path().join("a.compact");
         std::fs::write(&file, "").expect("write");
 
-        assert_eq!(files_to_process(&[arg(&file), arg(&file)]), vec![file]);
+        assert_eq!(
+            files_to_process(&[arg(&file), arg(&file)]),
+            vec![named(&file)]
+        );
     }
 
     #[test]
@@ -177,7 +207,10 @@ mod tests {
         let file = dir.path().join("a.compact");
         std::fs::write(&file, "").expect("write");
 
-        assert_eq!(files_to_process(&[arg(&file), arg(dir.path())]), vec![file]);
+        assert_eq!(
+            files_to_process(&[arg(&file), arg(dir.path())]),
+            vec![named(&file)]
+        );
     }
 
     #[test]
@@ -190,21 +223,118 @@ mod tests {
         std::fs::write(&top, "").expect("write");
         std::fs::write(&nested, "").expect("write");
 
-        let mut files = files_to_process(&[arg(dir.path()), arg(&sub)]);
+        let mut files: Vec<PathBuf> = files_to_process(&[arg(dir.path()), arg(&sub)])
+            .into_iter()
+            .map(|file| file.path)
+            .collect();
         files.sort();
         assert_eq!(files, vec![top, nested]);
     }
 
     #[cfg(unix)]
     #[test]
-    fn a_file_reached_through_a_link_is_processed_once() {
+    fn a_file_named_directly_and_through_a_link_is_processed_once() {
         let dir = tempfile::tempdir().expect("temporary directory");
         let file = dir.path().join("a.compact");
         let link = dir.path().join("link.compact");
         std::fs::write(&file, "").expect("write");
         std::os::unix::fs::symlink(&file, &link).expect("symlink");
 
-        assert_eq!(files_to_process(&[arg(&file), arg(&link)]), vec![file]);
+        assert_eq!(
+            files_to_process(&[arg(&file), arg(&link)]),
+            vec![named(&file)]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_read_as_named_and_written_to_its_target() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let target_dir = dir.path().join("elsewhere");
+        std::fs::create_dir(&target_dir).expect("mkdir");
+        let file = target_dir.join("a.compact");
+        let link = dir.path().join("link.compact");
+        std::fs::write(&file, "").expect("write");
+        std::os::unix::fs::symlink(&file, &link).expect("symlink");
+
+        assert_eq!(
+            files_to_process(&[arg(&link), arg(&file)]),
+            vec![FileToProcess {
+                path: link,
+                destination: std::fs::canonicalize(&file).expect("resolve"),
+            }]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn two_links_to_one_file_write_it_once() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let file = dir.path().join("a.compact");
+        let first = dir.path().join("first.compact");
+        let second = dir.path().join("second.compact");
+        std::fs::write(&file, "").expect("write");
+        std::os::unix::fs::symlink(&file, &first).expect("symlink");
+        std::os::unix::fs::symlink(&file, &second).expect("symlink");
+
+        assert_eq!(
+            files_to_process(&[arg(&first), arg(&second)]),
+            vec![FileToProcess {
+                path: first,
+                destination: std::fs::canonicalize(&file).expect("resolve"),
+            }]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_reached_through_a_linked_directory_is_processed_once() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let real = dir.path().join("real");
+        let linked = dir.path().join("linked");
+        std::fs::create_dir(&real).expect("mkdir");
+        std::os::unix::fs::symlink(&real, &linked).expect("symlink");
+        let file = real.join("a.compact");
+        std::fs::write(&file, "").expect("write");
+
+        assert_eq!(
+            files_to_process(&[arg(&linked.join("a.compact")), arg(&file)]),
+            vec![named(&linked.join("a.compact"))]
+        );
+    }
+
+    #[test]
+    fn hard_links_are_processed_separately() {
+        // The backends replace the file they write, so rewriting one name leaves the other.
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let file = dir.path().join("a.compact");
+        let link = dir.path().join("link.compact");
+        std::fs::write(&file, "").expect("write");
+        std::fs::hard_link(&file, &link).expect("hard link");
+
+        assert_eq!(
+            files_to_process(&[arg(&file), arg(&link)]),
+            vec![named(&file), named(&link)]
+        );
+    }
+
+    #[test]
+    fn a_file_named_by_relative_and_absolute_paths_is_processed_once() {
+        // Created under the working directory so it has a relative path; changing the
+        // working directory would affect the other tests running alongside.
+        let cwd = std::env::current_dir().expect("working directory");
+        let dir = tempfile::tempdir_in(&cwd).expect("temporary directory");
+        let absolute = dir.path().join("a.compact");
+        assert!(absolute.is_absolute());
+        std::fs::write(&absolute, "").expect("write");
+        let relative = PathBuf::from(".")
+            .join(dir.path().file_name().expect("directory name"))
+            .join("a.compact");
+
+        assert_eq!(
+            files_to_process(&[arg(&relative), arg(&absolute)]),
+            vec![named(&relative)]
+        );
     }
 
     #[test]
@@ -214,7 +344,10 @@ mod tests {
 
         assert_eq!(
             files_to_process(&[arg(&missing), arg(&missing)]),
-            vec![PathBuf::from(&missing)]
+            vec![FileToProcess {
+                path: missing.clone(),
+                destination: missing,
+            }]
         );
     }
 }
