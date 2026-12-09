@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,23 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module T {
-  module T1 {
-    export witness test2(a: Field): Field;
-  }
-  
-  import { test2 } from T1;
-  export { test2 };
-}
+import { defineCompileTest } from '@test/compact-test';
 
-import { test2 } from T;
-
-circuit test(): Field {
-   const a = test2(1 as Field);
-   return a;
-}
-
-export circuit test1(a: Field): Field {
-   const a = disclose(test2(1 as Field));
-   return a;
-}
+export default defineCompileTest(import.meta.url);

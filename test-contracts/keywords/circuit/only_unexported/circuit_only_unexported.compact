@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,14 +13,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export ledger vara: Field;
+ledger hidden: Field;
 
-circuit test(a: Field): [] {
-   vara = a;
-   return [];
+circuit no_ledger(): [] {
 }
 
-export circuit test1(b: Field): [] {
-   const a = b;
-   return [];
+circuit reads_hidden(a: Field): Field {
+  return hidden + disclose(a);
+}
+
+// A contract whose circuits are all unexported has an empty circuit interface and
+// no ZKIR, whether or not those circuits touch the ledger. An uncalled circuit marked
+// pure is not rejected for writing the ledger (PM-19252).
+pure circuit writes_hidden(a: Field): [] {
+  hidden = disclose(a);
 }

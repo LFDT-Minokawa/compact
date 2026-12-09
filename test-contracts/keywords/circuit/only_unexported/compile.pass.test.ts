@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,9 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export ledger vara: Field;
+import { defineCompileTest } from '@test/compact-test';
 
-circuit test(a: Field): [] {
-   const b = vara + a;
-   return [];
-}
+export default defineCompileTest(import.meta.url);
