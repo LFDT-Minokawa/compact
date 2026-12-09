@@ -7,29 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Toolchain 0.37.104, language 0.29.102, runtime-v1 0.22.101, runtime-v2 0.22.103]
 
+### Changed
+
+- When compiling for ledger 10 (`--feature-ledger-10`), `sendShielded`,
+  `mergeCoin` and `createZswapInput` take `ShieldedCoinInfo` where they took
+  `QualifiedShieldedCoinInfo`, because a contract compiled for ledger 10 holds
+  and spends its coins as `ShieldedCoinInfo`. A coin passed to them may have
+  been created by an earlier transaction or by this one. This is a breaking
+  change: a contract that passes them a `QualifiedShieldedCoinInfo` no longer
+  compiles for ledger 10.
+- `@midnightntwrk/compact-runtime-v2`: `createZswapInput` takes an
+  `EncodedShieldedCoinInfo`, and `ZswapLocalState.inputs` holds
+  `ShieldedCoinInfo`s.
+
 ### Removed
 
-- For ledger 10 only (`--feature-ledger-10`): `QualifiedShieldedCoinInfo`,
-  `sendImmediateShielded`, `mergeCoinImmediate`, and the ledger operations
-  `writeCoin` (`Cell`), `insertCoin` (`Set`, `NumberedSet`, `Map`) and
-  `pushFrontCoin` (`List`). A contract compiled for ledger 10 holds and spends coins as
-  `ShieldedCoinInfo`; `sendShielded`, `mergeCoin` and `createZswapInput` take
-  one, settled or created in this transaction. These removals enable contract
-  authors to treat coins like any other Compact values and allows essentially
-  arbitrary send and receive patterns regardless of whether coins were created
-  in the current transaction or previous transactions. The removed operations stored
-  the coin's commitment-tree position in ledger state, but the client cannot
-  know that position before the transaction lands, so reading such a cell in
-  the transaction that wrote it failed transcript replay; the ledger never read
-  the position, and on ledger 10 the transaction builder finds a contract-owned
-  coin's leaf by its commitment. Needs a `midnight-js` that resolves settled
-  contract inputs by commitment. Compiling for ledger 9 is unchanged.
-- `@midnightntwrk/compact-runtime-v2`: `EncodedQualifiedShieldedCoinInfo` and
-  the `QualifiedShieldedCoinInfo` encode/decode re-exports; `createZswapInput`
-  takes an `EncodedShieldedCoinInfo` and `ZswapLocalState.inputs` holds
-  `ShieldedCoinInfo`s. `ZswapLocalState.currentIndex` and `hasCoinCommitment`
-  are gone with them: they maintained the client's commitment-to-ordinal map
-  for the removed ledger operations, and nothing reads it now.
+- When compiling for ledger 10 (`--feature-ledger-10`),
+  `QualifiedShieldedCoinInfo`, `sendImmediateShielded`, `mergeCoinImmediate`,
+  and the ledger operations `writeCoin` (`Cell`), `insertCoin` (`Set`,
+  `NumberedSet`, `Map`) and `pushFrontCoin` (`List`) have been removed. These
+  removals enable contract authors to treat coins like any other Compact values
+  and allow essentially arbitrary send and receive patterns regardless of
+  whether coins were created in the current transaction or previous
+  transactions. The removed operations stored the coin's commitment-tree
+  position in ledger state, but the client cannot know that position before the
+  transaction lands, so reading such a cell in the transaction that wrote it
+  failed transcript replay; the ledger never read the position, and on ledger 10
+  the transaction builder finds a contract-owned coin's leaf by its commitment.
+  Needs a `midnight-js` that resolves settled contract inputs by commitment.
+  Compiling for ledger 9 is unchanged.
+
+  To migrate a contract to ledger 10, hold its coins as `ShieldedCoinInfo`
+  rather than `QualifiedShieldedCoinInfo`, and use `sendShielded` instead of
+  `sendImmediateShielded`, `mergeCoin` instead of `mergeCoinImmediate`, and
+  `write`, `insert` and `pushFront`, without the recipient argument, instead of
+  the `*Coin` operations.
+- `@midnightntwrk/compact-runtime-v2`: `EncodedQualifiedShieldedCoinInfo`, the
+  `QualifiedShieldedCoinInfo` encode/decode re-exports,
+  `ZswapLocalState.currentIndex` and `hasCoinCommitment` have been removed. The
+  last two maintained the client's commitment-to-ordinal map for the removed
+  ledger operations, and nothing reads it now.
   `@midnightntwrk/compact-runtime-v1` is unchanged.
 
 ### Internal notes
