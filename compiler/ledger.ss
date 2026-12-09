@@ -339,12 +339,13 @@
                  (if adt
                      (let-values ([(adt-name adt-formal* doc-string clause*) (apply values adt)])
                        (let* ([clause* (sort clause<? (expand-when clause*))]
-                              [read-op* (if kernel? '() (read-ops clause*))])
+                              [read-op* (if kernel? '() (read-ops clause*))]
+                              [read-getter? (and (memq 'read read-op*) (not (has-js-only? clause*)))])
                          (map (lambda (clause)
                                 (cons clause
                                       (with-output-to-string
                                         (lambda ()
-                                          (emit-adt-clause adt-formal* clause read-op* ledger-type*)))))
+                                          (emit-adt-clause adt-formal* clause read-op* read-getter? ledger-type*)))))
                               clause*)))
                      '()))
                (define (in? entry entry*)
@@ -362,6 +363,16 @@
                                 entry9*)
                            (map (lambda (entry) (cons entry (and adt9 ledger-10-only)))
                                 (remp (lambda (entry) (in? entry entry9*)) entry10*)))))))
+             ;; Mirrors print-typescript's read-getter?: a field whose ADT has a read
+             ;; operation is exposed in TypeScript as a getter for that operation
+             ;; alone, unless the ADT also has JS-only operations, which would then
+             ;; be unreachable.
+             (define (has-js-only? clause*)
+               (ormap (lambda (clause)
+                        (syntax-case clause (function js-only)
+                          [(when (expr ...) (function js-only . stuff)) #t]
+                          [else #f]))
+                      clause*))
              (define (read-ops clause*)
                (let ([op* (fold-left
                             (lambda (op* clause)
@@ -385,7 +396,7 @@
                                 [else (syntax-error clause)]))
                             '()
                             clause*)])
-                 (if (memq 'read op*)
+                 (if (and (memq 'read op*) (not (has-js-only? clause*)))
                      (list 'read)
                      op*)))
              ;; Ensure a blank line between formatted markdown text lines.
@@ -399,7 +410,7 @@
                     (printf "```~a\n" language)
                     (let () body1 body2 ...)
                     (printf "\n```\n\n"))]))
-             (define (emit-adt-clause adt-formal* clause read-op* ledger-type*)
+             (define (emit-adt-clause adt-formal* clause read-op* read-getter? ledger-type*)
                (define (expand-type x)
                  (define (handle-ledger-type id args)
                    (let ([ledger-type (assq (syntax->datum id) ledger-type*)])
@@ -492,7 +503,7 @@
                  (when cond-str
                    (paragraph "**~a**" cond-str))
                  (when (memq op-name read-op*)
-                   (if (eq? op-name 'read)
+                   (if (and (eq? op-name 'read) read-getter?)
                        (paragraph "*available from Typescript as a getter on the ledger field*")
                        (paragraph "*available from Typescript as `~a(~{~a~^, ~}): ~a`*"
                          (to-camel-case op-name #f)

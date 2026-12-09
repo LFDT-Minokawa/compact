@@ -13,6 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 const testFiles = ["**/*.test.ts", "test.ts"];
@@ -31,14 +32,24 @@ const ledger10 = process.env.COMPACT_TARGET === 'ledger-10';
 
 export default defineConfig({
   resolve: {
-    alias: ledger10
-      ? {
-          '@midnightntwrk/compact-runtime-v1': '@midnightntwrk/compact-runtime-v2',
-          '@midnightntwrk/onchain-runtime-v4': '@midnightntwrk/onchain-runtime-v5',
-        }
-      : {},
+    alias: {
+      // One zkir-v4 for test-center and compact-runtime-v2 alike, so
+      // stub-inner-proof-check.ts mocks the copy compact-runtime-v2 uses too.
+      '@midnightntwrk/zkir-v4': fileURLToPath(
+        new URL('./node_modules/@midnightntwrk/zkir-v4/midnight_zkir_wasm_fs.js', import.meta.url),
+      ),
+      ...(ledger10
+        ? {
+            '@midnightntwrk/compact-runtime-v1': '@midnightntwrk/compact-runtime-v2',
+            '@midnightntwrk/onchain-runtime-v4': '@midnightntwrk/onchain-runtime-v5',
+          }
+        : {}),
+    },
   },
   test: {
+    setupFiles: ['./stub-inner-proof-check.ts'],
+    // Load compact-runtime-v2 through Vite, so its import of zkir-v4 is aliased and mocked.
+    server: { deps: { inline: ['@midnightntwrk/compact-runtime-v2'] } },
     include: testFiles,
     exclude: nonTestFiles,
     typecheck: {

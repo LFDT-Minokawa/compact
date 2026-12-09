@@ -1,34 +1,5 @@
-# Release publish of @midnightntwrk/compact-runtime-v1 or -v2.
-#
-# Purpose
-#   Publish one RELEASE-versioned Compact runtime npm package, the one the `package`
-#   input names: compact-runtime-v1 (ledger 9) or compact-runtime-v2 (ledger 10), from
-#   the directory of its name under runtime/, on the ref the workflow is dispatched
-#   from ("Use workflow from"). It carries the version already committed in its
-#   package.json (e.g. 0.18.0-rc.1) -- NOT a dev-<sha> coordinate and NOT a
-#   development version x.y.10z. The other package is not built, so releasing one
-#   package cannot publish the version the other one happens to carry.
-#   This is the "right names, right place" analogue of dev-publish.yml's
-#   publish-runtime job:
-#
-#     dev-publish.yml  -> WIP builds from any branch: version <base>-dev.<sha>,
-#                         dist-tag `dev`, GitHub Packages only. For downstream folks
-#                         who want to test a work-in-progress. NOT a release.
-#     release-runtime  -> this workflow: the clean committed version, dist-tag
-#                         derived from the prerelease suffix (rc/beta/alpha), to
-#                         GitHub Packages and then to public npmjs.org.
-#
-# Registries
-#   - GitHub Packages of the midnightntwrk organisation (a GitHub Packages scope is
-#     its organisation), with the MIDNIGHTCI_PACKAGES_WRITE token.
-#   - npmjs.org, by npm Trusted Publishing (OIDC), so there is no npm token.
-#     npmjs.org accepts a publish only from the workflow file and environment
-#     registered for the package: THIS file with environment `npm-publish-stable`,
-#     dispatched directly (a reusable-workflow call would be checked against its
-#     caller). A publisher can only be registered for a package that exists, so a
-#     new package is published to npmjs.org once by hand first.
-#   The packages do not pass through midnight-ntwrk/artifacts, whose promotion
-#   workflow reads the @midnight-ntwrk scope only.
+# Build the selected runtime on the dispatch ref and publish its release version to GitHub Packages.
+# The artifacts workflow promotes the same tarball to public npm.
 name: Release publish of compact-runtime
 
 on:
@@ -53,18 +24,13 @@ jobs:
   publish-runtime:
     name: Publish ${{ inputs.package }}
     runs-on: ubuntu-latest
-    # The organisation-wide environment for npm Trusted Publishing.
+    # Keep release approval on the producer before uploading the tarball.
     environment: npm-publish-stable
     env:
       PACKAGE: ${{ inputs.package }}
-    # GitHub Packages takes the MIDNIGHTCI_PACKAGES_WRITE PAT, so GITHUB_TOKEN's
-    # packages scope is not used; id-token is what npm exchanges with npmjs.org.
     permissions:
       contents: read
-      id-token: write
     steps:
-      # No `ref`: the commit built is the one the workflow was dispatched from, which is
-      # the commit npm's provenance names for the package.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -73,8 +39,6 @@ jobs:
         with:
           attic_token: ${{ secrets.ATTIC_CACHE_TOKEN }}
 
-      # Trusted Publishing needs npm >= 11.5.1, which Node 24 bundles and the Node in
-      # .nvmrc does not. nix builds the package, so this Node only runs npm.
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -117,12 +81,12 @@ jobs:
               echo "::error::refusing to release a dev/build-metadata version '${VERSION}'; use dev-publish.yml for WIP builds"; exit 1 ;;
           esac
           # A development version is x.y.10z (RELEASING.md section 6), so a patch number
-          # of 100 or more is refused: no later step checks the version before npmjs.org.
+          # of 100 or more is refused here. The artifacts workflow checks again before public promotion.
           if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.([0-9]+) ]] && (( 10#${BASH_REMATCH[1]} >= 100 )); then
             echo "::error::refusing to release the development version '${VERSION}' of ${PACKAGE}; a release version is shaped x.y.0 (RELEASING.md section 6)"; exit 1
           fi
 
-          # The npm dist-tag follows the prerelease suffix, on both registries.
+          # Choose the GitHub Packages dist-tag. Keep this mapping in sync with artifacts/push-npm-package.yml.
           # Stable -> latest, which the publish steps leave npm to apply.
           case "$VERSION" in
             *-rc.*)    TAG=rc ;;
@@ -142,7 +106,6 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
-      # GitHub Packages first: a version there can be deleted, one on npmjs.org cannot.
       - name: Publish to GitHub Packages
         working-directory: stage
         env:
@@ -166,27 +129,12 @@ jobs:
             echo "Published ${NAME}@${VERSION} (dist-tag ${TAG}) to GitHub Packages"
           fi
 
-      - name: Publish to npmjs.org
-        working-directory: stage
+      - name: Record public npm promotion inputs
         env:
           VERSION: ${{ steps.stage.outputs.version }}
-          TAG: ${{ steps.stage.outputs.tag }}
         run: |
-          set -euo pipefail
-          NAME="@midnightntwrk/${PACKAGE}"
-          # setup-node mapped the scope to GitHub Packages, and npm takes a scoped
-          # package's registry from that mapping over --registry, so both are given.
-          NPMJS=(--registry https://registry.npmjs.org/ "--@midnightntwrk:registry=https://registry.npmjs.org/")
-          if npm view "${NAME}@${VERSION}" version "${NPMJS[@]}" >/dev/null 2>&1; then
-            echo "::notice::${NAME}@${VERSION} already on npmjs.org; skipping."
-            exit 0
-          fi
-          if ! npm view "${NAME}" name "${NPMJS[@]}" >/dev/null 2>&1; then
-            echo "::error::${NAME} does not exist on npmjs.org yet. Publish it there once by hand and register this workflow as its trusted publisher, then re-run."
-            exit 1
-          fi
-          # No token is configured for npmjs.org, so npm exchanges the job's id-token.
-          # No --tag for a stable version, as for GitHub Packages.
-          if [ "$TAG" = latest ]; then TAG_ARGS=(); else TAG_ARGS=(--tag "$TAG"); fi
-          npm publish --ignore-scripts --access public "${TAG_ARGS[@]}" "${NPMJS[@]}"
-          echo "Published ${NAME}@${VERSION} (dist-tag ${TAG}) to npmjs.org"
+          {
+            echo "GitHub Packages release: \`@midnightntwrk/${PACKAGE}@${VERSION}\`"
+            echo "Send SRE this command to promote the release from [midnight-ntwrk/artifacts](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml):"
+            echo "\`gh workflow run push-npm-package.yml -R midnight-ntwrk/artifacts -f library=${PACKAGE} -f version=${VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

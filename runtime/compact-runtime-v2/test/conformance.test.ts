@@ -86,7 +86,7 @@ const MAX_U128 = '340282366920938463463374607431768211455';
 const MAX_U128_LESS_ONE = '340282366920938463463374607431768211454';
 
 describe('signatureTypesEqual: scalars', () => {
-  const scalars: readonly SignatureType[] = [BOOL, FIELD, ...CURVE_TYPES];
+  const scalars: readonly SignatureType[] = [BOOL, FIELD, ...CURVE_TYPES, { tag: 'Accumulator' }];
 
   test('every scalar equals itself', () => {
     for (const s of scalars) {

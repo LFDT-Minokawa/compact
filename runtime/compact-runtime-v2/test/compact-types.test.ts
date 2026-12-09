@@ -126,6 +126,14 @@ const REGISTRY: Readonly<Record<string, readonly Case[]>> = {
     sample('Vector<2, Secp256k1Scalar>', new runtime.CompactTypeVector(2, runtime.CompactTypeSecp256k1Scalar), [1n, 2n]),
   ],
   CompactTypeJubjubPoint: [sample('JubjubPoint', runtime.CompactTypeJubjubPoint, { x: 11n, y: 22n })],
+  // Only an accumulator a witness supplies has a value; the circuit computes the rest.
+  CompactTypeAccumulator: [
+    sample(
+      'Accumulator (supplied)',
+      runtime.CompactTypeAccumulator,
+      runtime.Accumulator.fromPublicInputs(Array.from({ length: runtime.ACCUMULATOR_PUBLIC_INPUTS }, (_, i) => BigInt(i + 1))),
+    ),
+  ],
   CompactTypeSecp256k1Base: [
     sample('Secp256k1Base', runtime.CompactTypeSecp256k1Base, SECP256K1_G.x),
     sample('Secp256k1Base (zero)', runtime.CompactTypeSecp256k1Base, 0n),
@@ -422,5 +430,47 @@ describe('opaque strings', () => {
     const stored = new Uint8Array(bytes);
     const decoded = runtime.CompactTypeOpaqueString.fromValue([stored]);
     expect(runtime.CompactTypeOpaqueString.toValue(decoded)).toStrictEqual([stored]);
+  });
+});
+
+describe('raw serialization', () => {
+  function roundTrip<A>(rt: runtime.CompactType<A>, value: A, size: number): void {
+    expect(rt.rawSerializedSize).toBe(size);
+    const buffer = new Uint8Array(size);
+    rt.serializeRaw(value, buffer, 0);
+    expect(rt.deserializeRaw(buffer, 0)).toEqual(value);
+  }
+
+  test('Merkle tree descriptors round-trip', () => {
+    const digest = { field: 12345n };
+    const entry = { sibling: digest, goes_left: true };
+    roundTrip(runtime.CompactTypeMerkleTreeDigest, digest, 32);
+    roundTrip(runtime.CompactTypeMerkleTreePathEntry, entry, 33);
+    roundTrip(
+      new runtime.CompactTypeMerkleTreePath(2, runtime.CompactTypeField),
+      { leaf: 7n, path: [entry, { sibling: { field: 0n }, goes_left: false }] },
+      32 + 2 * 33,
+    );
+  });
+
+  function notSerializable<A>(rt: runtime.CompactType<A>, value: A): void {
+    expect(() => rt.rawSerializedSize).toThrow(runtime.CompactError);
+    expect(() => rt.serializeRaw(value, new Uint8Array(128), 0)).toThrow(runtime.CompactError);
+    expect(() => rt.deserializeRaw(new Uint8Array(128), 0)).toThrow(runtime.CompactError);
+  }
+
+  test('point and opaque descriptors are not serializable', () => {
+    notSerializable(runtime.CompactTypeJubjubPoint, { x: 0n, y: 1n });
+    notSerializable(runtime.CompactTypeSecp256k1Point, { x: 0n, y: 0n, identity: true });
+    notSerializable(runtime.CompactTypeSecp256r1Point, { x: 0n, y: 0n, identity: true });
+    notSerializable(runtime.CompactTypeCurve25519Point, { x: 0n, y: 1n });
+    notSerializable(runtime.CompactTypeOpaqueUint8Array, new Uint8Array([1]));
+    notSerializable(runtime.CompactTypeOpaqueString, 'a');
+  });
+
+  test('raw serialization fails when the buffer is too short', () => {
+    expect(() => runtime.CompactTypeField.serializeRaw(1n, new Uint8Array(31), 0)).toThrow(runtime.CompactError);
+    expect(() => runtime.CompactTypeField.deserializeRaw(new Uint8Array(32), 1)).toThrow(runtime.CompactError);
+    expect(() => runtime.CompactTypeBoolean.deserializeRaw(new Uint8Array(1), -1)).toThrow(runtime.CompactError);
   });
 });
