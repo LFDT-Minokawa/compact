@@ -64,6 +64,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   use a release candidate `0.36.0-rc.0` installed beside it survived the clean
   as well.
 
+- `compact format` and `compact fixup` process each file once, however many
+  times it is named: given twice, given along with a directory holding it, or
+  reached through a link. Each file was given to its own process, so a file
+  named twice had two processes rewriting it at once, and one could read it
+  half-written and fail -- or, if what it read still parsed, write back a
+  truncated file.
+
 ## [Compact tools 0.5.3]
 
 ### Changed
