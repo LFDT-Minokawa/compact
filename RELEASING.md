@@ -370,7 +370,7 @@ Two rules before anything else:
    `nix build .#runtime-v1.forPublish` or `nix build .#runtime-v2.forPublish`, and
    uploads the result to GitHub Packages. Send SRE the successful run URL,
    package name, and exact release version shown in the job summary.
-4. Dispatch [Publish to public NPM](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml)
+4. SRE dispatches [Publish to public NPM](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml)
    with that package basename and version. For a new runtime line, request SRE
    onboarding before the first release so the public name and trust are ready.
 5. Check each released package landed on npm:

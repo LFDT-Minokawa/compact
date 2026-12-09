@@ -81,12 +81,12 @@ jobs:
               echo "::error::refusing to release a dev/build-metadata version '${VERSION}'; use dev-publish.yml for WIP builds"; exit 1 ;;
           esac
           # A development version is x.y.10z (RELEASING.md section 6), so a patch number
-          # of 100 or more is refused: no later step checks the version before npmjs.org.
+          # of 100 or more is refused here. The artifacts workflow checks again before public promotion.
           if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.([0-9]+) ]] && (( 10#${BASH_REMATCH[1]} >= 100 )); then
             echo "::error::refusing to release the development version '${VERSION}' of ${PACKAGE}; a release version is shaped x.y.0 (RELEASING.md section 6)"; exit 1
           fi
 
-          # The npm dist-tag follows the prerelease suffix, on both registries.
+          # Choose the GitHub Packages dist-tag. Keep this mapping in sync with artifacts/push-npm-package.yml.
           # Stable -> latest, which the publish steps leave npm to apply.
           case "$VERSION" in
             *-rc.*)    TAG=rc ;;
@@ -135,6 +135,6 @@ jobs:
         run: |
           {
             echo "GitHub Packages release: \`@midnightntwrk/${PACKAGE}@${VERSION}\`"
-            echo "Promote the release from [midnight-ntwrk/artifacts](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml):"
+            echo "Send SRE this command to promote the release from [midnight-ntwrk/artifacts](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml):"
             echo "\`gh workflow run push-npm-package.yml -R midnight-ntwrk/artifacts -f library=${PACKAGE} -f version=${VERSION}\`"
           } >> "$GITHUB_STEP_SUMMARY"
