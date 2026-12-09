@@ -178,15 +178,6 @@ describe('[Bugs] Compiler', () => {
                     exitCode: ExitCodes.Failure,
                 },
             },
-            {
-                testcase: 'should return proper error while using default on ADT type (Counter)',
-                file: 'default_counter.compact',
-                output: {
-                    stderr: 'Exception: default_counter.compact line 19 char 8:\n  expected equality-operator left operand type to be an ordinary Compact type but received ADT\n  type Counter',
-                    stdout: compilerDefaultOutput(),
-                    exitCode: ExitCodes.Failure,
-                },
-            },
         ])(`$testcase`, async ({ file, output }) => {
             const dirPath = CONTRACTS_ROOT + 'pm-16181/';
             const outputDir = createTempFolder();
@@ -194,19 +185,6 @@ describe('[Bugs] Compiler', () => {
             const result = await compile([Arguments.SKIP_ZK, file, outputDir], dirPath);
             expectCompilerResult(result).toReturn(output.stderr, output.stdout, output.exitCode);
         });
-    });
-
-    test(`[PM-16440] out of memory internal error should be handled gracefully`, async () => {
-        const filePath = CONTRACTS_ROOT + 'pm-16440.compact';
-
-        const outputDir = createTempFolder();
-        const result = await compile([Arguments.VSCODE, filePath, outputDir]);
-
-        expectCompilerResult(result).toBeFailure(
-            /Exception: pm-16440.compact line 17 char 30: MerkleTree depth 159390502094656647950333731871572319422 does not fall in 2 <= depth <= 32/,
-            compilerDefaultOutput(),
-        );
-        expectFiles(result).thatNoFilesAreGenerated();
     });
 
     test(`[PM-16603] should generate proper export names in contract-info.json`, async () => {

@@ -88,6 +88,7 @@ const KNOWN_SIGNATURE_TAGS: { readonly [K in SignatureType['tag']]: true } = {
   Curve25519Base: true,
   Curve25519Scalar: true,
   Curve25519Point: true,
+  Accumulator: true,
   Uint: true,
   Bytes: true,
   Opaque: true,
@@ -144,6 +145,7 @@ const firstUnreadableTag = (t: SignatureType): string | undefined => {
     case 'Curve25519Base':
     case 'Curve25519Scalar':
     case 'Curve25519Point':
+    case 'Accumulator':
     case 'Uint':
     case 'Bytes':
     case 'Opaque':
@@ -290,6 +292,7 @@ export function signatureTypesEqual(a: SignatureType, b: SignatureType): boolean
     case 'Curve25519Base':
     case 'Curve25519Scalar':
     case 'Curve25519Point':
+    case 'Accumulator':
       return b.tag === a.tag;
     case 'Uint':
       return b.tag === 'Uint' && a.maxval === b.maxval;

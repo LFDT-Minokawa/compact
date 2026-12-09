@@ -40,6 +40,8 @@
 
   (include "analysis-passes/infer-types.ss")
 
+  (include "analysis-passes/check-accumulator-usage.ss")
+
   (include "analysis-passes/remove-tundeclared.ss")
 
   (include "analysis-passes/combine-ledger-declarations.ss")
@@ -66,8 +68,6 @@
 
   (include "analysis-passes/remove-disclose.ss")
 
-  (include "analysis-passes/expand-serialize.ss")
-
   (include "analysis-passes/lower-emit.ss")
 
   (define-passes analysis-passes
@@ -85,7 +85,6 @@
     (propagate-ledger-paths           Lwithpaths)
     (track-witness-data               Lwithpaths)
     (remove-disclose                  Lnodisclose)
-    (expand-serialize                 Lnoserialize)
     (lower-emit                       Lloweredemit))
 
   (define-passes fixup-analysis-passes
