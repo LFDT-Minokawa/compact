@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.37.105, language 0.29.103, runtime-v1 0.22.102, runtime-v2 0.22.104]
+
+### Changed
+
+- `serialize` and `deserialize` now produce and accept versioned serialization
+  values.  A serialized value has two version bytes, `[0x0, 0x0]` for
+  serialization format 0.0, followed by the raw serialized representation.
+  `deserialize` fails if the version bytes are not those of the type being
+  deserialized.  Serialized sizes are all two bytes larger, and a call to
+  `serialize<T, N>` or `deserialize<T, N>` where `N` was exactly the old
+  serialized size no longer compiles.  This is a **breaking change**.
+- Event payloads are unchanged.  They remain the raw serialized representation,
+  without version bytes.
+- The runtime's `serialize` and `deserialize` functions take the version bytes
+  as two additional required arguments (major and minor).
+
+### Added
+
+- The runtime exports `serializeRaw` which returns the raw serialized
+  representation of a value in a buffer of exactly its size.  Generated JS code
+  uses it for emitting event payloads.
+
 ## [Toolchain 0.37.104, language 0.29.102, runtime-v1 0.22.101, runtime-v2 0.22.103]
 
 ### Changed

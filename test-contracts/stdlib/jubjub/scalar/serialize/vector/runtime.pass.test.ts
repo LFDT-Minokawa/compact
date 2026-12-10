@@ -32,10 +32,10 @@ export default defineRuntimeTest<typeof Contract>(
 
         const values = [MAX_JUBJUB_SCALAR, 0n, 1n];
         expect((await c.serialize_vector(ctx, values)).result).toEqual(
-            concatBytes(...values.map(le)),
+            concatBytes(Uint8Array.of(0, 0), ...values.map(le)),
         );
 
-        const bytes = concatBytes(le(R + 1n), le(MAX_BYTES32), le(7n));
+        const bytes = concatBytes(Uint8Array.of(0, 0), le(R + 1n), le(MAX_BYTES32), le(7n));
         expect((await c.deserialize_vector(ctx, bytes)).result).toEqual([
             1n,
             MAX_BYTES32 % R,
