@@ -640,12 +640,15 @@
             packages = [
               packages.compactc
               packages.runtime-v1.package
+              packages.runtime-v2.package
               pkgs.yarn
               packages.zkir-v3-bin
               packages.zkir-v4-bin
             ];
 
             COMPACT_RUNTIME_PKG = "${packages.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1";
+            # The ledger 10 runtime, for fixtures compiled with --feature-ledger-10.
+            COMPACT_RUNTIME_V2_PKG = "${packages.runtime-v2.package}/lib/node_modules/@midnightntwrk/compact-runtime-v2";
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
             COMPACT_LIBCRYPTO = libcrypto;
           };
