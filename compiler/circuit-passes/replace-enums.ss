@@ -32,7 +32,21 @@
        [else (assert cannot-happen)])]
     [(cast-from-enum ,src ,[type] ,[type^] ,[expr])
      (nanopass-case (Lnoenums Type) type
-       [(tfield ,src^ ,ftype) `(safe-cast ,src ,type ,type^ ,expr)]
+       [(tfield ,src^ ,ftype)
+        (strict-nanopass-case (Lnoenums Field-Type) ftype
+          [(field-native) `(safe-cast ,src ,type ,type^ ,expr)]
+          [(field-base ,ctype)
+           (strict-nanopass-case (Lnoenums Curve-Type) ctype
+             [(curve-curve25519) (assert cannot-happen)]
+             [(curve-jubjub) (assert cannot-happen)]
+             [(curve-secp256k1) (assert cannot-happen)]
+             [(curve-secp256r1) (assert cannot-happen)])]
+          [(field-scalar ,ctype)
+           (strict-nanopass-case (Lnoenums Curve-Type) ctype
+             [(curve-curve25519) (assert cannot-happen)]
+             [(curve-jubjub) `(cast-to-field ,src ,ftype ,type^ ,expr)]
+             [(curve-secp256k1) (assert cannot-happen)]
+             [(curve-secp256r1) (assert cannot-happen)])])]
        [(tunsigned ,src^ ,nat)
         (let ([maxval (nanopass-case (Lnoenums Type) type^
                         [(tunsigned ,src ,nat) nat]

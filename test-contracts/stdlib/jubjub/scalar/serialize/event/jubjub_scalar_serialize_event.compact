@@ -25,6 +25,6 @@ export circuit emit_entry(entry: Entry): [] {
 }
 
 export circuit decode_entry_event(data: Bytes<288>): Entry {
-  const misc = deserialize<Misc, 288>(data);
+  const misc = deserialize<Misc, 290>(Bytes [0, 0, ...data]);
   return disclose(deserialize<Entry, 256>(misc.payload));
 }

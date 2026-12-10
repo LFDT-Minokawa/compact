@@ -203,8 +203,8 @@
           [(elt-ref ,src ,expr ,elt-name ,nat)
            (none (Typed (list expr) env))]
           [(emit ,src ,type ,len ,expr) (none (Typed (list expr) env))]
-          [(serialize ,src ,len ,type ,expr) (none (Typed (list expr) env))]
-          [(deserialize ,src ,len ,type ,expr) (none (Typed (list expr) env))]
+          [(serialize ,src ,version ,len ,type ,expr) (none (Typed (list expr) env))]
+          [(deserialize ,src ,version ,len ,type ,expr) (none (Typed (list expr) env))]
           [(tuple ,src ,tuple-arg* ...) (none (No-Accumulator* (map tuple-arg-expr tuple-arg*) env "a tuple element"))]
           [(vector ,src ,tuple-arg* ...) (none (No-Accumulator* (map tuple-arg-expr tuple-arg*) env "a vector element"))]
           [(tuple-ref ,src ,expr ,kindex) (none (Typed (list expr) env))]

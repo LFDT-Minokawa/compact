@@ -355,7 +355,11 @@ export function jubjubSchnorrSign<A>(rtType: CompactType<A>, msg: A, signingKey:
  * - `pk`: verifying key (a JubJubPoint / EmbeddedGroupAffine)
  * - `sig`: signature as returned by {@link jubjubSchnorrSign}
  *
- * Returns `true` if the signature is valid (i.e. `s·G == R + c·pk`).
+ * Returns `true` if the signature is valid (i.e. `s·G == R + c·pk`). As in the
+ * standard library's `jubjubSchnorrVerify`, the identity point is not a valid
+ * verifying key: any signature would verify under it.
+ *
+ * Throws a `CompactError` if the coordinates of `pk` are not `bigint`s.
  */
 export function jubjubSchnorrVerify<A>(
   rtType: CompactType<A>,
@@ -363,6 +367,15 @@ export function jubjubSchnorrVerify<A>(
   verifyingKey: JubjubPoint,
   sig: JubjubSchnorrSignature,
 ): boolean {
+  // The identity test compares with `bigint` literals but the calls below also accept numbers and
+  // strings, therefore a key that is not made of `bigint`s is rejected before the test.
+  if (typeof verifyingKey.x !== 'bigint' || typeof verifyingKey.y !== 'bigint') {
+    throw new CompactError('expected JubjubPoint');
+  }
+  if (verifyingKey.x === 0n && verifyingKey.y === 1n) {
+    return false;
+  }
+
   const { announcement, response } = sig;
 
   const challengeAlignment: ocrt.Alignment = [
