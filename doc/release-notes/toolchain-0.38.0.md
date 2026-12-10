@@ -1,6 +1,6 @@
 # Compact toolchain 0.38.0
 
-- **Date:** TBD
+- **Date:** 2026-12-11
 - **Language version:** 0.30.0
 - **Compact runtime versions:** `@midnightntwrk/compact-runtime-v1` 0.23.0 (ledger 9) and `@midnightntwrk/compact-runtime-v2` 0.23.0 (ledger 10)
 - **Environment:** This release works with a Midnight ledger 9 or ledger 10 blockchain (see below).  For the full compatibility matrix, see the [release notes compatibility matrix](https://docs.midnight.network/relnotes/support-matrix).
@@ -119,7 +119,7 @@ The new members of `CompactType` (`rawSerializedSize`, `serializeRaw`, and `dese
 
 ### Compact runtime package renamed
 
-The Compact runtime package `@midnight-ntwrk/compact-runtime` is renamed `@midnightntwrk/compact-runtime-v1`: the scope loses its hyphen, and the name gains `-v1`.  Generated code imports the new name, so a DApp must depend on `@midnightntwrk/compact-runtime-v1` and import from it.  The package is otherwise unchanged, and is still the runtime for ledger 9.  The runtime for ledger 10 is the new package `@midnightntwrk/compact-runtime-v2`.
+The Compact runtime package `@midnight-ntwrk/compact-runtime` is renamed `@midnightntwrk/compact-runtime-v1`: the scope loses its hyphen, and the name gains `-v1`.  Generated code imports the new name, so a DApp must depend on `@midnightntwrk/compact-runtime-v1` and import from it.  This release of it is version 0.23.0, the successor of `@midnight-ntwrk/compact-runtime` 0.22.0, and it is still the runtime for ledger 9; its other changes in this release are described under Serialization in the Compact runtime.  The runtime for ledger 10 is the new package `@midnightntwrk/compact-runtime-v2` which is also at version 0.23.0.
 
 ## Links and references
 
