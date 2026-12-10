@@ -96,7 +96,7 @@ The compiler enforces rules on the use of these circuits: for example, each accu
 
 `@midnightntwrk/compact-runtime-v2` records the inner proofs a circuit verifies in a new `innerProofs` field of `PartialProofData`, and checks each one when the circuit runs.  Pass `innerProofs` as the last argument of `proofDataIntoSerializedPreimage`: the parameter is optional, so leaving it out type-checks, but proving then fails.
 
-**Proving a circuit that verifies proofs needs a proof server built on ZKIR `4.0.0-rc.2` or later.**  Check with the Midnight ledger release notes or the [release notes compatibility matrix](https://docs.midnight.network/relnotes/support-matrix) for a proof server image that meets this requirement.
+**Proving a circuit that verifies proofs needs version 10.0.0-rc.1 or later of the proof server**, available on Docker Hub as `midnightntwrk/proof-server`.
 
 A contract that imports `CompactStandardLibrary` and defines one of these new names at its top level no longer compiles with `--feature-ledger-10`.  To fix it, rename the contract's own definition, or change the import so that the standard library's name is not brought into scope under that name: import only the names the contract uses (`import { persistentHash } from CompactStandardLibrary;`), rename the standard library's binding (`import { Accumulator as StdAccumulator, persistentHash } from CompactStandardLibrary;`), or import the standard library with a prefix (`import CompactStandardLibrary prefix Std$;`).
 
