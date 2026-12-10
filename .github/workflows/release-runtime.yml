@@ -17,7 +17,7 @@ permissions: {}
 
 concurrency:
   # Do not cancel an in-flight publish.
-  group: release-runtime-${{ github.workflow }}-${{ github.ref }}-${{ inputs.package }}
+  group: release-runtime-${{ github.workflow }}-${{ inputs.package }}
   cancel-in-progress: false
 
 jobs:
@@ -26,8 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: npm-publish-stable
     outputs:
-      version: ${{ steps.stage.outputs.version }}
-      tag: ${{ steps.stage.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
     env:
       PACKAGE: ${{ inputs.package }}
     permissions:
@@ -35,11 +35,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Nix with cache
-        uses: ./.github/actions/setup-nix-cache
-        with:
-          attic_token: ${{ secrets.ATTIC_CACHE_TOKEN }}
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -49,12 +44,55 @@ jobs:
           scope: '@midnightntwrk'
           node-version: '24'
 
+      - name: Check the release version in GitHub Packages
+        id: release
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+        run: |
+          set -euo pipefail
+          VERSION="$(jq -er '.version' "runtime/$PACKAGE/package.json")"
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]?)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ || "$VERSION" == *-dev.* ]]; then
+            echo "::error::Expected a release version, got '$VERSION' for $PACKAGE"; exit 1
+          fi
+          case "$VERSION" in
+            *-rc.*) TAG=rc ;;
+            *-beta.*) TAG=beta ;;
+            *-alpha.*) TAG=alpha ;;
+            *-*) TAG=prerelease ;;
+            *) TAG=latest ;;
+          esac
+
+          # A missing package or version needs a build. Auth and transport errors must fail.
+          status="$(curl --silent --show-error --output package-metadata.json --write-out '%{http_code}' \
+            --header "Authorization: Bearer $NODE_AUTH_TOKEN" \
+            "https://npm.pkg.github.com/@midnightntwrk%2f$PACKAGE")"
+          case "$status" in
+            200) exists="$(jq -er --arg version "$VERSION" '.versions | if type == "object" then has($version) | tostring else error("missing versions") end' package-metadata.json)" ;;
+            404) exists=false ;;
+            *) echo "::error::GitHub Packages lookup failed (HTTP $status)"; exit 1 ;;
+          esac
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$exists" == true ]]; then
+            echo "Using the existing @midnightntwrk/$PACKAGE@$VERSION tarball; skipping the build."
+          fi
+
+      - name: Setup Nix with cache
+        if: steps.release.outputs.exists == 'false'
+        uses: ./.github/actions/setup-nix-cache
+        with:
+          attic_token: ${{ secrets.ATTIC_CACHE_TOKEN }}
+
       # The flake package of compact-runtime-vN is runtime-vN.
       - name: Build publishable runtime
+        if: steps.release.outputs.exists == 'false'
         run: nix build ".#${PACKAGE#compact-}.forPublish" -L
 
       - name: Stage the package
-        id: stage
+        if: steps.release.outputs.exists == 'false'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           # `forPublish` emits a publish-ready package *directory* (with the
@@ -71,33 +109,8 @@ jobs:
           rm -rf stage && cp -rL "$PKG_DIR" stage && chmod -R u+w stage
           cd stage
 
-          VERSION="$(node -p "require('./package.json').version")"
-          echo "${PACKAGE} version: ${VERSION}"
-
-          # This is a RELEASE action. Refuse dev/dirty coordinates -- those belong
-          # to dev-publish.yml. Fail loudly rather than silently mis-publishing.
-          case "$VERSION" in
-            "" )
-              echo "::error::the package.json of ${PACKAGE} has no version"; exit 1 ;;
-            *-dev.* | *+* )
-              echo "::error::refusing to release a dev/build-metadata version '${VERSION}'; use dev-publish.yml for WIP builds"; exit 1 ;;
-          esac
-          # A development version is x.y.10z (RELEASING.md section 6), so a patch number
-          # of 100 or more is refused before publishing to either registry.
-          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.([0-9]+) ]] && (( 10#${BASH_REMATCH[1]} >= 100 )); then
-            echo "::error::refusing to release the development version '${VERSION}' of ${PACKAGE}; a release version is shaped x.y.0 (RELEASING.md section 6)"; exit 1
-          fi
-
-          # Use the same dist-tag on both registries.
-          # Stable -> latest, which the publish steps leave npm to apply.
-          case "$VERSION" in
-            *-rc.*)    TAG=rc ;;
-            *-beta.*)  TAG=beta ;;
-            *-alpha.*) TAG=alpha ;;
-            *-*)       TAG=prerelease ;;
-            *)         TAG=latest ;;
-          esac
-          echo "dist-tag: ${TAG}"
+          jq -e --arg name "@midnightntwrk/$PACKAGE" --arg version "$VERSION" \
+            '.name == $name and .version == $version' package.json > /dev/null
 
           # forPublish already built dist/, but the publish package.json keeps a
           # prepare->build lifecycle that recompiles via the Scheme/tsc toolchain
@@ -105,31 +118,17 @@ jobs:
           # needs none of them. `npm pkg` edits package.json without running them.
           npm pkg delete scripts.prepare scripts.prepack scripts.prepublishOnly scripts.build scripts.clean
 
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-
       - name: Publish to GitHub Packages
+        if: steps.release.outputs.exists == 'false'
         working-directory: stage
         env:
           NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
-          VERSION: ${{ steps.stage.outputs.version }}
-          TAG: ${{ steps.stage.outputs.tag }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          NAME="@midnightntwrk/${PACKAGE}"
-          REGISTRY="https://npm.pkg.github.com/"
-          # Registry versions are immutable, so a re-run on the same version would
-          # 409. Skip if this exact version is already published (idempotent).
-          if npm view "${NAME}@${VERSION}" version --registry "$REGISTRY" >/dev/null 2>&1; then
-            echo "::notice::${NAME}@${VERSION} already published to GitHub Packages; skipping."
-          else
-            # An explicit `--tag latest` moves `latest` back when a higher version is
-            # published, so a stable version gets no --tag: npm applies `latest` itself
-            # and refuses to move it back.
-            if [ "$TAG" = latest ]; then TAG_ARGS=(); else TAG_ARGS=(--tag "$TAG"); fi
-            npm publish --ignore-scripts "${TAG_ARGS[@]}" --registry "$REGISTRY"
-            echo "Published ${NAME}@${VERSION} (dist-tag ${TAG}) to GitHub Packages"
-          fi
+          set --
+          if [[ "$TAG" != latest ]]; then set -- --tag "$TAG"; fi
+          npm publish --ignore-scripts "$@" --registry=https://npm.pkg.github.com/
 
   promote-runtime:
     name: Promote ${{ inputs.package }} to public npm

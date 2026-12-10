@@ -365,8 +365,9 @@ Two rules before anything else:
    `npm install` in that package's directory so its lock file matches, and commit.
 3. Run [Release publish of compact-runtime](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml)
    from that branch — choose it under "Use workflow from" — with the package to
-   release, once for each package being released. The run builds the branch it is run
-   from, so there is no other place to name it. It builds that package with
+   release, once for each package being released. The run reads the version from the selected ref. If that exact version is already
+   in GitHub Packages, it skips Nix setup, build, and staging and promotes the existing
+   tarball. For a new version it builds the package with
    `nix build .#runtime-v1.forPublish` or `nix build .#runtime-v2.forPublish`, and
    uploads the result to GitHub Packages, then publishes the registry tarball to
    npm. For a new runtime line, set up the public package and its trust in
