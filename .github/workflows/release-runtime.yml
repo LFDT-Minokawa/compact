@@ -1,5 +1,4 @@
-# Build the selected runtime on the dispatch ref and publish its release version to GitHub Packages.
-# Promote the GitHub Packages tarball to public npm from the same workflow.
+# Publish the selected runtime as a public GitHub Package linked to this repository.
 name: Release publish of compact-runtime
 
 on:
@@ -25,13 +24,11 @@ jobs:
     name: Publish ${{ inputs.package }}
     runs-on: ubuntu-latest
     environment: npm-publish-stable
-    outputs:
-      version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag }}
     env:
       PACKAGE: ${{ inputs.package }}
     permissions:
       contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,13 +38,13 @@ jobs:
         with:
           always-auth: true
           registry-url: https://npm.pkg.github.com/
-          scope: '@midnightntwrk'
+          scope: '@lfdt-minokawa'
           node-version: '24'
 
       - name: Check the release version in GitHub Packages
         id: release
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           VERSION="$(jq -er '.version' "runtime/$PACKAGE/package.json")"
@@ -65,7 +62,7 @@ jobs:
           # A missing package or version needs a build. Auth and transport errors must fail.
           status="$(curl --silent --show-error --output package-metadata.json --write-out '%{http_code}' \
             --header "Authorization: Bearer $NODE_AUTH_TOKEN" \
-            "https://npm.pkg.github.com/@midnightntwrk%2f$PACKAGE")"
+            "https://npm.pkg.github.com/@lfdt-minokawa%2f$PACKAGE")"
           case "$status" in
             200) exists="$(jq -er --arg version "$VERSION" '.versions | if type == "object" then has($version) | tostring else error("missing versions") end' package-metadata.json)" ;;
             404) exists=false ;;
@@ -75,7 +72,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           if [[ "$exists" == true ]]; then
-            echo "Using the existing @midnightntwrk/$PACKAGE@$VERSION tarball; skipping the build."
+            echo "Using the existing @lfdt-minokawa/$PACKAGE@$VERSION tarball; skipping the build."
           fi
 
       - name: Setup Nix with cache
@@ -116,68 +113,36 @@ jobs:
           # prepare->build lifecycle that recompiles via the Scheme/tsc toolchain
           # (absent here). Strip the build scripts outright; a registry tarball
           # needs none of them. `npm pkg` edits package.json without running them.
+          npm pkg set "name=@lfdt-minokawa/$PACKAGE" "repository.type=git" "repository.url=git+https://github.com/LFDT-Minokawa/compact.git"
           npm pkg delete scripts.prepare scripts.prepack scripts.prepublishOnly scripts.build scripts.clean
 
       - name: Publish to GitHub Packages
         if: steps.release.outputs.exists == 'false'
         working-directory: stage
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
           set --
           if [[ "$TAG" != latest ]]; then set -- --tag "$TAG"; fi
-          npm publish --ignore-scripts "$@" --registry=https://npm.pkg.github.com/
+          npm publish --access public --ignore-scripts "$@" --registry=https://npm.pkg.github.com/
 
-  promote-runtime:
-    name: Promote ${{ inputs.package }} to public npm
-    needs: publish-runtime
-    runs-on: ubuntu-latest
-    environment: npm-publish-stable
-    permissions:
-      id-token: write
-    env:
-      PACKAGE: "@midnightntwrk/${{ inputs.package }}"
-      VERSION: ${{ needs.publish-runtime.outputs.version }}
-      TAG: ${{ needs.publish-runtime.outputs.tag }}
-    steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      - name: Download the released tarball from GitHub Packages
+      - name: Verify public package and record release coordinates
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
-          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/compact-source.npmrc
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
-          trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
-          printf '%s\n' '@midnightntwrk:registry=https://npm.pkg.github.com/' \
-            '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
-          npm pack "${PACKAGE}@${VERSION}" --ignore-scripts --json > source.json
-          jq -e --arg name "$PACKAGE" --arg version "$VERSION" \
-            'length == 1 and .[0].name == $name and .[0].version == $version' source.json > /dev/null
-
-      - name: Publish the verified tarball to public npm
-        run: |
-          set -euo pipefail
-          registry=https://registry.npmjs.org/
-          archive="$(jq -er '.[0].filename' source.json)"
-          integrity="$(jq -er '.[0].integrity' source.json)"
-          versions="$(npm view "$PACKAGE" versions --json --registry="$registry")"
-          if jq -e --arg version "$VERSION" 'if type == "array" then index($version) != null else . == $version end' <<<"$versions" > /dev/null; then
-            published="$(npm view "${PACKAGE}@${VERSION}" dist.integrity --registry="$registry")"
-            [[ "$published" == "$integrity" ]] || { echo "::error::Published tarball differs from GitHub Packages"; exit 1; }
-            echo "${PACKAGE}@${VERSION} already matches GitHub Packages"
-          else
-            set --
-            if [[ "$TAG" != latest ]]; then set -- --tag "$TAG"; fi
-            npm publish "./$archive" --ignore-scripts --access public --registry="$registry" "$@"
+          metadata="$(gh api "orgs/LFDT-Minokawa/packages/npm/$PACKAGE")"
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" '.visibility == "public" and .repository.full_name == $repo' <<<"$metadata" > /dev/null; then
+            echo "::error::Check $PACKAGE in LFDT-Minokawa package settings. Link it to $GITHUB_REPOSITORY and set visibility to Public, then rerun."
+            exit 1
           fi
-
-      - name: Record public release
-        run: |
-          echo "Release channel: \`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "Available on npm: [$PACKAGE@$VERSION](https://www.npmjs.com/package/$PACKAGE/v/$VERSION)" >> "$GITHUB_STEP_SUMMARY"
+          spec="@lfdt-minokawa/$PACKAGE@$VERSION"
+          integrity="$(npm view "$spec" dist.integrity --json | jq -er 'select(startswith("sha512-"))')"
+          {
+            echo "Public GitHub Package: [$spec](https://github.com/orgs/LFDT-Minokawa/packages/npm/package/$PACKAGE)"
+            echo "Tarball integrity: \`$integrity\`"
+          } >> "$GITHUB_STEP_SUMMARY"
