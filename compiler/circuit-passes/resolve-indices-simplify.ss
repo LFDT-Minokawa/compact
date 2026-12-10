@@ -621,7 +621,7 @@
                (CTV-unknown no-var-name))])]
     [(cast-from-field ,src ,nat (field-scalar (curve-jubjub)) ,[expr ctv])
      (cond
-       [(ifconstant ctv (lambda (datum) (and (<= datum (max-jubjub-scalar)) datum))) =>
+       [(ifconstant ctv (lambda (datum) (and (<= datum nat) datum))) =>
         (lambda (datum)
           (values `(seq ,src ,expr (quote ,src ,datum))
             ctv))]

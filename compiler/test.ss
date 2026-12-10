@@ -19165,6 +19165,149 @@ groups than for single tests.
     (succeeds)
     )
 
+  (test ; a Boolean value is converted to JubjubScalar with cast-to-field, not safe-cast
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit foo(b: Boolean): JubjubScalar { return b as JubjubScalar; }"
+      )
+    (returns
+      (program
+        (public-ledger-declaration %kernel.0 (Kernel))
+        (circuit %foo.1 ([%b.2 (tboolean)])
+             (tfield (field-scalar (curve-jubjub)))
+          (if %b.2
+              (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 1)
+                1)
+              (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 0)
+                0)))))
+    )
+
+  (test ; a Boolean value cannot be cast to Secp256k1Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Secp256k1Scalar { return b as Secp256k1Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 63" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256k1Scalar")))
+    )
+
+  (test ; a Boolean value cannot be cast to Secp256k1Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Secp256k1Base { return b as Secp256k1Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 61" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256k1Base")))
+    )
+
+  (test ; a Boolean value cannot be cast to Secp256r1Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Secp256r1Scalar { return b as Secp256r1Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 63" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256r1Scalar")))
+    )
+
+  (test ; a Boolean value cannot be cast to Secp256r1Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Secp256r1Base { return b as Secp256r1Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 61" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256r1Base")))
+    )
+
+  (test ; a Boolean value cannot be cast to Curve25519Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Curve25519Scalar { return b as Curve25519Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 64" "cannot cast from type ~a to type ~a" ("Boolean" "Curve25519Scalar")))
+    )
+
+  (test ; a Boolean value cannot be cast to Curve25519Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Curve25519Base { return b as Curve25519Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 62" "cannot cast from type ~a to type ~a" ("Boolean" "Curve25519Base")))
+    )
+
+  (test ; a enum value cannot be cast to Secp256k1Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Secp256k1Scalar { return b as Secp256k1Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 57" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256k1Scalar")))
+    )
+
+  (test ; a enum value cannot be cast to Secp256k1Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Secp256k1Base { return b as Secp256k1Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 55" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256k1Base")))
+    )
+
+  (test ; a enum value cannot be cast to Secp256r1Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Secp256r1Scalar { return b as Secp256r1Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 57" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256r1Scalar")))
+    )
+
+  (test ; a enum value cannot be cast to Secp256r1Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Secp256r1Base { return b as Secp256r1Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 55" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256r1Base")))
+    )
+
+  (test ; a enum value cannot be cast to Curve25519Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Curve25519Scalar { return b as Curve25519Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 58" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Curve25519Scalar")))
+    )
+
+  (test ; a enum value cannot be cast to Curve25519Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Curve25519Base { return b as Curve25519Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 56" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Curve25519Base")))
+    )
+
   (test ; jubjubSchnorrVerify with wrong argument type should fail
     '(
       "import CompactStandardLibrary;"
@@ -41766,6 +41909,22 @@ groups than for single tests.
              (tfield (field-native))
           (safe-cast (tfield (field-native)) (tunsigned 2) %arg.1))))
     )
+
+  (test ; an enum value is converted to JubjubScalar with cast-to-field, not safe-cast
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export circuit baz(arg: E) : JubjubScalar { return arg as JubjubScalar; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration () (constructor () (tuple)))
+        (circuit %baz.1 ([%arg.2 (tunsigned 2)])
+             (tfield (field-scalar (curve-jubjub)))
+          (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 2)
+            %arg.2))))
+    )
 )
 
 (run-tests unroll-loops
@@ -50087,6 +50246,74 @@ groups than for single tests.
           ())))
     )
 
+  (test ; an out-of-range constant JubjubScalar -> Uint cast is preserved
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger u: Uint<8>;"
+      "export circuit set(): [] { u = (true as JubjubScalar) as Uint<0>; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration
+          ((%u.2
+             (0)
+             (__compact_Cell (ty ((abytes 1)) ((tunsigned 255)))))))
+        (circuit %set.3 ()
+             (ty () ())
+          (= 1 %t.0
+             (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 1)
+               1))
+          (= 1 %tmp.4
+             (cast-from-field #f 0 (field-scalar (curve-jubjub)) %t.0))
+          (= 1 () (public-ledger %u.2 (0) write %tmp.4))
+          ())))
+    )
+
+  (test ; an out-of-range constant JubjubScalar -> Uint cast is preserved
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export ledger u: Uint<8>;"
+      "export circuit set(): [] { u = (E.c as JubjubScalar) as Uint<1>; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration
+          ((%u.2
+             (0)
+             (__compact_Cell (ty ((abytes 1)) ((tunsigned 255)))))))
+        (circuit %set.3 ()
+             (ty () ())
+          (= 1 %t.0
+             (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 2)
+               2))
+          (= 1 %tmp.4
+             (cast-from-field #f 1 (field-scalar (curve-jubjub)) %t.0))
+          (= 1 () (public-ledger %u.2 (0) write %tmp.4))
+          ())))
+    )
+
+  (test ; an in-range constant JubjubScalar -> Uint cast is folded
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger u: Uint<8>;"
+      "export circuit set(): [] { u = default<JubjubScalar> as Uint<0>; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration
+          ((%u.1
+             (0)
+             (__compact_Cell (ty ((abytes 1)) ((tunsigned 255)))))))
+        (circuit %set.2 ()
+             (ty () ())
+          (= 1 () (public-ledger %u.1 (0) write 0))
+          ())))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -50606,6 +50833,55 @@ groups than for single tests.
           (= 1 () (public-ledger %forceField.2 (0) write 7))
           (= 1 (%t.5 %t.6) (field->bytes 32 (field-native) %x.0))
           (%t.5 %t.6))))
+    )
+
+  (test ; an unused Field -> Bytes<31> cast can fail and must be kept
+    '(
+      "export ledger out: Field;"
+      "export circuit foo(x: Field): [] {"
+      "  const b = disclose(x) as Bytes<31>;"
+      "  out = disclose(x);"
+      "}"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration
+          ((%out.2
+             (0)
+             (__compact_Cell
+               (ty ((afield)) ((tfield (field-native))))))))
+        (circuit %foo.3 ((argument
+                           (%x.0)
+                           (ty ((afield)) ((tfield (field-native))))))
+             (ty () ())
+          (= 1 (%t.4 %t.5) (field->bytes 31 (field-native) %x.0))
+          (= 1 () (public-ledger %out.2 (0) write %x.0))
+          ())))
+    )
+
+  (test ; an unused Field -> Bytes<32> cast cannot fail and can be discarded
+    '(
+      "export ledger out: Field;"
+      "export circuit foo(x: Field): [] {"
+      "  const b = disclose(x) as Bytes<32>;"
+      "  out = disclose(x);"
+      "}"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration
+          ((%out.1
+             (0)
+             (__compact_Cell
+               (ty ((afield)) ((tfield (field-native))))))))
+        (circuit %foo.2 ((argument
+                           (%x.3)
+                           (ty ((afield)) ((tfield (field-native))))))
+             (ty () ())
+          (= 1 () (public-ledger %out.1 (0) write %x.3))
+          ())))
     )
 
   (test
@@ -56568,6 +56844,34 @@ groups than for single tests.
         "}"))
     )
 
+  (test ; the range check of an unused Field -> Bytes<31> cast is kept
+    '(
+      "ledger impure: Boolean;"
+      "export circuit foo(arg: Field) : [] {"
+      "  impure = true;"
+      "  const b = arg as Bytes<31>;"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%arg.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"copy\", \"output\": \"%t.1\", \"val\": \"%arg.0\" },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%t.1\", \"bits\": 248 }"
+        "  ]"
+        "}"))
+    )
+
   (test
     '(
       "ledger impure: Boolean;"
@@ -58576,6 +58880,75 @@ groups than for single tests.
         "    { \"op\": \"persistent_hash\", \"output\": \"%bytes.1\", \"alignment\": [{ \"tag\": \"atom\", \"value\": { \"length\": 32, \"tag\": \"bytes\" } }, { \"tag\": \"atom\", \"value\": { \"length\": 2, \"tag\": \"bytes\" } }], \"inputs\": [\"0x32\", \"0x31323334353637383930313233343536373839303132333435363738393031\", \"%x.0\"] },"
         "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.2\", \"%t.3\"], \"bytes\": \"%bytes.1\" },"
         "    { \"op\": \"output\", \"vals\": [\"%t.3\", \"%t.2\"] }"
+        "  ]"
+        "}"))
+    )
+
+  (test ; persistentCommit of a value whose type has an anative component
+    '(
+      "import CompactStandardLibrary;"
+      "ledger impure: Boolean;"
+      "export circuit foo(x: JubjubPoint, rand: Bytes<32>): Bytes<32> {"
+      "  impure = true;"
+      "  return persistentCommit<JubjubPoint>(x, rand);"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%x.0\", \"type\": \"Point<Jubjub>\" },"
+        "    { \"name\": \"%rand.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%rand.2\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "    \"Scalar<BLS12-381>\","
+        "    \"Scalar<BLS12-381>\""
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%rand.1\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%rand.2\", \"bits\": 248 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"encode\", \"outputs\": [\"%pt.3\", \"%pt.4\"], \"input\": \"%x.0\" },"
+        "    { \"op\": \"persistent_hash\", \"output\": \"%bytes.5\", \"alignment\": [{ \"tag\": \"atom\", \"value\": { \"length\": 32, \"tag\": \"bytes\" } }, { \"tag\": \"atom\", \"value\": { \"tag\": \"field\" } }, { \"tag\": \"atom\", \"value\": { \"tag\": \"field\" } }], \"inputs\": [\"%rand.1\", \"%rand.2\", \"%pt.3\", \"%pt.4\"] },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.6\", \"%t.7\"], \"bytes\": \"%bytes.5\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.7\", \"%t.6\"] }"
+        "  ]"
+        "}"))
+    )
+
+  (test ; transientCommit of a value whose type has an anative component
+    '(
+      "import CompactStandardLibrary;"
+      "ledger impure: Boolean;"
+      "export circuit foo(x: JubjubPoint, rand: Field): Field {"
+      "  impure = true;"
+      "  return transientCommit<JubjubPoint>(x, rand);"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%x.0\", \"type\": \"Point<Jubjub>\" },"
+        "    { \"name\": \"%rand.1\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "    \"Scalar<BLS12-381>\""
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"encode\", \"outputs\": [\"%pt.2\", \"%pt.3\"], \"input\": \"%x.0\" },"
+        "    { \"op\": \"transient_hash\", \"output\": \"%t.4\", \"inputs\": [\"%rand.1\", \"%pt.2\", \"%pt.3\"] },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.4\"] }"
         "  ]"
         "}"))
     )
@@ -69631,6 +70004,126 @@ groups than for single tests.
         ))
     )
 
+  (test ; persistentCommit of values whose types have anative components
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { a: Field, b: Field, c: JubjubScalar }"
+      "export ledger h: Bytes<32>;"
+      "export circuit point(x: JubjubPoint, rand: Bytes<32>): Bytes<32> {"
+      "  h = disclose(persistentCommit<JubjubPoint>(x, rand));"
+      "  return h;"
+      "}"
+      "export circuit scalar(x: JubjubScalar, rand: Bytes<32>): Bytes<32> {"
+      "  h = disclose(persistentCommit<JubjubScalar>(x, rand));"
+      "  return h;"
+      "}"
+      "export circuit record(x: S, rand: Bytes<32>): Bytes<32> {"
+      "  h = disclose(persistentCommit<S>(x, rand));"
+      "  return h;"
+      "}"
+      "export circuit secp(x: Secp256k1Scalar, rand: Bytes<32>): Bytes<32> {"
+      "  h = disclose(persistentCommit<Secp256k1Scalar>(x, rand));"
+      "  return h;"
+      "}"
+      "export circuit hashPoint(x: JubjubPoint): Bytes<32> {"
+      "  h = disclose(persistentHash<JubjubPoint>(x));"
+      "  return h;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('persistentCommit of anative values', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const r1 = new Uint8Array(32).fill(0xab);"
+        "  const r2 = new Uint8Array(32).fill(0xcd);"
+        "  const p = runtime.ecMulGenerator(7n);"
+        "  const c1 = (await C.circuits.point(Ctxt, p, r1)).result;"
+        "  expect(c1).toEqual(runtime.persistentCommit(runtime.CompactTypeJubjubPoint, p, r1));"
+        "  expect((await C.circuits.point(Ctxt, p, r1)).result).toEqual(c1);"
+        "  expect((await C.circuits.point(Ctxt, p, r2)).result).not.toEqual(c1);"
+        "  expect((await C.circuits.point(Ctxt, runtime.ecMulGenerator(8n), r1)).result).not.toEqual(c1);"
+        "  expect(c1).not.toEqual((await C.circuits.hashPoint(Ctxt, p)).result);"
+        "  expect((await C.circuits.scalar(Ctxt, 3n, r1)).result).not.toEqual((await C.circuits.scalar(Ctxt, 4n, r1)).result);"
+        "  expect((await C.circuits.record(Ctxt, { a: 1n, b: 2n, c: 3n }, r1)).result)"
+        "    .not.toEqual((await C.circuits.record(Ctxt, { a: 1n, b: 2n, c: 4n }, r1)).result);"
+        "  expect((await C.circuits.secp(Ctxt, 3n, r1)).result).not.toEqual((await C.circuits.secp(Ctxt, 4n, r1)).result);"
+        "});"
+        ))
+    )
+
+  (test ; transientHash, transientCommit and hashToCurve of values whose types have anative components
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { a: Field, b: Bytes<32>, c: JubjubScalar, d: Secp256k1Point }"
+      "export ledger f: Field;"
+      "export ledger pt: JubjubPoint;"
+      "export circuit hashPoint(x: JubjubPoint): Field {"
+      "  f = disclose(transientHash<JubjubPoint>(x));"
+      "  return f;"
+      "}"
+      "export circuit commitPoint(x: JubjubPoint, rand: Field): Field {"
+      "  f = disclose(transientCommit<JubjubPoint>(x, rand));"
+      "  return f;"
+      "}"
+      "export circuit curvePoint(x: JubjubPoint): JubjubPoint {"
+      "  pt = disclose(hashToCurve<JubjubPoint>(x));"
+      "  return pt;"
+      "}"
+      "export circuit hashScalar(x: JubjubScalar): Field {"
+      "  f = disclose(transientHash<JubjubScalar>(x));"
+      "  return f;"
+      "}"
+      "export circuit commitSecp(x: Secp256k1Scalar, rand: Field): Field {"
+      "  f = disclose(transientCommit<Secp256k1Scalar>(x, rand));"
+      "  return f;"
+      "}"
+      "export circuit hashRecord(x: S): Field {"
+      "  f = disclose(transientHash<S>(x));"
+      "  return f;"
+      "}"
+      "export circuit commitRecord(x: S, rand: Field): Field {"
+      "  f = disclose(transientCommit<S>(x, rand));"
+      "  return f;"
+      "}"
+      "export circuit curveRecord(x: S): JubjubPoint {"
+      "  pt = disclose(hashToCurve<S>(x));"
+      "  return pt;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('transient hashes of anative values', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const p = runtime.ecMulGenerator(7n);"
+        "  const q = runtime.ecMulGenerator(8n);"
+        "  // A value with bytes in both limbs of its encoding."
+        "  const s = 2n ** 255n + 0x123456789abcdefn;"
+        "  const d = runtime.secp256k1MulGenerator(7n);"
+        "  const rec = (c: bigint) => ({ a: 1n, b: new Uint8Array(32).fill(3), c, d });"
+        "  expect((await C.circuits.hashPoint(Ctxt, p)).result)"
+        "    .toEqual(runtime.transientHash(runtime.CompactTypeJubjubPoint, p));"
+        "  expect((await C.circuits.hashPoint(Ctxt, q)).result)"
+        "    .toEqual(runtime.transientHash(runtime.CompactTypeJubjubPoint, q));"
+        "  expect((await C.circuits.commitPoint(Ctxt, p, 5n)).result)"
+        "    .toEqual(runtime.transientCommit(runtime.CompactTypeJubjubPoint, p, 5n));"
+        "  expect((await C.circuits.commitPoint(Ctxt, p, 6n)).result)"
+        "    .toEqual(runtime.transientCommit(runtime.CompactTypeJubjubPoint, p, 6n));"
+        "  expect((await C.circuits.curvePoint(Ctxt, p)).result)"
+        "    .toEqual(runtime.hashToCurve(runtime.CompactTypeJubjubPoint, p));"
+        "  expect((await C.circuits.hashScalar(Ctxt, 3n)).result)"
+        "    .toEqual(runtime.transientHash(runtime.CompactTypeJubjubScalar, 3n));"
+        "  expect((await C.circuits.commitSecp(Ctxt, s, 5n)).result)"
+        "    .toEqual(runtime.transientCommit(runtime.CompactTypeSecp256k1Scalar, s, 5n));"
+        "  expect((await C.circuits.hashRecord(Ctxt, rec(3n))).result)"
+        "    .not.toEqual((await C.circuits.hashRecord(Ctxt, rec(4n))).result);"
+        "  expect((await C.circuits.commitRecord(Ctxt, rec(3n), 5n)).result)"
+        "    .not.toEqual((await C.circuits.commitRecord(Ctxt, rec(4n), 5n)).result);"
+        "  expect((await C.circuits.curveRecord(Ctxt, rec(3n))).result)"
+        "    .not.toEqual((await C.circuits.curveRecord(Ctxt, rec(4n))).result);"
+        "});"
+        ))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -70808,6 +71301,80 @@ groups than for single tests.
         "  var sum: bigint = 3n;"
         "  for(const n of L.list) { sum = sum + n; }"
         "  expect(sum).toEqual(26n);"
+        "});"
+        ))
+    )
+
+  (test ; popFront on the empty list leaves it empty and usable
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger list: List<Uint<64>>;"
+      "export ledger lists: Map<Uint<8>, List<Uint<64>>>;"
+      ""
+      "export circuit popFront(): [] {"
+      "  list.popFront();"
+      "}"
+      ""
+      "export circuit pushFront(b: Uint<64>): [] {"
+      "  list.pushFront(disclose(b));"
+      "}"
+      ""
+      "export circuit length(): Uint<64> {"
+      "  return list.length();"
+      "}"
+      ""
+      "export circuit open(k: Uint<8>): [] {"
+      "  lists.insertDefault(disclose(k));"
+      "}"
+      ""
+      "export circuit popFrontAt(k: Uint<8>): [] {"
+      "  lists.lookup(disclose(k)).popFront();"
+      "}"
+      ""
+      "export circuit pushFrontAt(k: Uint<8>, b: Uint<64>): [] {"
+      "  lists.lookup(disclose(k)).pushFront(disclose(b));"
+      "}"
+      ""
+      "export circuit lengthAt(k: Uint<8>): Uint<64> {"
+      "  return lists.lookup(disclose(k)).length();"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('popFront on the empty list', async () => {"
+        "  let [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  let tmp;"
+        "  // the initial empty list"
+        "  tmp = await C.circuits.popFront(Ctxt);"
+        "  let L = contractCode.ledger(tmp.context.callContext.currentQueryContext.state);"
+        "  expect(L.list.isEmpty()).toEqual(true);"
+        "  expect(L.list.length()).toEqual(0n);"
+        "  expect(L.list.head().is_some).toEqual(false);"
+        "  expect([...L.list]).toEqual([]);"
+        "  tmp = await C.circuits.length(tmp.context);"
+        "  expect(tmp.result).toEqual(0n);"
+        "  // a list emptied by popFront"
+        "  tmp = await C.circuits.pushFront(tmp.context, 5n);"
+        "  tmp = await C.circuits.popFront(tmp.context);"
+        "  tmp = await C.circuits.popFront(tmp.context);"
+        "  tmp = await C.circuits.pushFront(tmp.context, 7n);"
+        "  tmp = await C.circuits.length(tmp.context);"
+        "  expect(tmp.result).toEqual(1n);"
+        "  L = contractCode.ledger(tmp.context.callContext.currentQueryContext.state);"
+        "  expect(L.list.head()).toEqual({is_some: true, value: 7n});"
+        "  tmp = await C.circuits.popFront(tmp.context);"
+        "  tmp = await C.circuits.length(tmp.context);"
+        "  expect(tmp.result).toEqual(0n);"
+        "  // a list stored as a Map value"
+        "  tmp = await C.circuits.open(tmp.context, 1n);"
+        "  tmp = await C.circuits.open(tmp.context, 2n);"
+        "  tmp = await C.circuits.popFrontAt(tmp.context, 1n);"
+        "  tmp = await C.circuits.pushFrontAt(tmp.context, 1n, 7n);"
+        "  tmp = await C.circuits.lengthAt(tmp.context, 1n);"
+        "  expect(tmp.result).toEqual(1n);"
+        "  tmp = await C.circuits.lengthAt(tmp.context, 2n);"
+        "  expect(tmp.result).toEqual(0n);"
         "});"
         ))
     )
@@ -73642,6 +74209,27 @@ groups than for single tests.
         "  expect(result).toEqual([]);"
         "  });"
         ))
+    )
+
+  ; A source map is JSON, so the pathnames in it must be written as JSON strings.  Only the
+  ; pathnames are checked because the mappings change with the generated code.
+  (test-group
+    ((create-file "inc\"q\\b\x1;.compact"
+       '(
+         "export circuit incStore(x: Field): [] { b = disclose(x) as Bytes<32>; }"
+         )))
+    ((create-file "main.compact"
+       '(
+         "export ledger b: Bytes<32>;"
+         "include 'inc\"q\\\\b\x1;';"
+         ))
+     (custom-check
+       (lambda (pass-name x)
+         (guard (c [else #f])
+           (let ([json (read-json-file "compiler/testdir/main/contract/index.js.map")])
+             (equal?
+               (cdr (assoc "sources" json))
+               '#("compiler/testdir/main.compact" "compiler/testdir/inc\"q\\b\x1;.compact")))))))
     )
 
   ; Field addition edge cases
@@ -81660,6 +82248,53 @@ groups than for single tests.
         ))
     )
 
+  (test
+    `(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export ledger u8: Uint<8>;"
+      "export ledger point: JubjubPoint;"
+      "export circuit selectJtoU(b: Boolean, x: JubjubScalar): Uint<8> {"
+      "  u8 = disclose(b ? x as Uint<8> : 0);"
+      "  return u8;"
+      "}"
+      "export circuit ifJtoU(b: Boolean, x: JubjubScalar): Uint<8> {"
+      "  if (disclose(b)) {"
+      "    u8 = disclose(x as Uint<8>);"
+      "  } else {"
+      "    u8 = 0;"
+      "  }"
+      "  return u8;"
+      "}"
+      "export circuit booleanToJ(b: Boolean): JubjubPoint {"
+      "  point = disclose(ecMulGenerator(b as JubjubScalar));"
+      "  return point;"
+      "}"
+      "export circuit enumToJ(e: E): JubjubPoint {"
+      "  point = disclose(ecMulGenerator(e as JubjubScalar));"
+      "  return point;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('JubjubScalar to Uint casts under a condition and Boolean and enum to JubjubScalar casts', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  // JubjubScalar to Uint, selected by a condition."
+        "  expect((await C.circuits.selectJtoU(Ctxt, true, 200n)).result).toEqual(200n);"
+        "  expect((await C.circuits.selectJtoU(Ctxt, false, 300n)).result).toEqual(0n);"
+        "  await expect(C.circuits.selectJtoU(Ctxt, true, 300n)).rejects.toThrow(runtime.CompactError);"
+        "  expect((await C.circuits.ifJtoU(Ctxt, true, 200n)).result).toEqual(200n);"
+        "  expect((await C.circuits.ifJtoU(Ctxt, false, 300n)).result).toEqual(0n);"
+        "  await expect(C.circuits.ifJtoU(Ctxt, true, 300n)).rejects.toThrow(runtime.CompactError);"
+        "  // Boolean and enum values to JubjubScalar."
+        "  expect((await C.circuits.booleanToJ(Ctxt, false)).result).toEqual(runtime.ecMulGenerator(0n));"
+        "  expect((await C.circuits.booleanToJ(Ctxt, true)).result).toEqual(runtime.ecMulGenerator(1n));"
+        "  expect((await C.circuits.enumToJ(Ctxt, 0)).result).toEqual(runtime.ecMulGenerator(0n));"
+        "  expect((await C.circuits.enumToJ(Ctxt, 2)).result).toEqual(runtime.ecMulGenerator(2n));"
+        "});"
+        ))
+    )
+
   (test ; Arithmetic and comparisons involving JubjubScalar
     '(
       "import CompactStandardLibrary;"
@@ -83742,6 +84377,84 @@ groups than for single tests.
         "  expect((await C.circuits.go(Ctxt, [s0c, s1a])).result).toEqual([false, true, false, true]);"
         "  expect((await C.circuits.go(Ctxt, [s0d, s1a])).result).toEqual([false, true, false, true]);"
         "  });"
+        ))
+    )
+
+  (test ; equality of values containing Secp256k1Point, Secp256r1Point, and contract values
+    '(
+      "import CompactStandardLibrary;"
+      "contract Other { circuit get(): Field; }"
+      "struct K1 { p: Secp256k1Point, amount: Uint<64> }"
+      "struct R1 { p: Secp256r1Point, amount: Uint<64> }"
+      "struct HasContract { c: Other, amount: Uint<64> }"
+      "export ledger result: Boolean;"
+      "export circuit eqK1(a: K1, b: K1): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit eqR1(a: R1, b: R1): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit eqK1Tuple(a: [Secp256k1Point, Uint<64>], b: [Secp256k1Point, Uint<64>]): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit eqK1Vector(a: Vector<2, Secp256k1Point>, b: Vector<2, Secp256k1Point>): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit eqContract(a: Other, b: Other): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit neContract(a: Other, b: Other): Boolean {"
+      "  result = disclose(a != b);"
+      "  return result;"
+      "}"
+      "export circuit eqHasContract(a: HasContract, b: HasContract): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export pure circuit assertEqK1(a: K1, b: K1): [] {"
+      "  assert(a == b, 'not equal');"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('equality of values containing curve points and contract values', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const k1Identity0 = { x: 0n, y: 0n, identity: true };"
+        "  const k1Identity1 = { x: 4n, y: 4n, identity: true };"
+        "  const k1Point = { ...runtime.secp256k1MulGenerator(7n), identity: false };"
+        "  const r1Identity = { x: 0n, y: 0n, identity: true };"
+        "  const r1Point = { ...runtime.secp256r1MulGenerator(7n), identity: false };"
+        "  // Fields after an identity point are compared."
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Identity0, amount: 1n }, { p: k1Identity1, amount: 1n })).result).toEqual(true);"
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Identity0, amount: 1n }, { p: k1Identity1, amount: 2n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Identity0, amount: 1n }, { p: k1Point, amount: 1n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Point, amount: 1n }, { p: k1Identity0, amount: 1n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Point, amount: 1n }, { p: k1Point, amount: 1n })).result).toEqual(true);"
+        "  expect((await C.circuits.eqR1(Ctxt, { p: r1Identity, amount: 1n }, { p: r1Identity, amount: 2n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqR1(Ctxt, { p: r1Identity, amount: 1n }, { p: r1Point, amount: 1n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqR1(Ctxt, { p: r1Point, amount: 2n }, { p: r1Point, amount: 2n })).result).toEqual(true);"
+        "  expect((await C.circuits.eqK1Tuple(Ctxt, [k1Identity0, 1n], [k1Identity1, 2n])).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1Tuple(Ctxt, [k1Identity0, 1n], [k1Identity1, 1n])).result).toEqual(true);"
+        "  expect((await C.circuits.eqK1Vector(Ctxt, [k1Identity0, k1Identity0], [k1Identity0, k1Point])).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1Vector(Ctxt, [k1Identity0, k1Point], [k1Identity1, k1Point])).result).toEqual(true);"
+        "  expect(() => contractCode.pureCircuits.assertEqK1({ p: k1Identity0, amount: 1n }, { p: k1Identity1, amount: 2n })).toThrow('not equal');"
+        "  contractCode.pureCircuits.assertEqK1({ p: k1Identity0, amount: 1n }, { p: k1Identity1, amount: 1n });"
+        "  // Contract values are compared by address, not by object identity."
+        "  const a1 = { bytes: new Uint8Array(32).fill(0x42) };"
+        "  const a2 = { bytes: new Uint8Array(32).fill(0x42) };"
+        "  const b = { bytes: new Uint8Array(32).fill(0x43) };"
+        "  expect((await C.circuits.eqContract(Ctxt, a1, a2)).result).toEqual(true);"
+        "  expect((await C.circuits.eqContract(Ctxt, a1, b)).result).toEqual(false);"
+        "  expect((await C.circuits.neContract(Ctxt, a1, a2)).result).toEqual(false);"
+        "  expect((await C.circuits.neContract(Ctxt, a1, b)).result).toEqual(true);"
+        "  expect((await C.circuits.eqHasContract(Ctxt, { c: a1, amount: 1n }, { c: a2, amount: 1n })).result).toEqual(true);"
+        "  expect((await C.circuits.eqHasContract(Ctxt, { c: a1, amount: 1n }, { c: a2, amount: 2n })).result).toEqual(false);"
+        "});"
         ))
     )
 
@@ -90046,6 +90759,234 @@ groups than for single tests.
         "  await expect(C.circuits.storeFromCircuit(ctxt, c)).rejects.toThrow('Coin commitment not found');"
         "});"
         ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for lists', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for lists when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for maps', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for maps when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for sets', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for sets when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for cells', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for cells when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  ; Source locations include file and directory names, so they must be emitted as
+  ; string literals rather than inserted into JavaScript string or template literals.
+  (test-group
+    ((create-file "d'+(globalThis.injected=1)+'${(globalThis.injected=1)}/Util.compact"
+       '(
+         "module Util {"
+         "  import CompactStandardLibrary;"
+         "  export circuit dirToBytes(x: Field): Bytes<32> { return x as Bytes<32>; }"
+         "  export circuit dirToU8(x: Field): Uint<8> { return x as Uint<8>; }"
+         "}"
+         )))
+    ((create-file "b/Util.compact"
+       '(
+         "module Util { export circuit one(): Field { return 1 as Field; } }"
+         )))
+    ((create-file "inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact"
+       '(
+         "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+         "export circuit incStore(x: Field): [] { b = disclose(x) as Bytes<32>; }"
+         "export circuit incNarrow(x: Field): [] { u = disclose(x) as Uint<8>; }"
+         "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+         "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+         "}"
+         )))
+    ((create-file "main.compact"
+       '(
+         "import CompactStandardLibrary;"
+         "import \"d'+(globalThis.injected=1)+'${(globalThis.injected=1)}/Util\";"
+         "import \"b/Util\" prefix B_;"
+         "export ledger b: Bytes<32>;"
+         "export ledger u: Uint<8>;"
+         "include \"inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}\";"
+         "export circuit dirStore(x: Field): [] { b = dirToBytes(disclose(x) + B_one()); }"
+         "export circuit dirNarrow(x: Field): [] { u = dirToU8(disclose(x)); }"
+         ))
+     (stage-javascript
+       '(
+         "test('source locations containing quotes and template substitutions', async () => {"
+         "  const g = globalThis as any;"
+         "  delete g.injected;"
+         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+         "  await C.circuits.incStore(Ctxt, 5n);"
+         "  await C.circuits.dirStore(Ctxt, 5n);"
+         "  await expect(C.circuits.incNarrow(Ctxt, 300n)).rejects.toThrow(\"inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact line \");"
+         "  await expect(C.circuits.dirNarrow(Ctxt, 300n)).rejects.toThrow(\"d'+(globalThis.injected=1)+'${(globalThis.injected=1)}/Util.compact line \");"
+         "  await expect(C.circuits.incStore(Ctxt, 'x' as any)).rejects.toThrow(\"inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact line \");"
+         "  await expect(C.circuits.receiveToken(Ctxt, {"
+         "    nonce: new Uint8Array(32),"
+         "    color: new Uint8Array(32),"
+         "    value: 5n"
+         "  })).rejects.toThrow(\"inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact line 5 char 3: Coin commitment not found\");"
+         "  expect(g.injected).toBeUndefined();"
+         "});"
+         )))
     )
 )
 
