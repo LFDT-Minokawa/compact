@@ -84,7 +84,8 @@ const contractSource = withoutSpaces(fs.readFileSync(contractFile, 'utf8'));
 function compactType(type: CaseType): string {
     switch (type.kind) {
         case 'uint': {
-            // `Uint<k>` holds 2^k values; any other range is `Uint<0..n>`.
+            // A range of 2^k values is written `Uint<k>`. Every other range,
+            // and the range that holds only 0, is written `Uint<0..n>`.
             const count = BigInt(type.max) + 1n;
             const bits = count.toString(2).length - 1;
             return bits > 0 && count === 1n << BigInt(bits)
