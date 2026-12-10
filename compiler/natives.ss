@@ -22,7 +22,8 @@
           (field)
           (datatype)
           (nanopass)
-          (langs))
+          (langs)
+          (target))
 
   (define (native-declarations)
     (define ndecl*)
@@ -78,11 +79,13 @@
           #`(set! ndecl*
               (cons
                 (with-output-language (Lpreexpand Native-Declaration)
-                  `(native ,native-src #t #,name
+                  ;; a private-circuit is a circuit visible only inside the standard
+                  ;; library, e.g. to the expansion of a native keyword
+                  `(native ,native-src #,(not (eq? (syntax->datum class) 'private-circuit)) #,name
                      ,(make-native-entry
                         #,function
                         '#,(case (syntax->datum class)
-                             [(circuit) class]
+                             [(circuit private-circuit) (datum->syntax class 'circuit)]
                              [(witness) class]
                              [else (syntax-error class "invalid class")])
                         '#,(map parse-disclosure disclosure*)
@@ -100,6 +103,8 @@
            (f #'class #'name '() #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type #'constructor-ok?)])))
     (values
       (fluid-let ([ndecl* '()])
-        (include "midnight-natives.ss")
+        (target-case
+          [ledger-9 (include "ledger-9/midnight-natives.ss")]
+          [ledger-10 (include "ledger-10/midnight-natives.ss")])
         (reverse ndecl*))))
 )

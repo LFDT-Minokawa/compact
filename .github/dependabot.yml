@@ -43,7 +43,8 @@ updates:
 
   - package-ecosystem: "npm"
     directories:
-      - "/runtime"
+      - "/runtime/compact-runtime-v1"
+      - "/runtime/compact-runtime-v2"
       - "/editor-support/vsc/compact"
       - "/tests-e2e"
       - "/test-center"

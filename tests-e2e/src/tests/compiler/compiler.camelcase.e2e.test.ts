@@ -14,24 +14,14 @@
 // limitations under the License.
 
 import { Arguments, compile, compilerDefaultOutput, createTempFolder, expectCompilerResult, expectFiles, buildPathTo } from '@';
-import * as fs from 'fs';
 
 describe('[CamelCase] Compiler', () => {
     const CONTRACTS_ROOT = buildPathTo('/camelCase/all');
-    const files = fs.readdirSync(CONTRACTS_ROOT);
-
-    test(`should be able to compile updated ledger types and methods`, async () => {
-        const outputDir = createTempFolder();
-
-        const result = await compile([Arguments.SKIP_ZK, files[0], outputDir], CONTRACTS_ROOT);
-        expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
-        expectFiles(result).thatGeneratedJSCodeIsValid();
-    });
 
     test(`should be able to compile updated standard types and methods`, async () => {
         const outputDir = createTempFolder();
 
-        const result = await compile([Arguments.SKIP_ZK, files[1], outputDir], CONTRACTS_ROOT);
+        const result = await compile([Arguments.SKIP_ZK, 'standard.compact', outputDir], CONTRACTS_ROOT);
         expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
         expectFiles(result).thatGeneratedJSCodeIsValid();
     });

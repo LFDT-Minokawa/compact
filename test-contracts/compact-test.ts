@@ -20,7 +20,7 @@ import {
     createCircuitContext,
     createConstructorContext,
     dummyContractAddress,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 
 import type {
     CompactContractConstructor,

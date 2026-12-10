@@ -34,9 +34,11 @@ jobs:
           check() {
             SRC="$1"
             DST="midnight-docs/$2"
-            if ! diff -q "$SRC" "$DST" > /dev/null 2>&1; then
+            if ! scripts/fix-links-for-midnight-docs.sh --check "$SRC" "$DST"; then
               echo "::error::Out of sync: $SRC vs $DST"
-              diff "$SRC" "$DST" || true
+              FIXED=$(mktemp)
+              scripts/fix-links-for-midnight-docs.sh "$SRC" "$FIXED"
+              diff "$FIXED" "$DST" || true
               FAILED=1
             else
               echo "OK: $SRC"
@@ -62,7 +64,14 @@ jobs:
             REL="${SRC_FILE#doc/api/runtime/}"
             # README.md is handled separately below (it has a prepended header)
             [ "$REL" = "README.md" ] && continue
-            check "$SRC_FILE" "api-reference/compact-runtime/$REL"
+            # runtime files are copied verbatim, without link fixing
+            if ! diff -q "$SRC_FILE" "midnight-docs/api-reference/compact-runtime/$REL" > /dev/null 2>&1; then
+              echo "::error::Out of sync: $SRC_FILE vs api-reference/compact-runtime/$REL"
+              diff "$SRC_FILE" "midnight-docs/api-reference/compact-runtime/$REL" || true
+              FAILED=1
+            else
+              echo "OK: $SRC_FILE"
+            fi
           done < <(find doc/api/runtime -type f -print0)
 
           # Check runtime README.md — docs version has a prepended header line

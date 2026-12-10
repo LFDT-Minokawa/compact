@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.13
 
@@ -124,15 +124,20 @@ jobs:
           # Extract versions from source files
           COMPILER_VERSION=$(./scripts/read-version.sh compiler)
           LANGUAGE_VERSION=$(./scripts/read-version.sh language)
-          RUNTIME_VERSION=$(grep -oP '"version":\s*"\K[0-9]+\.[0-9]+\.[0-9]+' runtime/package.json | head -1)
+          RUNTIME_V1_VERSION=$(grep -oP '"version":\s*"\K[0-9]+\.[0-9]+\.[0-9]+' runtime/compact-runtime-v1/package.json | head -1)
+          RUNTIME_V2_VERSION=$(grep -oP '"version":\s*"\K[0-9]+\.[0-9]+\.[0-9]+' runtime/compact-runtime-v2/package.json | head -1)
 
-          if [ -z "$RUNTIME_VERSION" ]; then
-            echo "::error::Could not extract runtime version from runtime/package.json. Check the version field."
+          if [ -z "$RUNTIME_V1_VERSION" ]; then
+            echo "::error::Could not extract runtime version from runtime/compact-runtime-v1/package.json. Check the version field."
+            exit 1
+          fi
+          if [ -z "$RUNTIME_V2_VERSION" ]; then
+            echo "::error::Could not extract runtime version from runtime/compact-runtime-v2/package.json. Check the version field."
             exit 1
           fi
 
           # Extract versions from the top changelog entry
-          # Expected format: ## [Toolchain 0.30.104, language 0.22.101, runtime 0.15.101]
+          # Expected format: ## [Toolchain 0.37.100, language 0.29.0, runtime-v1 0.22.100, runtime-v2 0.22.100]
           CHANGELOG_LINE=$(grep -m1 "^## \[Toolchain" CHANGELOG.md)
 
           if [ -z "$CHANGELOG_LINE" ]; then
@@ -140,9 +145,12 @@ jobs:
             exit 1
           fi
 
-          CHANGELOG_TOOLCHAIN=$(echo "$CHANGELOG_LINE" | grep -oP "Toolchain \K[0-9]+\.[0-9]+\.[0-9]+")
-          CHANGELOG_LANGUAGE=$(echo "$CHANGELOG_LINE" | grep -oP "language \K[0-9]+\.[0-9]+\.[0-9]+")
-          CHANGELOG_RUNTIME=$(echo "$CHANGELOG_LINE" | grep -oP "runtime \K[0-9]+\.[0-9]+\.[0-9]+")
+          # `|| true` because the step runs under `bash -e`, so a field that is missing
+          # would otherwise end the step before the message below could say which one.
+          CHANGELOG_TOOLCHAIN=$(echo "$CHANGELOG_LINE" | grep -oP "Toolchain \K[0-9]+\.[0-9]+\.[0-9]+" || true)
+          CHANGELOG_LANGUAGE=$(echo "$CHANGELOG_LINE" | grep -oP "language \K[0-9]+\.[0-9]+\.[0-9]+" || true)
+          CHANGELOG_RUNTIME_V1=$(echo "$CHANGELOG_LINE" | grep -oP "runtime-v1 \K[0-9]+\.[0-9]+\.[0-9]+" || true)
+          CHANGELOG_RUNTIME_V2=$(echo "$CHANGELOG_LINE" | grep -oP "runtime-v2 \K[0-9]+\.[0-9]+\.[0-9]+" || true)
 
           if [ -z "$CHANGELOG_TOOLCHAIN" ]; then
             echo "::error::Could not extract toolchain version from the top CHANGELOG.md entry: $CHANGELOG_LINE"
@@ -152,13 +160,17 @@ jobs:
             echo "::error::Could not extract language version from the top CHANGELOG.md entry: $CHANGELOG_LINE"
             exit 1
           fi
-          if [ -z "$CHANGELOG_RUNTIME" ]; then
-            echo "::error::Could not extract runtime version from the top CHANGELOG.md entry: $CHANGELOG_LINE"
+          if [ -z "$CHANGELOG_RUNTIME_V1" ]; then
+            echo "::error::Could not extract runtime-v1 version from the top CHANGELOG.md entry: $CHANGELOG_LINE. The header names each runtime package: 'runtime-v1 x.y.z, runtime-v2 x.y.z'."
+            exit 1
+          fi
+          if [ -z "$CHANGELOG_RUNTIME_V2" ]; then
+            echo "::error::Could not extract runtime-v2 version from the top CHANGELOG.md entry: $CHANGELOG_LINE. The header names each runtime package: 'runtime-v1 x.y.z, runtime-v2 x.y.z'."
             exit 1
           fi
 
-          echo "Source versions:    compiler=$COMPILER_VERSION  language=$LANGUAGE_VERSION  runtime=$RUNTIME_VERSION"
-          echo "Changelog versions: compiler=$CHANGELOG_TOOLCHAIN  language=$CHANGELOG_LANGUAGE  runtime=$CHANGELOG_RUNTIME"
+          echo "Source versions:    compiler=$COMPILER_VERSION  language=$LANGUAGE_VERSION  runtime-v1=$RUNTIME_V1_VERSION  runtime-v2=$RUNTIME_V2_VERSION"
+          echo "Changelog versions: compiler=$CHANGELOG_TOOLCHAIN  language=$CHANGELOG_LANGUAGE  runtime-v1=$CHANGELOG_RUNTIME_V1  runtime-v2=$CHANGELOG_RUNTIME_V2"
 
           check_version() {
             local LABEL="$1"
@@ -175,7 +187,8 @@ jobs:
 
           check_version "toolchain" "$COMPILER_VERSION" "$CHANGELOG_TOOLCHAIN" "compiler/compiler-version.ss" || FAILED=1
           check_version "language"  "$LANGUAGE_VERSION" "$CHANGELOG_LANGUAGE"  "compiler/language-version.ss" || FAILED=1
-          check_version "runtime"   "$RUNTIME_VERSION"  "$CHANGELOG_RUNTIME"   "runtime/package.json" || FAILED=1
+          check_version "runtime-v1" "$RUNTIME_V1_VERSION" "$CHANGELOG_RUNTIME_V1" "runtime/compact-runtime-v1/package.json" || FAILED=1
+          check_version "runtime-v2" "$RUNTIME_V2_VERSION" "$CHANGELOG_RUNTIME_V2" "runtime/compact-runtime-v2/package.json" || FAILED=1
 
           if [ "$FAILED" -eq 1 ]; then
             exit 1
@@ -251,6 +264,7 @@ jobs:
           nix develop .#compiler --command compactc --version
           nix develop .#compiler --command compactc --help
           nix develop .#compiler --command compactc ./test-center/compact/test.compact ./compact-output/
+          nix develop .#compiler --command compactc --feature-ledger-10 ./test-center/compact/test.compact ./compact-output-ledger-10/
           nix develop .#compiler --command compactc ./examples/tiny.compact ./tiny-output/
 
       - name: Merge report as ZIP
@@ -259,7 +273,7 @@ jobs:
           zip -r compiler-coverage.zip coverage*
 
       - name: Upload Artifact - coverage report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Coverage Report
           path: compiler-coverage.zip
@@ -275,14 +289,14 @@ jobs:
       # via the workflow_run trigger. This two-workflow pattern is necessary
       # so that fork PRs can have test results posted as PR comments.
       - name: Upload CTRF test results
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: test-results-ctrf-summary
           path: tests-e2e/reports/ctrf-report.json
 
       - name: Upload Junit test results
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: test-results-junit-summary
@@ -291,7 +305,7 @@ jobs:
       # The event file is needed by the reporting workflow to associate
       # test results with the correct PR.
       - name: Upload event file
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: event-file
