@@ -180,4 +180,5 @@ jobs:
 
       - name: Record public release
         run: |
+          echo "Release channel: \`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
           echo "Available on npm: [$PACKAGE@$VERSION](https://www.npmjs.com/package/$PACKAGE/v/$VERSION)" >> "$GITHUB_STEP_SUMMARY"
