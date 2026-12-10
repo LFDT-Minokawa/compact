@@ -1,0 +1,270 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// The circuits that the conformance cases in doc/serialization-v0.json need:
+// a serialize and a deserialize circuit for each type, at the serialized size
+// of the type. runtime.pass.test.ts fails when a case needs a circuit or a
+// declaration that is not here, and prints the text to add.
+
+import CompactStandardLibrary;
+
+struct Empty { }
+enum Color { red, green, blue }
+enum Only { only }
+struct Transfer { ok: Boolean, amount: Uint<64>, to: Bytes<4> }
+enum One { one }
+struct ZeroSized { a: Uint<0..1>, b: Boolean, c: One }
+struct Entry { id: Uint<16>, scalar: JubjubScalar }
+struct Outer { entries: Vector<2, Entry>, flag: Boolean }
+
+export circuit ser_Boolean(x: Boolean): Bytes<3> {
+  return disclose(serialize<Boolean, 3>(x));
+}
+
+export circuit de_Boolean(b: Bytes<3>): Boolean {
+  return disclose(deserialize<Boolean, 3>(b));
+}
+
+export circuit ser_Empty(x: Empty): Bytes<2> {
+  return disclose(serialize<Empty, 2>(x));
+}
+
+export circuit de_Empty(b: Bytes<2>): Empty {
+  return disclose(deserialize<Empty, 2>(b));
+}
+
+export circuit ser_Uint8(x: Uint<8>): Bytes<3> {
+  return disclose(serialize<Uint<8>, 3>(x));
+}
+
+export circuit de_Uint8(b: Bytes<3>): Uint<8> {
+  return disclose(deserialize<Uint<8>, 3>(b));
+}
+
+export circuit ser_Uint16(x: Uint<16>): Bytes<4> {
+  return disclose(serialize<Uint<16>, 4>(x));
+}
+
+export circuit de_Uint16(b: Bytes<4>): Uint<16> {
+  return disclose(deserialize<Uint<16>, 4>(b));
+}
+
+export circuit ser_Uint64(x: Uint<64>): Bytes<10> {
+  return disclose(serialize<Uint<64>, 10>(x));
+}
+
+export circuit de_Uint64(b: Bytes<10>): Uint<64> {
+  return disclose(deserialize<Uint<64>, 10>(b));
+}
+
+export circuit ser_Uint128(x: Uint<128>): Bytes<18> {
+  return disclose(serialize<Uint<128>, 18>(x));
+}
+
+export circuit de_Uint128(b: Bytes<18>): Uint<128> {
+  return disclose(deserialize<Uint<128>, 18>(b));
+}
+
+export circuit ser_Uint0to1000(x: Uint<0..1000>): Bytes<4> {
+  return disclose(serialize<Uint<0..1000>, 4>(x));
+}
+
+export circuit de_Uint0to1000(b: Bytes<4>): Uint<0..1000> {
+  return disclose(deserialize<Uint<0..1000>, 4>(b));
+}
+
+export circuit ser_Uint0to257(x: Uint<0..257>): Bytes<4> {
+  return disclose(serialize<Uint<0..257>, 4>(x));
+}
+
+export circuit de_Uint0to257(b: Bytes<4>): Uint<0..257> {
+  return disclose(deserialize<Uint<0..257>, 4>(b));
+}
+
+export circuit ser_Uint0to1(x: Uint<0..1>): Bytes<2> {
+  return disclose(serialize<Uint<0..1>, 2>(x));
+}
+
+export circuit de_Uint0to1(b: Bytes<2>): Uint<0..1> {
+  return disclose(deserialize<Uint<0..1>, 2>(b));
+}
+
+export circuit ser_Field(x: Field): Bytes<34> {
+  return disclose(serialize<Field, 34>(x));
+}
+
+export circuit de_Field(b: Bytes<34>): Field {
+  return disclose(deserialize<Field, 34>(b));
+}
+
+export circuit ser_JubjubScalar(x: JubjubScalar): Bytes<34> {
+  return disclose(serialize<JubjubScalar, 34>(x));
+}
+
+export circuit de_JubjubScalar(b: Bytes<34>): JubjubScalar {
+  return disclose(deserialize<JubjubScalar, 34>(b));
+}
+
+export circuit ser_Secp256k1Base(x: Secp256k1Base): Bytes<34> {
+  return disclose(serialize<Secp256k1Base, 34>(x));
+}
+
+export circuit de_Secp256k1Base(b: Bytes<34>): Secp256k1Base {
+  return disclose(deserialize<Secp256k1Base, 34>(b));
+}
+
+export circuit ser_Secp256k1Scalar(x: Secp256k1Scalar): Bytes<34> {
+  return disclose(serialize<Secp256k1Scalar, 34>(x));
+}
+
+export circuit de_Secp256k1Scalar(b: Bytes<34>): Secp256k1Scalar {
+  return disclose(deserialize<Secp256k1Scalar, 34>(b));
+}
+
+export circuit ser_Secp256r1Base(x: Secp256r1Base): Bytes<34> {
+  return disclose(serialize<Secp256r1Base, 34>(x));
+}
+
+export circuit de_Secp256r1Base(b: Bytes<34>): Secp256r1Base {
+  return disclose(deserialize<Secp256r1Base, 34>(b));
+}
+
+export circuit ser_Secp256r1Scalar(x: Secp256r1Scalar): Bytes<34> {
+  return disclose(serialize<Secp256r1Scalar, 34>(x));
+}
+
+export circuit de_Secp256r1Scalar(b: Bytes<34>): Secp256r1Scalar {
+  return disclose(deserialize<Secp256r1Scalar, 34>(b));
+}
+
+export circuit ser_Curve25519Base(x: Curve25519Base): Bytes<34> {
+  return disclose(serialize<Curve25519Base, 34>(x));
+}
+
+export circuit de_Curve25519Base(b: Bytes<34>): Curve25519Base {
+  return disclose(deserialize<Curve25519Base, 34>(b));
+}
+
+export circuit ser_Curve25519Scalar(x: Curve25519Scalar): Bytes<34> {
+  return disclose(serialize<Curve25519Scalar, 34>(x));
+}
+
+export circuit de_Curve25519Scalar(b: Bytes<34>): Curve25519Scalar {
+  return disclose(deserialize<Curve25519Scalar, 34>(b));
+}
+
+export circuit ser_Bytes0(x: Bytes<0>): Bytes<2> {
+  return disclose(serialize<Bytes<0>, 2>(x));
+}
+
+export circuit de_Bytes0(b: Bytes<2>): Bytes<0> {
+  return disclose(deserialize<Bytes<0>, 2>(b));
+}
+
+export circuit ser_Bytes4(x: Bytes<4>): Bytes<6> {
+  return disclose(serialize<Bytes<4>, 6>(x));
+}
+
+export circuit de_Bytes4(b: Bytes<6>): Bytes<4> {
+  return disclose(deserialize<Bytes<4>, 6>(b));
+}
+
+export circuit ser_Bytes32(x: Bytes<32>): Bytes<34> {
+  return disclose(serialize<Bytes<32>, 34>(x));
+}
+
+export circuit de_Bytes32(b: Bytes<34>): Bytes<32> {
+  return disclose(deserialize<Bytes<32>, 34>(b));
+}
+
+export circuit ser_Color(x: Color): Bytes<3> {
+  return disclose(serialize<Color, 3>(x));
+}
+
+export circuit de_Color(b: Bytes<3>): Color {
+  return disclose(deserialize<Color, 3>(b));
+}
+
+export circuit ser_Only(x: Only): Bytes<2> {
+  return disclose(serialize<Only, 2>(x));
+}
+
+export circuit de_Only(b: Bytes<2>): Only {
+  return disclose(deserialize<Only, 2>(b));
+}
+
+export circuit ser_Vector3_Uint16(x: Vector<3, Uint<16>>): Bytes<8> {
+  return disclose(serialize<Vector<3, Uint<16>>, 8>(x));
+}
+
+export circuit de_Vector3_Uint16(b: Bytes<8>): Vector<3, Uint<16>> {
+  return disclose(deserialize<Vector<3, Uint<16>>, 8>(b));
+}
+
+export circuit ser_Vector0_Field(x: Vector<0, Field>): Bytes<2> {
+  return disclose(serialize<Vector<0, Field>, 2>(x));
+}
+
+export circuit de_Vector0_Field(b: Bytes<2>): Vector<0, Field> {
+  return disclose(deserialize<Vector<0, Field>, 2>(b));
+}
+
+export circuit de_Vector2_Boolean(b: Bytes<4>): Vector<2, Boolean> {
+  return disclose(deserialize<Vector<2, Boolean>, 4>(b));
+}
+
+export circuit ser_Tuple_Boolean_Uint16_Field(x: [Boolean, Uint<16>, Field]): Bytes<37> {
+  return disclose(serialize<[Boolean, Uint<16>, Field], 37>(x));
+}
+
+export circuit de_Tuple_Boolean_Uint16_Field(b: Bytes<37>): [Boolean, Uint<16>, Field] {
+  return disclose(deserialize<[Boolean, Uint<16>, Field], 37>(b));
+}
+
+export circuit ser_Tuple(x: []): Bytes<2> {
+  return disclose(serialize<[], 2>(x));
+}
+
+export circuit de_Tuple(b: Bytes<2>): [] {
+  return disclose(deserialize<[], 2>(b));
+}
+
+export circuit de_Tuple_Boolean_Field(b: Bytes<35>): [Boolean, Field] {
+  return disclose(deserialize<[Boolean, Field], 35>(b));
+}
+
+export circuit ser_Transfer(x: Transfer): Bytes<15> {
+  return disclose(serialize<Transfer, 15>(x));
+}
+
+export circuit de_Transfer(b: Bytes<15>): Transfer {
+  return disclose(deserialize<Transfer, 15>(b));
+}
+
+export circuit ser_ZeroSized(x: ZeroSized): Bytes<3> {
+  return disclose(serialize<ZeroSized, 3>(x));
+}
+
+export circuit de_ZeroSized(b: Bytes<3>): ZeroSized {
+  return disclose(deserialize<ZeroSized, 3>(b));
+}
+
+export circuit ser_Outer(x: Outer): Bytes<71> {
+  return disclose(serialize<Outer, 71>(x));
+}
+
+export circuit de_Outer(b: Bytes<71>): Outer {
+  return disclose(deserialize<Outer, 71>(b));
+}
