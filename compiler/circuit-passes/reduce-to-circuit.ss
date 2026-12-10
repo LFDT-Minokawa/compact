@@ -284,16 +284,16 @@
            (lambda (triv*)
              (k (with-output-language (Lcircuit Rhs)
                   `(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,triv* ...)))))))]
-    [(serialize ,src ,len ,[type] ,expr)
+    [(serialize ,src ,version ,len ,[type] ,expr)
      (Triv expr test
        (lambda (triv)
          (k (with-output-language (Lcircuit Rhs)
-              `(serialize ,src ,len ,type ,triv)))))]
-    [(deserialize ,src ,len ,[type] ,expr)
+              `(serialize ,src ,version ,len ,type ,triv)))))]
+    [(deserialize ,src ,version ,len ,[type] ,expr)
      (Triv expr test
        (lambda (triv)
          (k (with-output-language (Lcircuit Rhs)
-              `(deserialize ,src ,len ,type ,triv)))))]
+              `(deserialize ,src ,version ,len ,type ,triv)))))]
     [(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
      (Triv expr test
        (lambda (triv)

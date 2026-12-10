@@ -1154,10 +1154,24 @@
      ;; [context, effects, state]
      ))
   (function remove popFront (allowed-in-constructor #t) () Void
-    "Removes the first element from the front of this list."
+    "Removes the first element from the front of this list. \
+    Has no effect on the empty list."
+    ;; The empty list is the array [null, null, 0].
+    ;; [context, effects, state]
     ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, list]
+     (dup [n 0])
+     (idx [cached #f] [pushPath #f] [path (list (align 0 1))])
+     ;; [context, effects, path, head]
+     (type)
+     ;; [context, effects, path, list, type=0 (cell) or 1 (null, empty)]
+     (branch [skip 1])
+     ;; non-empty: replace the list with its tail
      (idx [cached #f] [pushPath #f] [path (list (align 1 1))])
-     (ins [cached #t] [n (length f)])))
+     ;; [context, effects, path, tail or list]
+     (ins [cached #t] [n (length f)])
+     ;; [context, effects, state]
+     ))
   (function update pushFront (allowed-in-constructor #t) ([value value_type]) Void
     "Pushes a new element onto the front of this list."
      ;; [context, effects, state]

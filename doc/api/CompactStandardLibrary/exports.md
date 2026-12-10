@@ -276,8 +276,6 @@ Events are struct types that can be emitted using an `emit` operation.
 
 Shielded coin consumed, new coin created for a user recipient.
 
-Serialized size is 32.
-
 ```compact
 struct ShieldedSpend {
   nullifier: Bytes<32> // indexed
@@ -289,8 +287,6 @@ struct ShieldedSpend {
 A contract accepts an incoming shielded coin.
 
 `contractAddress` set when received by a contract, absent for user recipients.
-
- Serialized size is 578.
 
 ```compact
 struct ShieldedReceive {
@@ -306,8 +302,6 @@ New shielded tokens created.
 
 `tokenType` derived by the consumer from `domainSep` + `ContractLog.address`.
 
- Serialized size is 81.
- 
 ```compact
 struct ShieldedMint {
   commitment: Bytes<32>, // indexed
@@ -322,8 +316,6 @@ Shielded coin sent to the burn address.
 
 Supply tracking — tokens permanently removed from circulation.
 
-Serialized size is 49.
- 
 ```compact
 struct ShieldedBurn {
   nullifier: Bytes<32>, // indexed
@@ -334,8 +326,6 @@ struct ShieldedBurn {
 ### `UnshieldedSpend`
 
 Public token sent from a sender.
-
-Serialized size is 145.
 
 ```compact
 struct UnshieldedSpend {
@@ -350,8 +340,6 @@ struct UnshieldedSpend {
 
 Public token sent to a recipient.
 
-Serialized size is 145.
-
 ```compact
 struct UnshieldedReceive {
   recipient: Either<ZswapCoinPublicKey, ContractAddress>, // indexed
@@ -365,8 +353,6 @@ struct UnshieldedReceive {
 
 New unshielded tokens created.
 
-Serialized size is 80.
-
 ```compact
 struct UnshieldedMint {
   domainSep: Bytes<32>, // indexed
@@ -378,8 +364,6 @@ struct UnshieldedMint {
 ### `UnshieldedBurn`
 
 Unshielded coin sent to the burn address.
-
-Serialized size is 113.
 
 ```compact
 struct UnshieldedBurn {
@@ -393,8 +377,6 @@ struct UnshieldedBurn {
 
 Contract operations suspended.
 
-Serialized size is 0.
-
 ```compact
 struct Paused {}
 ```
@@ -403,8 +385,6 @@ struct Paused {}
 
 Contract operations resumed.
 
-Serialized size is 0.
-
 ```compact
 struct Unpaused {}
 ```
@@ -412,8 +392,6 @@ struct Unpaused {}
 ### `Misc`
 
 Miscellaneous event type.
-
-Serialized size is 288.
 
 ```compact
 struct Misc {
@@ -1591,8 +1569,9 @@ circuit blockTimeLte(time: Uint<64>): Boolean;
 
 ### `serialize<T, #N>`
 
-Returns a byte vector of length `N` holding the byte encoding of a value of type `T`,
-optionally followed by zeros.
+Returns a byte vector of length `N` holding the serialized value of `value`:
+two version bytes (`[0x0, 0x0]` for serialization format 0.0),
+then the raw serialized representation, then zeros.
 
 The encoding is canonical: for each type `T` and length `N` that `serialize` accepts,
 every value has exactly one encoding, and `serialize` always produces it.
@@ -1600,15 +1579,15 @@ Two values of such a type are equal if and only if their same-length encodings a
 
 `T` can be any type other than those containing contract types, `Opaque` types, curve point types,
 or [`Accumulator`](#accumulator).
-`N` must be at least the serialized size of `T`, which is determined by `T` alone;
-otherwise the program is rejected at compile time.
+The serialized size of `T` is two version bytes plus the size of its raw serialized representation,
+and is determined by `T` alone.
+`N` must be at least the serialized size of `T`; otherwise the program is rejected at compile time.
 If `N` is larger than the serialized size of `T`, the remaining bytes are zero.
-The serialized size of each standard library event type is given in its description.
 
-This is the same encoding that `emit` uses for event payloads, without any padding.
-The encoding is not versioned and may change between Compact releases,
-so bytes produced by `serialize` may not be accepted by `deserialize`
-in a program compiled with a different compiler version.
+The encoding is versioned.  Format 0.0 will not change; a later format will use different version bytes,
+which `deserialize` in a program compiled for format 0.0 will reject rather than misreading.
+
+An event's payload is the raw serialized representation, without version bytes or padding.
 
 ```compact
 circuit serialize<T, #N> (value: T): Bytes<N>;
@@ -1616,18 +1595,21 @@ circuit serialize<T, #N> (value: T): Bytes<N>;
 
 ### `deserialize<T, #N>`
 
-Reconstructs a value of type `T` from a byte vector of length `N` holding its byte encoding,
+Reconstructs a value of type `T` from a byte vector of length `N` holding its serialized value
+(two version bytes, then its raw serialized representation),
 optionally followed by arbitrary bytes.
 
 `T` and `N` are subject to the same requirements as for `serialize`.
 If `N` is larger than the serialized size of `T`, the remaining bytes are ignored and need not be zero.
-Deserialization fails at run time if the bytes do not encode a value of type `T`:
+Deserialization fails at run time if the first two bytes are not the version bytes of `T`
+(`[0x0, 0x0]` for serialization format 0.0),
+or if the remaining bytes do not encode a value of type `T`:
 for example, a `Boolean` encoded as a byte other than 0 or 1,
 a `Field` or unsigned integer greater than the maximum value of its type,
 or an enumeration index that is out of range.
 
-For the foreign field types, an encoded integer that is not less than the field's order
-is reduced modulo the order.
+For `JubjubScalar` and the foreign field types,
+an encoded integer that is not less than the field's order is reduced modulo the order.
 As a result, different byte vectors can deserialize to the same value.
 Code that hashes, signs, or compares serialized bytes it has received
 should use the deserialized value, or its canonical encoding produced by `serialize`,

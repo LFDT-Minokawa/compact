@@ -549,12 +549,13 @@
            (list `(= ,test
                     (,var-name* ...)
                     (public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op^ ,triv* ...))))))]
-    [(serialize ,src ,len ,[Type : type] ,[* wump])
+    [(serialize ,src ,version ,len ,[Type : type] ,[* wump])
      (let ([var-name* (make-new-ids var-name (ceiling (/ len (field-bytes))))])
        (hashtable-set! var-ht var-name (Wump-bytes var-name*))
        (with-output-language (Lflattened Statement)
-         (list `(= ,test (,var-name* ...) (serialize ,src ,len ,type ,(wump->elts wump) ...)))))]
-    [(deserialize ,src ,len ,type ,[* wump])
+         (list `(= ,test (,var-name* ...)
+                  (serialize ,src ,version ,len ,type ,(wump->elts wump) ...)))))]
+    [(deserialize ,src ,version ,len ,type ,[* wump])
      (let-values ([(result-wump var-name*)
                    (wump-fold-right
                      (lambda (primitive-type var-name*)
@@ -564,7 +565,8 @@
                      (Type->Wump type))])
        (hashtable-set! var-ht var-name result-wump)
        (with-output-language (Lflattened Statement)
-         (list `(= ,test (,var-name* ...) (deserialize ,src ,len ,(Type type) ,(wump->elts wump) ...)))))]
+         (list `(= ,test (,var-name* ...)
+                  (deserialize ,src ,version ,len ,(Type type) ,(wump->elts wump) ...)))))]
     [(emit ,src ,event-version ,event-tag ,len ,[* wump] ,vm-code)
      (hashtable-set! var-ht var-name (Wump-vector '()))
      (let ([triv* (wump->elts wump)])

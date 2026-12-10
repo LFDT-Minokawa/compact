@@ -31,13 +31,13 @@ export default defineRuntimeTest<typeof Contract>(
 
         const value = MAX_JUBJUB_SCALAR;
         expect((await c.serialize_if(ctx, true, value)).result).toEqual(
-            le(value),
+            new Uint8Array([0, 0, ...le(value)]),
         );
         expect((await c.serialize_if(ctx, false, value)).result).toEqual(
-            new Uint8Array(32),
+            new Uint8Array(34),
         );
 
-        const bytes = le(R + 5n);
+        const bytes = new Uint8Array([0, 0, ...le(R + 5n)]);
         expect((await c.deserialize_if(ctx, true, bytes)).result).toBe(5n);
         expect((await c.deserialize_if(ctx, false, bytes)).result).toBe(0n);
     },
