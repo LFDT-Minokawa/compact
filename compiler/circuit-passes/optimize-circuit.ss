@@ -703,7 +703,7 @@
      (cons `(= ,test (,var-name* ...) (default ,opaque-type)) stmt*)]
     [(= ,test (,var-name1 ,var-name2) (field->bytes ,src ,len ,ftype ,triv))
      (guard
-       (>= len (field-bytes))
+       (> len (field-bytes))
        (not (hashtable-contains? ref-ht var-name1))
        (not (hashtable-contains? ref-ht var-name2)))
      stmt*]

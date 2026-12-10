@@ -515,7 +515,10 @@
                 " ? "
                 query
                 " : "
-                (format "(() => { throw new __compactRuntime.CompactError(`~a: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`); })()" (format-source-object src)))
+                (format "(() => { throw new __compactRuntime.CompactError(~a); })()"
+                  (format-javascript-string
+                    (format "~a: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')"
+                      (format-source-object src)))))
               query))
         ))
 
@@ -1301,7 +1304,7 @@
                                 (if (= extra-arguments 0)
                                     (format "'argument ~d'" i)
                                     (format "'argument ~d (argument ~d as invoked from Typescript)'" i (fx+ i extra-arguments))))
-                              (format "'~a'" (format-source-object src))
+                              (format-source-object-js src)
                               (format "'~a'" (format-type type))
                               arg-name)
                             ")"
@@ -1324,7 +1327,7 @@
                   ((make-Qsep ",")
                    (format "'~a'" what)
                    "'argument 1 (as invoked from Typescript)'"
-                   (format "'~a'" (format-source-object src))
+                   (format-source-object-js src)
                    "'CircuitContext'"
                    var)
                   ")"
@@ -1346,7 +1349,7 @@
                       ((make-Qsep ",")
                         (format "'~a'" what)
                         "'return value'"
-                        (format "'~a'" (format-source-object src))
+                        (format-source-object-js src)
                         (format "'~a'" (format-type type))
                         result)
                       ")"
@@ -2276,6 +2279,11 @@
                    [(char<=? c #\xFF) (printf "\\x~2,'0x" (char->integer c))]
                    [else (printf "\\u~4,'0x" (char->integer c))]))))))))
 
+    ;; A source location as a JavaScript string literal.  Locations include file and
+    ;; directory names, which can contain quotes and other special characters.
+    (define (format-source-object-js src)
+      (format-javascript-string (format-source-object src)))
+
 
     ;; The Q mechanism defined below is used for pretty-printing of generated javascript.
     ;; "Q" doesn't stand for anything; it's just an arbitrary flag identifiying entites
@@ -2571,9 +2579,9 @@
             (make-Qconcat
               "((t1) => {"
               2 (format "if (t1 > ~an) {" nat)
-              4 (format "throw new ~a('~a: cast from Field or Uint value to smaller Uint value failed: ' + t1 + ' is greater than ~a');"
+              4 (format "throw new ~a(~a + ': cast from Field or Uint value to smaller Uint value failed: ' + t1 + ' is greater than ~a');"
                   (compact-stdlib "CompactError")
-                  (format-source-object src)
+                  (format-source-object-js src)
                   nat)
               2 "}"
               2 "return t1;"
@@ -2585,7 +2593,7 @@
           (with-output-to-string
             (lambda ()
               (let f ([type type] [i 0] [indent 4])
-                (nanopass-case (Ltypescript Type) (de-alias type)
+                (nanopass-case (Ltypescript Type) (subst-tcontract (de-alias type))
                   [(topaque ,src ,opaque-type) (guard (string=? opaque-type "Uint8Array"))
                    (print-indent indent)
                    (printf "if (x~s.length != y~:*~s.length) { return false; }\n" i)
@@ -2653,19 +2661,17 @@
                       (print-indent indent)
                       (printf "}\n")]
                      [(curve-secp256k1)
+                      ;; identity points are equal whatever their coordinates
                       (print-indent indent)
-                      (printf "if (x~s.identity) { return y~:*~s.identity; }\n" i)
-                      (print-indent indent)
-                      (printf "if (y~s.identity || x~:*~s.x != y~:*~s.x || x~:*~s.y != y~:*~s.y) {\n" i)
+                      (printf "if (x~s.identity !== y~:*~s.identity || (!x~:*~s.identity && (x~:*~s.x != y~:*~s.x || x~:*~s.y != y~:*~s.y))) {\n" i)
                       (print-indent (fx+ indent 2))
                       (printf "return false;\n")
                       (print-indent indent)
                       (printf "}\n")]
                      [(curve-secp256r1)
+                      ;; identity points are equal whatever their coordinates
                       (print-indent indent)
-                      (printf "if (x~s.identity) { return y~:*~s.identity; }\n" i)
-                      (print-indent indent)
-                      (printf "if (y~s.identity || x~:*~s.x != y~:*~s.x || x~:*~s.y != y~:*~s.y) {\n" i)
+                      (printf "if (x~s.identity !== y~:*~s.identity || (!x~:*~s.identity && (x~:*~s.x != y~:*~s.x || x~:*~s.y != y~:*~s.y))) {\n" i)
                       (print-indent (fx+ indent 2))
                       (printf "return false;\n")
                       (print-indent indent)
@@ -3119,7 +3125,7 @@
        (make-Qconcat
          (compact-stdlib "convertBigintToBytes")
          "("
-         ((make-Qsep ",") (format "~d" len) expr (format "'~a'" (format-source-object src)))
+         ((make-Qsep ",") (format "~d" len) expr (format-source-object-js src))
          ")"))]
     [(cast-from-bytes ,src ,type ,len ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
      (parenthesize level (precedence call)
@@ -3149,7 +3155,7 @@
             (format "~d" len)
             expr
             (format "'~a'" (format-type type))
-            (format "'~a'" (format-source-object src)))
+            (format-source-object-js src))
            ")")))]
     [(vector->bytes ,src ,len ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
      (parenthesize level (precedence call)
@@ -3179,9 +3185,9 @@
               (make-Qconcat
                 "((t1) => {"
                 2 (format "if (t1 > ~d) {" nat)
-                4 (format "throw new ~a('~a: cast from enum ~a to Uint<0..~d> failed: enum value ' + t1 + ' is greater than ~d');"
+                4 (format "throw new ~a(~a + ': cast from enum ~a to Uint<0..~d> failed: enum value ' + t1 + ' is greater than ~d');"
                     (compact-stdlib "CompactError")
-                    (format-source-object src)
+                    (format-source-object-js src)
                     enum-name
                     (+ nat 1)
                     nat)
@@ -3205,9 +3211,9 @@
              (make-Qconcat
                "((t1) => {"
                2 (format "if (t1 > ~dn) {" maxval)
-               4 (format "throw new ~a('~a: cast from Field or Uint value to enum ~a failed: ' + t1 + ' is greater than maximum enum value ~dn');"
+               4 (format "throw new ~a(~a + ': cast from Field or Uint value to enum ~a failed: ' + t1 + ' is greater than maximum enum value ~dn');"
                    (compact-stdlib "CompactError")
-                   (format-source-object src)
+                   (format-source-object-js src)
                    enum-name
                    maxval)
                2 "}"
