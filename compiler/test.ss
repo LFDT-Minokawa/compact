@@ -86069,7 +86069,7 @@ groups than for single tests.
         "});"))
     )
 
-  ;; For the same types and Curve25519Scalar, the hashes cover the padded ledger bytes.
+  ;; For types whose ledger bytes differ from the raw bytes, the hashes cover the ledger bytes.
   (test
     '(
       "import CompactStandardLibrary;"
