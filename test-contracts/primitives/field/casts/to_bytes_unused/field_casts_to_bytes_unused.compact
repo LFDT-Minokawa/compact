@@ -1,0 +1,78 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+struct Pair {
+  b: Bytes<31>,
+  n: Field
+}
+
+export ledger seen: Field;
+
+// A Field does not always fit in Bytes<31> (248 bits), so the cast is checked
+// even when nothing uses its result: discarded, in a field or tuple element
+// that is never read, compared with itself, or under a condition, where it is
+// checked only when taken.
+
+export circuit discarded(x: Field): [] {
+  const _ = disclose(x) as Bytes<31>;
+  seen = 1 as Field;
+}
+
+export circuit unused_field(x: Field): [] {
+  const p = Pair { b: disclose(x) as Bytes<31>, n: 1 as Field };
+  seen = p.n;
+}
+
+export circuit unused_element(x: Field): [] {
+  const t = [disclose(x) as Bytes<31>, 1 as Field];
+  seen = t[1];
+}
+
+export circuit self_compare(x: Field): [] {
+  const b = disclose(x) as Bytes<31>;
+  seen = b == b ? 1 as Field : 0 as Field;
+}
+
+export circuit if_taken(c: Boolean, x: Field): [] {
+  if (disclose(c)) {
+    const _ = disclose(x) as Bytes<31>;
+  }
+  seen = 1 as Field;
+}
+
+export circuit select_branch(c: Boolean, x: Field): [] {
+  const _ = disclose(c) ? disclose(x) as Bytes<31> : default<Bytes<31>>;
+  seen = 1 as Field;
+}
+
+// Controls: a used cast, the next smaller width, which is checked at 240 bits,
+// and the next larger one, which holds every Field and so needs no check.
+
+export circuit used(x: Field): Bytes<31> {
+  seen = 1 as Field;
+  return disclose(x) as Bytes<31>;
+}
+
+export circuit discarded_bytes30(x: Field): [] {
+  const _ = disclose(x) as Bytes<30>;
+  seen = 1 as Field;
+}
+
+export circuit discarded_bytes32(x: Field): [] {
+  const _ = disclose(x) as Bytes<32>;
+  seen = 1 as Field;
+}
