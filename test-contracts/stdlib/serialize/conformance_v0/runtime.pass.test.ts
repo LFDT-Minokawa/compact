@@ -119,7 +119,9 @@ function typeSlug(type: CaseType): string {
         case 'tuple':
             return ['Tuple', ...type.elements.map(typeSlug)].join('_');
         default:
-            return compactType(type).replace('..', 'to').replace(/[<>]/g, '');
+            return compactType(type)
+                .replace(/\.\./g, 'to')
+                .replace(/[<>]/g, '');
     }
 }
 
