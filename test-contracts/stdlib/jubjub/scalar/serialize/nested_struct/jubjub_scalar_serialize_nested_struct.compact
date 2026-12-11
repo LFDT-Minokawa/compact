@@ -26,17 +26,18 @@ struct Outer {
   flag: Boolean;
 }
 
-ledger encoded: Bytes<102>;
+ledger encoded: Bytes<104>;
 ledger decoded: Outer;
 
-// Fields are laid out depth first, in declaration order: two entries of 2 + 32
-// bytes, the Maybe as 1 + 32 bytes, then 1 byte for the Boolean.
-export circuit serialize_outer(value: Outer): Bytes<102> {
-  encoded = disclose(serialize<Outer, 102>(value));
+// Fields are laid out depth first, in declaration order, after the two version
+// bytes.  There are two entries of 2 + 32 bytes, the Maybe as 1 + 32 bytes,
+// then 1 byte for the Boolean.
+export circuit serialize_outer(value: Outer): Bytes<104> {
+  encoded = disclose(serialize<Outer, 104>(value));
   return encoded;
 }
 
-export circuit deserialize_outer(bytes: Bytes<102>): Outer {
-  decoded = disclose(deserialize<Outer, 102>(bytes));
+export circuit deserialize_outer(bytes: Bytes<104>): Outer {
+  decoded = disclose(deserialize<Outer, 104>(bytes));
   return decoded;
 }

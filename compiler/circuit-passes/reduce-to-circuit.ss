@@ -284,6 +284,16 @@
            (lambda (triv*)
              (k (with-output-language (Lcircuit Rhs)
                   `(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,triv* ...)))))))]
+    [(serialize ,src ,version ,len ,[type] ,expr)
+     (Triv expr test
+       (lambda (triv)
+         (k (with-output-language (Lcircuit Rhs)
+              `(serialize ,src ,version ,len ,type ,triv)))))]
+    [(deserialize ,src ,version ,len ,[type] ,expr)
+     (Triv expr test
+       (lambda (triv)
+         (k (with-output-language (Lcircuit Rhs)
+              `(deserialize ,src ,version ,len ,type ,triv)))))]
     [(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
      (Triv expr test
        (lambda (triv)
@@ -296,6 +306,25 @@
            (lambda (triv*)
              (k (with-output-language (Lcircuit Rhs)
                  `(contract-call ,src ,elt-name (,triv ,type) ,triv* ...)))))))]
-    [else (internal-errorf 'Rhs "unexpected ir ~s" ir)])
+    ;; the guard is the test of the statement k builds
+    [(prepare-verification ,src ,vk (,pubin* ...) ,expr)
+     (Triv* (map (lambda (pubin)
+                   (nanopass-case (Lnovectorref Public-Input) pubin
+                     [(pi-fields ,expr ,type) expr]
+                     [(pi-accumulator ,expr) expr]))
+                 pubin*)
+       test
+       (lambda (triv*)
+         (Triv expr test
+           (lambda (triv)
+             (k (with-output-language (Lcircuit Rhs)
+                  `(prepare-verification ,src ,vk
+                     (,(map (lambda (pubin pi-triv)
+                              (nanopass-case (Lnovectorref Public-Input) pubin
+                                [(pi-fields ,expr ,type) (with-output-language (Lcircuit Public-Input) `(pi-fields ,pi-triv))]
+                                [(pi-accumulator ,expr) (with-output-language (Lcircuit Public-Input) `(pi-accumulator ,pi-triv))]))
+                            pubin* triv*) ...)
+                     ,triv)))))))]
+    [else (internal-errorf 'Rhs "unexpected ir ~s" (unparse-Lnovectorref ir))])
   (Type : Type (ir) -> Type ())
   )

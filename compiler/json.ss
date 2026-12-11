@@ -35,7 +35,7 @@
 
 (library (json)
   (export open-json-file read-json read-json-file replace-value-in-json print-json
-          print-json-compact)
+          print-json-compact format-json-string)
   (import (except (chezscheme) errorf)
           (utils)
           (state-case))
@@ -396,31 +396,38 @@
            json)]
         [else json])))
 
+  (define (print-string op s)
+    (put-char op #\")
+    (let ([n (string-length s)])
+      (do ([i 0 (fx+ i 1)])
+          ((fx= i n))
+        (let ([c (string-ref s i)])
+          (case c
+            [(#\") (put-string op "\\\"")]
+            [(#\\) (put-string op "\\\\")]
+            [(#\backspace) (put-string op "\\b")]
+            [(#\page) (put-string op "\\f")]
+            [(#\newline) (put-string op "\\n")]
+            [(#\return) (put-string op "\\r")]
+            [(#\tab) (put-string op "\\t")]
+            [else
+              (if (char<=? #\x20 c #\x10ffff)
+                  (put-char op c)
+                  (fprintf op "\\u~4,'0x" (char->integer c)))]))))
+    (put-char op #\"))
+
+  ;;; returns the json representation of string s, including the enclosing double quotes
+  (define (format-json-string s)
+    (let-values ([(op get-buf) (open-string-output-port)])
+      (print-string op s)
+      (get-buf)))
+
   (define (help-print-json op json compact?)
     (define (indent depth)
       (fprintf op "\n~a" (make-string (fx* 2 depth) #\space)))
-    (define (print-string s)
-      (put-char op #\")
-      (let ([n (string-length s)])
-        (do ([i 0 (fx+ i 1)])
-            ((fx= i n))
-          (let ([c (string-ref s i)])
-            (case c
-              [(#\") (put-string op "\\\"")]
-              [(#\\) (put-string op "\\\\")]
-              [(#\backspace) (put-string op "\\b")]
-              [(#\page) (put-string op "\\f")]
-              [(#\newline) (put-string op "\\n")]
-              [(#\return) (put-string op "\\r")]
-              [(#\tab) (put-string op "\\t")]
-              [else
-                (if (char<=? #\x20 c #\x10ffff)
-                    (put-char op c)
-                    (fprintf op "u~4,'0x" c))]))))
-      (put-char op #\"))
     (define (f json depth)
       (cond
-        [(string? json) (print-string json)]
+        [(string? json) (print-string op json)]
         [(vector? json)
          (fprintf op "[")
          (let ([depth (fx1+ depth)])

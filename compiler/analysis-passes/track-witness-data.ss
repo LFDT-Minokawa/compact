@@ -653,7 +653,7 @@
        [(Abs-multiple abs*) (list-ref abs* nat)]
        [else (assert cannot-happen)])]
 
-    [(emit ,src ,type ,[* abs])
+    [(emit ,src ,type ,len ,[* abs])
      (unless (null? control-witness*)
        (record-leak! src "performing this emit operation" control-witness*))
      (let ([witness* (abs->witnesses
@@ -662,10 +662,34 @@
          (record-leak! src "emit operation" witness*)))
      abs]
 
-    [(serialize ,src ,len ,type ,[* abs])
+    ;; a skipped prepareVerification exposes the trivial Accumulator, so one under
+    ;; witness-dependent control flow discloses the condition; the Accumulator is a
+    ;; deterministic function of the public inputs and the proof, so both are disclosed.
+    [(prepare-verification ,src ,vk (,pubin* ...) ,[* abs])
+     (let ([who (symbol->string (verifying-key-keyword vk))])
+       (unless (null? control-witness*)
+         (record-leak! src (format "performing this ~a" who) control-witness*))
+       (let ([witness* (abs->witnesses
+                         (add-path-point src (format "the proof given to ~a" who) "" abs))])
+         (unless (null? witness*)
+           (record-leak! src who witness*)))
+       (for-each
+         (lambda (pubin)
+           (let ([expr (nanopass-case (Lwithpaths Public-Input) pubin
+                         [(pi-fields ,expr ,type) expr]
+                         [(pi-accumulator ,expr) expr])])
+             (let ([witness* (abs->witnesses
+                               (add-path-point src (format "the public inputs of ~a" who) ""
+                                 (Expression expr p control-witness* disclosing-function-name?)))])
+               (unless (null? witness*)
+                 (record-leak! src who witness*)))))
+         pubin*))
+     (Abs-atomic '())]
+
+    [(serialize ,src ,version ,len ,type ,[* abs])
      (Abs-atomic (abs->witnesses abs))]
 
-    [(deserialize ,src ,len ,type ,[* abs])
+    [(deserialize ,src ,version ,len ,type ,[* abs])
      (default-value type (abs->witnesses abs))]
 
     [(tuple-ref ,src ,[* abs] ,kindex)

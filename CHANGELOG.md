@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Toolchain 0.37.100, language 0.29.0, runtime 0.22.0]
+## [Toolchain 0.38.100, language 0.30.0, runtime-v1 0.23.0, runtime-v2 0.23.0]
 
 ### Fixed
 
@@ -40,6 +40,292 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The circuits of `secp256k1EcdsaVerify` and `secp256r1EcdsaVerify` have
   changed, so a contract that calls either one has different ZKIR and
   different prover and verifier keys when it is recompiled.
+
+## [Toolchain 0.38.0, language 0.30.0, runtime-v1 0.23.0, runtime-v2 0.23.0]
+
+This release includes all changes for compiler versions in the range between
+0.37.100 and 0.38.0; language versions in the range between 0.29.100 and 0.30.0;
+and Compact runtimes versions in the range between 0.22.100 and 0.23.0.
+
+## [Toolchain 0.37.106, language 0.29.104, runtime-v1 0.22.103, runtime-v2 0.22.105]
+
+Fixes for various issues.
+
+## [Toolchain 0.37.105, language 0.29.103, runtime-v1 0.22.102, runtime-v2 0.22.104]
+
+### Changed
+
+- `serialize` and `deserialize` now produce and accept versioned serialization
+  values.  A serialized value has two version bytes, `[0x0, 0x0]` for
+  serialization format 0.0, followed by the raw serialized representation.
+  `deserialize` fails if the version bytes are not those of the type being
+  deserialized.  Serialized sizes are all two bytes larger, and a call to
+  `serialize<T, N>` or `deserialize<T, N>` where `N` was exactly the old
+  serialized size no longer compiles.  This is a **breaking change**.
+- Event payloads are unchanged.  They remain the raw serialized representation,
+  without version bytes.
+- The runtime's `serialize` and `deserialize` functions take the version bytes
+  as two additional required arguments (major and minor).
+
+### Added
+
+- The runtime exports `serializeRaw` which returns the raw serialized
+  representation of a value in a buffer of exactly its size.  Generated JS code
+  uses it for emitting event payloads.
+
+## [Toolchain 0.37.104, language 0.29.102, runtime-v1 0.22.101, runtime-v2 0.22.103]
+
+### Changed
+
+- When compiling for ledger 10 (`--feature-ledger-10`), `sendShielded`,
+  `mergeCoin` and `createZswapInput` take `ShieldedCoinInfo` where they took
+  `QualifiedShieldedCoinInfo`, because a contract compiled for ledger 10 holds
+  and spends its coins as `ShieldedCoinInfo`. A coin passed to them may have
+  been created by an earlier transaction or by this one. This is a breaking
+  change: a contract that passes them a `QualifiedShieldedCoinInfo` no longer
+  compiles for ledger 10.
+- `@midnightntwrk/compact-runtime-v2`: `createZswapInput` takes an
+  `EncodedShieldedCoinInfo`, and `ZswapLocalState.inputs` holds
+  `ShieldedCoinInfo`s.
+
+### Removed
+
+- When compiling for ledger 10 (`--feature-ledger-10`),
+  `QualifiedShieldedCoinInfo`, `sendImmediateShielded`, `mergeCoinImmediate`,
+  and the ledger operations `writeCoin` (`Cell`), `insertCoin` (`Set`,
+  `NumberedSet`, `Map`) and `pushFrontCoin` (`List`) have been removed. These
+  removals enable contract authors to treat coins like any other Compact values
+  and allow essentially arbitrary send and receive patterns regardless of
+  whether coins were created in the current transaction or previous
+  transactions. The removed operations stored the coin's commitment-tree
+  position in ledger state, but the client cannot know that position before the
+  transaction lands, so reading such a cell in the transaction that wrote it
+  failed transcript replay; the ledger never read the position, and on ledger 10
+  the transaction builder finds a contract-owned coin's leaf by its commitment.
+  Needs a `midnight-js` that resolves settled contract inputs by commitment.
+  Compiling for ledger 9 is unchanged.
+
+  To migrate a contract to ledger 10, hold its coins as `ShieldedCoinInfo`
+  rather than `QualifiedShieldedCoinInfo`, and use `sendShielded` instead of
+  `sendImmediateShielded`, `mergeCoin` instead of `mergeCoinImmediate`, and
+  `write`, `insert` and `pushFront`, without the recipient argument, instead of
+  the `*Coin` operations.
+- `@midnightntwrk/compact-runtime-v2`: `EncodedQualifiedShieldedCoinInfo`, the
+  `QualifiedShieldedCoinInfo` encode/decode re-exports,
+  `ZswapLocalState.currentIndex` and `hasCoinCommitment` have been removed. The
+  last two maintained the client's commitment-to-ordinal map for the removed
+  ledger operations, and nothing reads it now.
+  `@midnightntwrk/compact-runtime-v1` is unchanged.
+
+### Internal notes
+
+- In `compiler/test.ss`, a test whose source differs between the ledgers is
+  written once for each inside `target-case`, and the tests of what only
+  ledger 9 has are in a block of their own, run for ledger 9 only. The
+  test-center contracts that differ have their ledger 10 form in a `ledger-10`
+  directory beside the original.
+- `test-center/compact/test.compact` no longer declares a
+  `QualifiedShieldedCoinInfo` field, because CI and the e2e smoke tests compile
+  that one file for both ledgers.
+
+## [Toolchain 0.37.103, language 0.29.101, runtime-v1 0.22.101, runtime-v2 0.22.102]
+
+### Added
+
+- Two new operations on the `Counter` ledger ADT: `raiseTo(n)` and `lowerTo(n)`.
+  `raiseTo(n)` increases the counter's value to `n` if it is not already `n` or
+  more, and `lowerTo(n)` decreases the counter's value to `n` if it is not already
+  `n` or less.
+- A new ledger ADT: `NumberedSet<key_type>`, which is like a `Set` but numbers
+  each element of the set with the value of an embedded counter at the time of
+  its insertion.
+  Inserting an element that is not already in the set via `insert` advances the
+  counter by one and via `insertWithoutAdvancing` leaves the counter unchanged.
+  The former should be used when keys should receive unique numbers, and the latter
+  should be used to allow keys to receive the same numbers.
+  Inserting an element that is already in the set changes neither its number
+  nor the counter.
+  The number associated with an element `x` of a `NumberedSet` value `numberedset`
+  can be retrieved via `numberedset.lookup(x)`.
+  In addition, `NumberedSet` supports all of the operations of the `Set` ADT
+  as well as all of the operations of the `Counter` ADT.
+  The `Counter` operations give access to the embedded counter.
+  `NumberedSet`'s `insert`, `insertWithoutAdvancing`, `increment`, `decrement`,
+  `raiseTo` and `lowerTo` operations are non-contentive: none of them
+  interferes with another, so a circuit can, for example, insert an element, and thereby advance the counter,
+  without conflicting with a concurrent transaction that does the same.
+  In TypeScript, a `NumberedSet` field is an object with a `read()` method,
+  rather than a getter as for `Counter`, and iterating over a `NumberedSet` value
+  yields `[element, number]` pairs, rather than just elements as for `Set`.
+
+## [Toolchain 0.37.102, language 0.29.100, runtime-v1 0.22.101, runtime-v2 0.22.102]
+
+### Added
+
+- Circuits compiled for ledger 10 (`--feature-ledger-10`) can verify other
+  proofs.  Ledger 10's standard library has a new type `Accumulator` and new
+  circuits `verifyProof`, `prepareVerification`, `accumulate`, and
+  `verifyAccumulator`; ledger 9's does not, so without the flag these names are
+  not defined.  `verifyProof(vk, publicInputs, proof)`
+  verifies one inner proof.  To verify several with one accumulator,
+  `prepareVerification(vk, publicInputs, proof)` partially verifies an inner
+  proof against a verifying key read from a file at compile time and returns
+  an `Accumulator` holding its final check;
+  `accumulate` combines accumulators, and `verifyAccumulator` exposes one to be
+  checked with the transaction's own proof.  An inner proof that carries an
+  accumulator is verified by passing that accumulator, from a witness or an
+  argument of the exported circuit, in its public inputs.  The standard library
+  documentation gives the full rules; among them:
+  - each accumulator is used exactly once, and a branch of an `if`, or the code
+    after a `return` inside one, cannot use one bound outside it;
+  - the key file is a regular `.verifier` file of at most 1 MiB, resolved
+    first from the directory of the file containing the call;
+  - a constructor cannot call `prepareVerification`;
+  - public inputs and proofs derived from witness data must be wrapped in
+    `disclose`, and calling `prepareVerification` under a witness-dependent
+    condition discloses that condition.
+
+  **Proving a circuit that verifies proofs needs a proof server built on zkir
+  `4.0.0-rc.2` or later.**  The one in ledger `10.1.0.0-rc.0` is built on
+  `4.0.0-rc.1`.
+
+- `@midnightntwrk/compact-runtime-v2`, the runtime for ledger 10, has new
+  functions `prepareVerification`, `accumulate`, and `verifyAccumulator`,
+  records the inner proofs a circuit verifies in a new `innerProofs` field of
+  `PartialProofData`, and checks each one when the circuit runs, with its new
+  dependency `@midnightntwrk/zkir-v4`.  Code generated for ledger 10 sets
+  `innerProofs` in each `partialProofData`.  `@midnightntwrk/compact-runtime-v1`
+  and code generated for ledger 9 are unchanged.  Pass
+  `innerProofs` as the last argument of `proofDataIntoSerializedPreimage`: the
+  parameter is optional, so leaving it out type-checks but proving fails.
+
+### Changed
+
+- Ledger 10's standard library now exports `Accumulator`, `verifyProof`,
+  `prepareVerification`, `accumulate`, and `verifyAccumulator`.  A contract that
+  imports `CompactStandardLibrary` and also defines one of these names at its
+  top level no longer compiles with `--feature-ledger-10`; rename its own
+  definition.
+
+## [Toolchain 0.37.101, language 0.29.0, runtime-v1 0.22.101, runtime-v2 0.22.101]
+
+### Added
+
+- The Compact runtime type descriptors now have support for serialization and
+  deserialization.  There are three new required members in the `CompactType`
+  interface: a readonly `rawSerializedSize` property and the methods
+  `serializeRaw` and `deserializeRaw`.  They are implemented for the runtime's
+  built-in descriptors.  Compiler-generated descriptors have implementations of
+  the new methods.  This is a **breaking change** for DApps that use
+  hand-written descriptors.
+
+- The runtime exports `serialize` and `deserialize` functions built on the
+  descriptor methods.
+
+### Changed
+
+- The JavaScript backend now implements serialization and deserialization using
+  the type's descriptor.  **The serialization format is unchanged.**
+
+- The ZKIR backend now uses ZKIR 3.1 byte vector instructions to build
+  serialized representations.  Circuits that use `serialize`, `deserialize`, or
+  `emit` will compile to different ZKIR output so their prover and verifier keys
+  will change.
+
+### Internal notes
+
+- The `expand-serialize` pass and its `Lnoserialize` output language have been
+  removed.  The static checks for `serialize`, `deserialize`, and `emit` are
+  moved into `infer-types`.
+
+- `serialize` and `deserialize` forms are carried through to the TypeScript and
+  ZKIR backends.
+
+- This is generally a code quality improvement for both JS (vectors are now
+  serialized and deserialized in a loop instead of in unrolled code, for
+  instance, see issues
+  [#633](https://github.com/LFDT-Minokawa/compact/issues/633) and
+  [#634](https://github.com/LFDT-Minokawa/compact/issues/634)) and ZKIR
+  (resulting in smaller circuits except for some simple cases that could be
+  further optimized).
+
+- The runtime API is chosen to be a "streaming" one that writes into and reads
+  from a `Uint8Array` buffer, rather than concatenating and slicing
+  `Uint8Array`s.  It's intended for the compiler's implementation, but this
+  choice does make hand-written descriptors more delicate.
+
+## [Toolchain 0.37.100, language 0.29.0, runtime-v1 0.22.100, runtime-v2 0.22.100]
+
+### Added
+
+- The compiler flag `--feature-ledger-10` compiles a contract for ledger 10
+  rather than ledger 9, which remains the default.  Under the flag the
+  generated code imports `@midnightntwrk/compact-runtime-v2`, the circuits are
+  ZKIR 4.0 rather than ZKIR 3.1, and the proving keys are generated by
+  `zkir-v4` rather than `zkir-v3`.  The circuits themselves are the same for
+  both ledgers; their keys are not.  `--ledger-version` and `--runtime-version`
+  given with the flag print the ledger 10 versions.
+
+  **Contracts compiled with the flag need a ledger 10 network and its proof
+  server.**
+
+- `fixup-compact` takes `--feature-ledger-10` as well, and treats the program
+  as one written for ledger 10: it uses ledger 10's standard library, ledger
+  operations and table of renamed identifiers.  `compact fixup` passes the flag
+  on.  `format-compact` needs no flag, because it does not read the standard
+  library.
+
+- `@midnightntwrk/compact-runtime-v2` is the Compact runtime for ledger 10,
+  built on `@midnightntwrk/onchain-runtime-v5`.  It has the API of
+  `@midnightntwrk/compact-runtime-v1`.
+
+- The compiler release includes the `zkir-v4` key-generation binary, from
+  midnight-zkir `zkir-4.0.0-rc.2`, beside `zkir-v3`.
+
+- `contract-manifest.json` records the versions of the on-chain runtime and of
+  zkir that the contract was compiled for, as `onchain-runtime-version` and
+  `zkir-version`.
+
+### Changed
+
+- The Compact runtime package `@midnight-ntwrk/compact-runtime` is renamed
+  `@midnightntwrk/compact-runtime-v1`: the scope loses its hyphen and the name
+  gains `-v1`.  This is a breaking change: generated code imports the new
+  name, so an application must depend on `@midnightntwrk/compact-runtime-v1`
+  and import from it.  The package is otherwise unchanged, and is still built
+  on `@midnightntwrk/onchain-runtime-v4`, for ledger 9.
+
+### Internal notes
+
+- `compiler/target.ss` holds what differs between the two ledgers: the runtime
+  package and its version, the on-chain runtime and zkir versions, the ZKIR
+  version written into `.zkir` files, and the key-generation binary.  The
+  passes read the current target rather than testing the flag.
+- The runtime for ledger 9 moves from `runtime` to
+  `runtime/compact-runtime-v1`, and its flake package from `runtime` to
+  `runtime-v1`.  The runtime for ledger 10 is in `runtime/compact-runtime-v2`,
+  a copy of it that imports `@midnightntwrk/onchain-runtime-v5`, and its flake
+  package is `runtime-v2`.  Each package has its own version, and the header of
+  a changelog entry names both, as `runtime-v1` and `runtime-v2`.
+- `release-runtime.yml` publishes the runtime packages to GitHub Packages of
+  the `midnightntwrk` organisation and then to npmjs.org by npm Trusted
+  Publishing.  They no longer pass through `midnight-ntwrk/artifacts`, whose
+  promotion workflow reads the `@midnight-ntwrk` scope only.
+- `compiler/test.ss` runs its contract-info, ZKIR and JavaScript tests once for
+  each target.
+- The standard library, the ledger ADT definitions, the native declarations and
+  the old-name aliases are in `compiler/ledger-9` and `compiler/ledger-10`, one
+  copy for each ledger, and the compiler reads the current target's.  A source
+  map therefore names the standard library as
+  `compiler/ledger-9/standard-library.compact` or
+  `compiler/ledger-10/standard-library.compact`.  `doc/ledger-adt.mdx` is
+  generated from both sets of definitions and marks each ADT and operation that
+  only one ledger has.
+  Expected output is written for ledger 9, and the test driver rewrites the
+  ZKIR version and the runtime package in it for ledger 10.
+- For the devtool tests to pass, upon a final release of the toolchain,
+  `tools/compact/output/compile/compact_help.txt` needs the paragraph for the
+  `--feature-ledger-10` flag.
 
 ## [Toolchain 0.37.0, language 0.29.0, runtime 0.22.0]
 

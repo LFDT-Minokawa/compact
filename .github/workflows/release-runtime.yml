@@ -1,56 +1,38 @@
-# Release publish of @midnight-ntwrk/compact-runtime.
-#
-# Purpose
-#   Publish a RELEASE-versioned compact-runtime npm package to GitHub Packages,
-#   using the version already committed in runtime/package.json (e.g. 0.18.0-rc.1)
-#   -- NOT a dev-<sha> coordinate. This is the "right names, right place" analogue
-#   of dev-publish.yml's publish-runtime job:
-#
-#     dev-publish.yml  -> WIP builds from any branch: version <base>-dev.<sha>,
-#                         dist-tag `dev`. For downstream folks who want to test a
-#                         work-in-progress. NOT a release.
-#     release-runtime  -> this workflow: the clean committed version, dist-tag
-#                         derived from the prerelease suffix (rc/beta/alpha).
-#
-#   GitHub Packages is the source of truth. Promotion to public npmjs.org is a
-#   separate, manual step run from midnight-ntwrk/artifacts:
-#     gh workflow run push-npm-package.yml --repo midnight-ntwrk/artifacts \
-#       -f library=compact-runtime -f version=<version> -f use_legacy_behavior=false
-#   (that workflow `npm pack`s this package from GitHub Packages and republishes
-#   it to npmjs.org, deriving the same dist-tag and leaving `latest` on the last
-#   stable release).
+# Build the selected runtime on the dispatch ref and publish its release version to GitHub Packages.
+# The artifacts workflow promotes the same tarball to public npm.
 name: Release publish of compact-runtime
 
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: 'Branch or tag to build and publish from (must carry the release version in runtime/package.json)'
+      package:
+        description: 'The runtime package to publish, from the branch or tag chosen under "Use workflow from" (its package.json there must carry the version to release)'
         required: true
-        type: string
-        default: 'release/midnight'
+        type: choice
+        options:
+          - compact-runtime-v1
+          - compact-runtime-v2
 
 permissions: {}
 
 concurrency:
   # Do not cancel an in-flight publish.
-  group: release-runtime-${{ github.workflow }}-${{ inputs.branch }}
+  group: release-runtime-${{ github.workflow }}-${{ github.ref }}-${{ inputs.package }}
   cancel-in-progress: false
 
 jobs:
   publish-runtime:
-    name: Publish compact-runtime to GitHub Packages
+    name: Publish ${{ inputs.package }}
     runs-on: ubuntu-latest
-    # npm publish authenticates with the MIDNIGHTCI_PACKAGES_WRITE PAT against the
-    # @midnight-ntwrk scope on GitHub Packages, so contents:read (for checkout) is
-    # sufficient -- GITHUB_TOKEN's packages scope is not used.
+    # Keep release approval on the producer before uploading the tarball.
+    environment: npm-publish-stable
+    env:
+      PACKAGE: ${{ inputs.package }}
     permissions:
       contents: read
     steps:
-      - name: Checkout target ref
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.branch }}
 
       - name: Setup Nix with cache
         uses: ./.github/actions/setup-nix-cache
@@ -62,21 +44,21 @@ jobs:
         with:
           always-auth: true
           registry-url: https://npm.pkg.github.com/
-          scope: '@midnight-ntwrk'
-          node-version-file: '.nvmrc'
+          scope: '@midnightntwrk'
+          node-version: '24'
 
+      # The flake package of compact-runtime-vN is runtime-vN.
       - name: Build publishable runtime
-        run: nix build .#runtime.forPublish -L
+        run: nix build ".#${PACKAGE#compact-}.forPublish" -L
 
-      - name: Publish release version to GitHub Packages
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+      - name: Stage the package
+        id: stage
         run: |
           set -euo pipefail
           # `forPublish` emits a publish-ready package *directory* (with the
           # publish package.json), not a tarball:
           #   result/lib/node_modules/<scope>/<name>/   (see nix/pretzel/js.nix).
-          PKG_DIR="result/lib/node_modules/@midnight-ntwrk/compact-runtime"
+          PKG_DIR="result/lib/node_modules/@midnightntwrk/${PACKAGE}"
           if [ ! -d "$PKG_DIR" ]; then
             echo "::error::runtime package not found at $PKG_DIR; tree was:"
             find result/lib -maxdepth 4 -name package.json -print || true
@@ -88,20 +70,24 @@ jobs:
           cd stage
 
           VERSION="$(node -p "require('./package.json').version")"
-          echo "compact-runtime version: ${VERSION}"
+          echo "${PACKAGE} version: ${VERSION}"
 
           # This is a RELEASE action. Refuse dev/dirty coordinates -- those belong
           # to dev-publish.yml. Fail loudly rather than silently mis-publishing.
           case "$VERSION" in
             "" )
-              echo "::error::runtime/package.json has no version"; exit 1 ;;
+              echo "::error::the package.json of ${PACKAGE} has no version"; exit 1 ;;
             *-dev.* | *+* )
               echo "::error::refusing to release a dev/build-metadata version '${VERSION}'; use dev-publish.yml for WIP builds"; exit 1 ;;
           esac
+          # A development version is x.y.10z (RELEASING.md section 6), so a patch number
+          # of 100 or more is refused here. The artifacts workflow checks again before public promotion.
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.([0-9]+) ]] && (( 10#${BASH_REMATCH[1]} >= 100 )); then
+            echo "::error::refusing to release the development version '${VERSION}' of ${PACKAGE}; a release version is shaped x.y.0 (RELEASING.md section 6)"; exit 1
+          fi
 
-          # Derive the npm dist-tag from the prerelease suffix. Matches how
-          # midnight-ntwrk/artifacts' uploadToNpm.js tags the public republish, so
-          # GitHub Packages and npmjs stay consistent. Stable -> latest.
+          # Choose the GitHub Packages dist-tag. Keep this mapping in sync with artifacts/push-npm-package.yml.
+          # Stable -> latest, which the publish steps leave npm to apply.
           case "$VERSION" in
             *-rc.*)    TAG=rc ;;
             *-beta.*)  TAG=beta ;;
@@ -117,17 +103,38 @@ jobs:
           # needs none of them. `npm pkg` edits package.json without running them.
           npm pkg delete scripts.prepare scripts.prepack scripts.prepublishOnly scripts.build scripts.clean
 
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to GitHub Packages
+        working-directory: stage
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+          VERSION: ${{ steps.stage.outputs.version }}
+          TAG: ${{ steps.stage.outputs.tag }}
+        run: |
+          set -euo pipefail
+          NAME="@midnightntwrk/${PACKAGE}"
           REGISTRY="https://npm.pkg.github.com/"
           # Registry versions are immutable, so a re-run on the same version would
           # 409. Skip if this exact version is already published (idempotent).
-          if npm view "@midnight-ntwrk/compact-runtime@${VERSION}" version --registry "$REGISTRY" >/dev/null 2>&1; then
-            echo "::notice::@midnight-ntwrk/compact-runtime@${VERSION} already published to GitHub Packages; skipping."
+          if npm view "${NAME}@${VERSION}" version --registry "$REGISTRY" >/dev/null 2>&1; then
+            echo "::notice::${NAME}@${VERSION} already published to GitHub Packages; skipping."
           else
-            npm publish --ignore-scripts --tag "$TAG" --registry "$REGISTRY"
-            echo "Published @midnight-ntwrk/compact-runtime@${VERSION} (dist-tag ${TAG}) to GitHub Packages"
+            # An explicit `--tag latest` moves `latest` back when a higher version is
+            # published, so a stable version gets no --tag: npm applies `latest` itself
+            # and refuses to move it back.
+            if [ "$TAG" = latest ]; then TAG_ARGS=(); else TAG_ARGS=(--tag "$TAG"); fi
+            npm publish --ignore-scripts "${TAG_ARGS[@]}" --registry "$REGISTRY"
+            echo "Published ${NAME}@${VERSION} (dist-tag ${TAG}) to GitHub Packages"
           fi
 
-          echo ""
-          echo "Next step -- promote to public npmjs.org from midnight-ntwrk/artifacts:"
-          echo "  gh workflow run push-npm-package.yml --repo midnight-ntwrk/artifacts \\"
-          echo "    -f library=compact-runtime -f version=${VERSION} -f use_legacy_behavior=false"
+      - name: Record public npm promotion inputs
+        env:
+          VERSION: ${{ steps.stage.outputs.version }}
+        run: |
+          {
+            echo "GitHub Packages release: \`@midnightntwrk/${PACKAGE}@${VERSION}\`"
+            echo "Send SRE this command to promote the release from [midnight-ntwrk/artifacts](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml):"
+            echo "\`gh workflow run push-npm-package.yml -R midnight-ntwrk/artifacts -f library=${PACKAGE} -f version=${VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

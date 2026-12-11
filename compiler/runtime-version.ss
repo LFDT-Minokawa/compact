@@ -16,11 +16,20 @@
 #!chezscheme
 
 (library (runtime-version)
-  (export runtime-version-string)
+  (export runtime-v1-version-string runtime-v2-version-string)
   (import (chezscheme))
-  (define runtime-version-string
-    (let-syntax ([a (lambda (x)
-                      (let ([fn "runtime/package.json"])
-                        (#%$require-include fn)
-                        ((include "runtime/extract-version.ss") fn)))])
-      a)))
+
+  ;; (package-version fn) is the version in the package.json file fn, read when this
+  ;; library is compiled.
+  (define-syntax package-version
+    (lambda (x)
+      (syntax-case x ()
+        [(_ fn)
+         (string? (datum fn))
+         (begin
+           (#%$require-include (datum fn))
+           ((include "runtime/compact-runtime-v1/extract-version.ss") (datum fn)))])))
+
+  (define runtime-v1-version-string (package-version "runtime/compact-runtime-v1/package.json"))
+  (define runtime-v2-version-string (package-version "runtime/compact-runtime-v2/package.json"))
+)

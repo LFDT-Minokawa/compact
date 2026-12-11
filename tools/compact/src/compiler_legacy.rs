@@ -18,6 +18,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use reqwest::Url;
 use semver::Version;
 use sha2::Digest as _;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use tokio::fs;
 
@@ -129,7 +130,17 @@ fn check_archive(zip: &Path, name: &str, size: u64, sha256: &Sha256) -> Result<(
 
     let mut file = std::fs::File::open(zip).with_context(|| anyhow!("Failed to open `{zip:?}'"))?;
     let mut hasher = sha2::Sha256::new();
-    std::io::copy(&mut file, &mut hasher).with_context(|| anyhow!("Failed to read `{zip:?}'"))?;
+    // sha2 0.11's hashers do not implement io::Write, so io::copy cannot feed one
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let n = match file.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error).with_context(|| anyhow!("Failed to read `{zip:?}'")),
+        };
+        hasher.update(&buffer[..n]);
+    }
     let actual = Sha256(hasher.finalize().into());
 
     if actual != *sha256 {

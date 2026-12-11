@@ -14,7 +14,7 @@
 // limitations under the License.
 
 import { concatBytes, numberToBytesLE } from '@noble/curves/utils.js';
-import { MAX_JUBJUB_SCALAR } from '@midnight-ntwrk/compact-runtime';
+import { MAX_JUBJUB_SCALAR } from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
@@ -37,6 +37,7 @@ export default defineRuntimeTest<typeof Contract>(
             flag: true,
         };
         const bytes = concatBytes(
+            Uint8Array.of(0, 0),
             numberToBytesLE(1n, 2),
             le(MAX_JUBJUB_SCALAR),
             numberToBytesLE(0xbeefn, 2),

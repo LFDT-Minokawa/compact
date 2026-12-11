@@ -35,7 +35,9 @@
          "curve25519ScalarMul"
          "curve25519ScalarSub"
          "decodeContractAddress"
+         "deserialize"
          "mulField"
+         "prepareVerification"
          "secp256k1BaseAdd"
          "secp256k1BaseMul"
          "secp256k1BaseSub"
@@ -48,6 +50,8 @@
          "secp256r1ScalarAdd"
          "secp256r1ScalarMul"
          "secp256r1ScalarSub"
+         "serialize"
+         "serializeRaw"
          "subField"
          "typeError"
          ))
@@ -108,6 +112,21 @@
         (let ([a (eq-hashtable-cell unique-id-names id #f)])
           (or (cdr a)
               (internal-errorf 'format-id-reference "format-internal-binding has not yet been called on ~s" id)))))
+    ;; The last fields of a circuit's partialProofData.  Only ledger 10's runtime records
+    ;; inner proofs, so only its partialProofData has innerProofs.  print-Q drops a line
+    ;; whose text is "".
+    (define (private-transcript-outputs-field)
+      (target-case
+        [ledger-9 "privateTranscriptOutputs: []"]
+        [ledger-10 "privateTranscriptOutputs: [],"]))
+    (define (inner-proofs-field)
+      (target-case
+        [ledger-9 ""]
+        [ledger-10 "innerProofs: []"]))
+    ;; maps the bytes of each verifying key to the id of the constant holding it
+    (define vk-table #f)
+    (define (vk-hex bytes)
+      (apply string-append "0x" (map (lambda (b) (format "~(~2,'0x~)" b)) (bytevector->u8-list bytes))))
     (define (format-function-reference src function-name)
       (format "this.~a" (format-id-reference function-name)))
     (define (arg->id arg)
@@ -183,7 +202,7 @@
         [(XPelt-public-ledger pl-array lconstructor external-names) #f]
         [(XPelt-ledger-kernel) #f]))
     ;; Which functions have async wrappers in the generated JS. Only impure circuits, since their
-    ;; bodies may `await` a cross-contract call; everything else is synchronous.
+    ;; bodies may `await` a cross-contract call or prepareVerification; everything else is synchronous.
     (define function-async-ht (make-eq-hashtable))
     (define (mark-function-async! function-name)
       (eq-hashtable-set! function-async-ht function-name #t))
@@ -496,16 +515,25 @@
                 " ? "
                 query
                 " : "
-                (format "(() => { throw new __compactRuntime.CompactError(`~a: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`); })()" (format-source-object src)))
+                (format "(() => { throw new __compactRuntime.CompactError(~a); })()"
+                  (format-javascript-string
+                    (format "~a: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')"
+                      (format-source-object src)))))
               query))
         ))
 
+    ;; A ledger field whose ADT has a read operation is exposed in TypeScript as
+    ;; a getter for that operation alone (as for Cell and Counter), unless the
+    ;; ADT also has JS-only operations: those would then be unreachable, so the
+    ;; field is exposed as an object with read() among its methods instead.
+    ;; Mirrored by read-getter? in ledger.ss for the generated documentation.
     (define (has-read? adt-op*)
-      (ormap (lambda (adt-op)
-               (and (eq? (op-name adt-op) 'read)
-                    (is-runtime-op? adt-op)
-                    adt-op))
-             adt-op*))
+      (and (andmap Ltypescript-ADT-Op? adt-op*)
+           (ormap (lambda (adt-op)
+                    (and (eq? (op-name adt-op) 'read)
+                         (is-runtime-op? adt-op)
+                         adt-op))
+                  adt-op*)))
     (define (op-name adt-op)
       (if (Ltypescript-ADT-Op? adt-op)
           (nanopass-case (Ltypescript ADT-Op) adt-op
@@ -842,7 +870,7 @@
           (demand-unique-local-name! "T")
           (demand-unique-local-name! "W")
           (fluid-let ([exported-type-ht (make-hashtable symbol-hash eq?)])
-            (display-string "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';\n")
+            (printf "import type * as __compactRuntime from '~a';\n" (target-runtime-package (current-target)))
             (print-exported-types xpelt*)
             (newline)
             (display-string "export type Witnesses<PS> = {\n")
@@ -904,6 +932,7 @@
         [(tfield ,src ,ftype) (format-field-type ftype)]
         [(tunsigned ,src ,nat) (format "Uint<0..~d>" (+ nat 1))]
         [(tpoint ,src ,ctype) (format-point-type ctype)]
+        [(taccumulator ,src) "Accumulator"]
         [(topaque ,src ,opaque-type) (format "Opaque<~s>" opaque-type)]
         [(tunknown) "Unknown"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
@@ -928,11 +957,90 @@
 
     (module (print-contract.js)
       (define (print-contract-header)
-        (display-string "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';\n")
-        (printf "__compactRuntime.checkRuntimeVersion('~a');\n" runtime-version-string)
+        (printf "import * as __compactRuntime from '~a';\n" (target-runtime-package (current-target)))
+        (printf "__compactRuntime.checkRuntimeVersion('~a');\n" (target-runtime-version (current-target)))
         (display-string "\n"))
 
       (define (print-contract-descriptors src descriptor-id* type*)
+        (define (unsigned-size nat) (quotient (+ (integer-length nat) 7) 8))
+
+        ;; The size in bytes of the raw serialized representation of type, or #f if type is
+        ;; not serializable.  Uint<0..1> and single-element enumerations take no bytes.
+        (define (raw-serialized-size type)
+          (nanopass-case (Ltypescript Type) (de-alias type)
+            [(tboolean ,src) 1]
+            [(tfield ,src ,ftype)
+             (strict-nanopass-case (Ltypescript Field-Type) ftype
+               [(field-native) 32]
+               [(field-base ,ctype)
+                (strict-nanopass-case (Ltypescript Curve-Type) ctype
+                  [(curve-curve25519) 32]
+                  [(curve-jubjub) (assert cannot-happen)]
+                  [(curve-secp256k1) 32]
+                  [(curve-secp256r1) 32])]
+               [(field-scalar ,ctype)
+                (strict-nanopass-case (Ltypescript Curve-Type) ctype
+                  [(curve-curve25519) 32]
+                  [(curve-jubjub) 32]
+                  [(curve-secp256k1) 32]
+                  [(curve-secp256r1) 32])])]
+            [(tunsigned ,src ,nat) (unsigned-size nat)]
+            [(tbytes ,src ,len) len]
+            [(tvector ,src ,len ,type) (let ([n (raw-serialized-size type)]) (and n (* len n)))]
+            [(ttuple ,src ,type* ...) (fold-sizes + 0 type*)]
+            [(tstruct ,src ,struct-name (,elt-name* ,type*) ...) (fold-sizes + 0 type*)]
+            [(tenum ,src ,enum-name ,elt-name ,elt-name* ...) (unsigned-size (length elt-name*))]
+            [else #f]))
+
+        ;; fold-left with an early exit for an unserializable type.
+        (define (fold-sizes f acc type*)
+          (let loop ([acc acc] [type* type*])
+            (if (null? type*)
+                acc
+                (let ([n (raw-serialized-size (car type*))])
+                  (and n (loop (f acc n) (cdr type*)))))))
+
+        (define (print-raw-serialization-methods type* descriptor-name* elt-name* make-elt-ref make-result)
+          ;; The start offsets of the elements, then the end offset (the total size), in reverse
+          ;; order, starting from 0 for the first element.  #f if any element is not serializable.
+          (let ([offset* (fold-sizes (lambda (offset* n) (cons (+ (car offset*) n) offset*)) '(0) type*)])
+            (if (not offset*)
+                ;; The compiler never serializes this type, but the descriptor must still satisfy
+                ;; the CompactType interface.
+                (let ([throw "throw new __compactRuntime.CompactError('value is not serializable');"])
+                  (printf "  get rawSerializedSize() {\n    ~a\n  }\n" throw)
+                  (printf "  serializeRaw() {\n    ~a\n  }\n" throw)
+                  (printf "  deserializeRaw() {\n    ~a\n  }\n" throw))
+                (let ([size (car offset*)] [offset* (reverse (cdr offset*))])
+                  (define (plus offset k) (if (zero? k) offset (format "~a + ~d" offset k)))
+                  (printf "  get rawSerializedSize() {\n")
+                  (printf "    return ~d;\n" size)
+                  (printf "  }\n")
+                  (with-local-unique-names
+                    (let ([value (format-internal-binding unique-local-name (make-temp-id src 'value))]
+                          [buffer (format-internal-binding unique-local-name (make-temp-id src 'buffer))]
+                          [offset (format-internal-binding unique-local-name (make-temp-id src 'offset))])
+                      (printf "  serializeRaw(~a, ~a, ~a) {\n" value buffer offset)
+                      (for-each
+                        (lambda (descriptor-name elt-name k)
+                          (printf "    ~a.serializeRaw(~a, ~a, ~a);\n"
+                            descriptor-name (make-elt-ref value elt-name) buffer (plus offset k)))
+                        descriptor-name* elt-name* offset*)
+                      (printf "  }\n")))
+                  (with-local-unique-names
+                    (let ([buffer (format-internal-binding unique-local-name (make-temp-id src 'buffer))]
+                          [offset (format-internal-binding unique-local-name (make-temp-id src 'offset))])
+                      (printf "  deserializeRaw(~a, ~a) {\n" buffer offset)
+                      (let ([val* (maplr
+                                    (lambda (descriptor-name k)
+                                      (let ([val (format-internal-binding unique-local-name (make-temp-id src 'val))])
+                                        (printf "    const ~a = ~a.deserializeRaw(~a, ~a);\n"
+                                          val descriptor-name buffer (plus offset k))
+                                        val))
+                                    descriptor-name* offset*)])
+                        (printf "    return ~a;\n" (make-result elt-name* val*)))
+                      (printf "  }\n")))))))
+
         (define (print-struct-class class-name elt-name* type*)
           (let ([descriptor-name* (map type->descriptor-name type*)])
             (printf "class ~a {\n" class-name)
@@ -963,6 +1071,11 @@
                                  elt-name*
                                  descriptor-name*)))
                 (printf "  }\n")))
+            (print-raw-serialization-methods type* descriptor-name* elt-name*
+              (lambda (value elt-name) (format "~a.~a" value elt-name))
+              (lambda (elt-name* val*)
+                (format "{~{ ~a~^,~} }"
+                  (map (lambda (elt-name val) (format "~a: ~a" elt-name val)) elt-name* val*))))
             (printf "}\n\n")))
         (define (print-tuple-class tuple-name type*)
           (let ([descriptor-name* (map type->descriptor-name type*)])
@@ -993,6 +1106,9 @@
                                  (enumerate type*)
                                  descriptor-name*)))
                 (printf "  }\n")))
+            (print-raw-serialization-methods type* descriptor-name* (enumerate type*)
+              (lambda (value i) (format "~a[~d]" value i))
+              (lambda (i* val*) (format "[~{~a~^, ~}]" val*)))
             (printf "}\n\n")))
         (define (print-descriptor descriptor-id type)
           (define (byte-length n) (div (+ (integer-length n) 7) 8))
@@ -1007,6 +1123,7 @@
                 [(tunsigned ,src ,nat)
                  (format "new __compactRuntime.CompactTypeUnsignedInteger(~dn, ~d)"
                    nat (max 1 (byte-length nat)))]
+                [(taccumulator ,src) "__compactRuntime.CompactTypeAccumulator"]
                 [(tpoint ,src ,ctype)
                  (format "__compactRuntime.CompactType~a" (format-point-type ctype))]
                 [(tbytes ,src ,len)
@@ -1037,7 +1154,14 @@
                      n (max 1 (byte-length n))))]
                 [(tunknown) (assert cannot-happen)]
                 [else (assert cannot-happen)]))))
-        (for-each print-descriptor descriptor-id* type*))
+        (for-each print-descriptor descriptor-id* type*)
+        (for-each
+          (lambda (a)
+            (printf "const ~a = ~a;\n\n"
+              (format-internal-binding unique-global-name (cdr a))
+              (format-javascript-string (vk-hex (car a)))))
+          (sort (lambda (a b) (< (id-uniq (cdr a)) (id-uniq (cdr b))))
+                (vector->list (hashtable-cells vk-table)))))
 
       (module (print-contract-class)
         (define (ledger-initializers src state pl-array q*)
@@ -1107,6 +1231,7 @@
                        var field-name))]
                   [(tunsigned ,src ,nat)
                    (format "typeof(~a) === 'bigint' && ~:*~a >= 0n && ~:*~a <= ~dn" var nat)]
+                  [(taccumulator ,src) (format "~a instanceof __compactRuntime.Accumulator" var)]
                   [(tpoint ,src ,ctype)
                    ;; The tfield case above bounds a bare field element and an
                    ;; unbounded check here would let the same bigint through as
@@ -1179,7 +1304,7 @@
                                 (if (= extra-arguments 0)
                                     (format "'argument ~d'" i)
                                     (format "'argument ~d (argument ~d as invoked from Typescript)'" i (fx+ i extra-arguments))))
-                              (format "'~a'" (format-source-object src))
+                              (format-source-object-js src)
                               (format "'~a'" (format-type type))
                               arg-name)
                             ")"
@@ -1202,7 +1327,7 @@
                   ((make-Qsep ",")
                    (format "'~a'" what)
                    "'argument 1 (as invoked from Typescript)'"
-                   (format "'~a'" (format-source-object src))
+                   (format-source-object-js src)
                    "'CircuitContext'"
                    var)
                   ")"
@@ -1224,7 +1349,7 @@
                       ((make-Qsep ",")
                         (format "'~a'" what)
                         "'return value'"
-                        (format "'~a'" (format-source-object src))
+                        (format-source-object-js src)
                         (format "'~a'" (format-type type))
                         result)
                       ")"
@@ -1389,7 +1514,8 @@
                                                 0 "},")
                                             4 "output: undefined,"
                                             4 "publicTranscript: [],"
-                                            4 "privateTranscriptOutputs: []"
+                                            4 (private-transcript-outputs-field)
+                                            4 (inner-proofs-field)
                                             2 "};"
                                             2 (format "const ~a = await this." result)
                                               uname "("
@@ -1648,7 +1774,8 @@
                       4 "input: { value: [], alignment: [] },"
                       4 "output: undefined,"
                       4 "publicTranscript: [],"
-                      4 "privateTranscriptOutputs: []"
+                      4 (private-transcript-outputs-field)
+                      4 (inner-proofs-field)
                       2 "};"
                       2 "return {"
                       4 (apply (make-Qsep ",")
@@ -1760,7 +1887,8 @@
                                                  4 "input: { value: [], alignment: [] },"
                                                  4 "output: undefined,"
                                                  4 "publicTranscript: [],"
-                                                 4 "privateTranscriptOutputs: []"
+                                                 4 (private-transcript-outputs-field)
+                                                 4 (inner-proofs-field)
                                                  2 "};"
                                                  (ledger-reset-to-default src pl-array
                                                    (list
@@ -1989,6 +2117,7 @@
           [(tboolean ,src) "{tag: 'Boolean'}"]
           [(tfield ,src ,ftype)
            (format "{tag: ~a}" (format-javascript-string (format-field-type ftype)))]
+          [(taccumulator ,src) "{tag: 'Accumulator'}"]
           [(tpoint ,src ,ctype)
            (format "{tag: ~a}" (format-javascript-string (format-point-type ctype)))]
           [(tunsigned ,src ,nat)
@@ -2149,6 +2278,11 @@
                    [(char=? c #\vtab) (display-string "\\v")]
                    [(char<=? c #\xFF) (printf "\\x~2,'0x" (char->integer c))]
                    [else (printf "\\u~4,'0x" (char->integer c))]))))))))
+
+    ;; A source location as a JavaScript string literal.  Locations include file and
+    ;; directory names, which can contain quotes and other special characters.
+    (define (format-source-object-js src)
+      (format-javascript-string (format-source-object src)))
 
 
     ;; The Q mechanism defined below is used for pretty-printing of generated javascript.
@@ -2322,11 +2456,11 @@
         [else #f]))
     )
   (Program : Program (ir) -> Program ()
-    [(program ,src (,contract-type* ...) ((,export-name* ,name*) ...) (type-descriptors ,descriptor-table^ (,descriptor-id* ,type*) ...) ,pelt* ...)
+    [(program ,src (,contract-type* ...) ((,export-name* ,name*) ...) (type-descriptors ,descriptor-table^ ,vk-table^ (,descriptor-id* ,type*) ...) ,pelt* ...)
      (let* ([xpelt* (maplr (lambda (x) (Program-Element x (map cons export-name* name*))) pelt*)]
             [uname* (maplr xpelt->uname xpelt*)])
        (print-contract.d.ts src xpelt* uname*)
-       (fluid-let ([descriptor-table descriptor-table^])
+       (fluid-let ([descriptor-table descriptor-table^] [vk-table vk-table^])
          (print-contract.js src contract-type* descriptor-id* type* xpelt* uname*)))
      ir])
   (Program-Element : Program-Element (ir export-alist) -> * (xpelt)
@@ -2445,9 +2579,9 @@
             (make-Qconcat
               "((t1) => {"
               2 (format "if (t1 > ~an) {" nat)
-              4 (format "throw new ~a('~a: cast from Field or Uint value to smaller Uint value failed: ' + t1 + ' is greater than ~a');"
+              4 (format "throw new ~a(~a + ': cast from Field or Uint value to smaller Uint value failed: ' + t1 + ' is greater than ~a');"
                   (compact-stdlib "CompactError")
-                  (format-source-object src)
+                  (format-source-object-js src)
                   nat)
               2 "}"
               2 "return t1;"
@@ -2459,7 +2593,7 @@
           (with-output-to-string
             (lambda ()
               (let f ([type type] [i 0] [indent 4])
-                (nanopass-case (Ltypescript Type) (de-alias type)
+                (nanopass-case (Ltypescript Type) (subst-tcontract (de-alias type))
                   [(topaque ,src ,opaque-type) (guard (string=? opaque-type "Uint8Array"))
                    (print-indent indent)
                    (printf "if (x~s.length != y~:*~s.length) { return false; }\n" i)
@@ -2509,6 +2643,7 @@
                        (printf "}\n"))
                      elt-name*
                      type*)]
+                  [(taccumulator ,src) (internal-errorf 'print-typescript "Accumulator values cannot be compared")]
                   [(tpoint ,src ,ctype)
                    (strict-nanopass-case (Ltypescript Curve-Type) ctype
                      [(curve-curve25519)
@@ -2526,19 +2661,17 @@
                       (print-indent indent)
                       (printf "}\n")]
                      [(curve-secp256k1)
+                      ;; identity points are equal whatever their coordinates
                       (print-indent indent)
-                      (printf "if (x~s.identity) { return y~:*~s.identity; }\n" i)
-                      (print-indent indent)
-                      (printf "if (y~s.identity || x~:*~s.x != y~:*~s.x || x~:*~s.y != y~:*~s.y) {\n" i)
+                      (printf "if (x~s.identity !== y~:*~s.identity || (!x~:*~s.identity && (x~:*~s.x != y~:*~s.x || x~:*~s.y != y~:*~s.y))) {\n" i)
                       (print-indent (fx+ indent 2))
                       (printf "return false;\n")
                       (print-indent indent)
                       (printf "}\n")]
                      [(curve-secp256r1)
+                      ;; identity points are equal whatever their coordinates
                       (print-indent indent)
-                      (printf "if (x~s.identity) { return y~:*~s.identity; }\n" i)
-                      (print-indent indent)
-                      (printf "if (y~s.identity || x~:*~s.x != y~:*~s.x || x~:*~s.y != y~:*~s.y) {\n" i)
+                      (printf "if (x~s.identity !== y~:*~s.identity || (!x~:*~s.identity && (x~:*~s.x != y~:*~s.x || x~:*~s.y != y~:*~s.y))) {\n" i)
                       (print-indent (fx+ indent 2))
                       (printf "return false;\n")
                       (print-indent indent)
@@ -2573,6 +2706,7 @@
              [(tboolean ,src) "false"]
              [(tfield ,src ,ftype) "0n"]
              [(tunsigned ,src ,nat) "0n"]
+             [(taccumulator ,src) (internal-errorf 'print-typescript "Accumulator has no default value")]
              [(tpoint ,src ,ctype)
               (strict-nanopass-case (Ltypescript Curve-Type) ctype
                 [(curve-curve25519) "({x: 0n, y: 1n})"]
@@ -2628,6 +2762,30 @@
          expr
          "."
          (format "~s" elt-name)))]
+    [(serialize ,src ,version ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
+     (parenthesize level (precedence call)
+       (if (not version)
+           ;; The raw serialized representation, used for event payloads.
+           (make-Qconcat (compact-stdlib "serializeRaw") "("
+             ((make-Qsep ",") (type->descriptor-name type) expr)
+             ")")
+           (make-Qconcat (compact-stdlib "serialize") "("
+             ((make-Qsep ",")
+              (type->descriptor-name type)
+              (format "~d" len)
+              expr
+              (format "~d" (bytevector-u8-ref version 0))
+              (format "~d" (bytevector-u8-ref version 1)))
+             ")")))]
+    [(deserialize ,src ,version ,len ,type ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
+     (parenthesize level (precedence call)
+       (make-Qconcat (compact-stdlib "deserialize") "("
+         ((make-Qsep ",")
+          (type->descriptor-name type)
+          expr
+          (format "~d" (bytevector-u8-ref version 0))
+          (format "~d" (bytevector-u8-ref version 1)))
+         ")"))]
     [(emit ,src ,event-version ,event-tag ,len ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,vm-code)
      (let* ([bytes-type (with-output-language (Ltypescript Type) `(tbytes ,src ,len))]
             [vminstr*   (expand-vm-code src #f #f
@@ -2967,7 +3125,7 @@
        (make-Qconcat
          (compact-stdlib "convertBigintToBytes")
          "("
-         ((make-Qsep ",") (format "~d" len) expr (format "'~a'" (format-source-object src)))
+         ((make-Qsep ",") (format "~d" len) expr (format-source-object-js src))
          ")"))]
     [(cast-from-bytes ,src ,type ,len ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
      (parenthesize level (precedence call)
@@ -2997,7 +3155,7 @@
             (format "~d" len)
             expr
             (format "'~a'" (format-type type))
-            (format "'~a'" (format-source-object src)))
+            (format-source-object-js src))
            ")")))]
     [(vector->bytes ,src ,len ,[Expr : expr (precedence add1 comma) outer-pure? -> * expr])
      (parenthesize level (precedence call)
@@ -3027,9 +3185,9 @@
               (make-Qconcat
                 "((t1) => {"
                 2 (format "if (t1 > ~d) {" nat)
-                4 (format "throw new ~a('~a: cast from enum ~a to Uint<0..~d> failed: enum value ' + t1 + ' is greater than ~d');"
+                4 (format "throw new ~a(~a + ': cast from enum ~a to Uint<0..~d> failed: enum value ' + t1 + ' is greater than ~d');"
                     (compact-stdlib "CompactError")
-                    (format-source-object src)
+                    (format-source-object-js src)
                     enum-name
                     (+ nat 1)
                     nat)
@@ -3053,9 +3211,9 @@
              (make-Qconcat
                "((t1) => {"
                2 (format "if (t1 > ~dn) {" maxval)
-               4 (format "throw new ~a('~a: cast from Field or Uint value to enum ~a failed: ' + t1 + ' is greater than maximum enum value ~dn');"
+               4 (format "throw new ~a(~a + ': cast from Field or Uint value to enum ~a failed: ' + t1 + ' is greater than maximum enum value ~dn');"
                    (compact-stdlib "CompactError")
-                   (format-source-object src)
+                   (format-source-object-js src)
                    enum-name
                    maxval)
                2 "}"
@@ -3142,7 +3300,33 @@
                  (make-Qconcat "args: [" (apply (make-Qsep ",") expr*) "]"))
               0 "})")))]
        [else
-        (source-errorf src "internal: contract-call type is not a tcontract")])])
+        (source-errorf src "internal: contract-call type is not a tcontract")])]
+    ;; prepareVerification(vk, publicInputs, proof) becomes
+    ;;   await __compactRuntime.prepareVerification(partialProofData, _vk_N, [publicInput, ...], proof)
+    ;; with each public input but an accumulator encoded by its type's descriptor.
+    [(prepare-verification ,src ,vk (,pubin* ...) ,expr2)
+     (when outer-pure?
+       (internal-errorf 'print-typescript "prepareVerification in pure circuit"))
+     (let* ([pi* (maplr (lambda (pubin)
+                          (nanopass-case (Ltypescript Public-Input) pubin
+                            [(pi-fields ,expr ,type)
+                             (make-Qconcat
+                               (format "~a.toValue(" (type->descriptor-name type))
+                               (Expr expr (precedence add1 comma) outer-pure?)
+                               ")")]
+                            [(pi-accumulator ,expr)
+                             (Expr expr (precedence add1 comma) outer-pure?)]))
+                        pubin*)]
+            [proof (Expr expr2 (precedence add1 comma) outer-pure?)])
+       (parenthesize level (precedence not)
+         (make-Qconcat
+           (format "await ~a(" (compact-stdlib "prepareVerification"))
+           (apply (make-Qsep ",")
+              "partialProofData"
+              (format-id-reference (hashtable-ref vk-table (verifying-key-content vk) #f))
+              (make-Qconcat "[" (apply (make-Qsep ",") pi*) "]")
+              (list proof))
+           ")")))])
   (Map-Argument : Map-Argument (ir level outer-pure?) -> * (Q byte-ref?)
     [(,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,type ,type^)
      (values
@@ -3207,6 +3391,7 @@
                        [(tfield ,src ,ftype) #t])]
                    [(tpoint ,src1 ,ctype1)
                     (T type2 [(tpoint ,src2 ,ctype2) (curve-type=? ctype1 ctype2)])]
+                   [(taccumulator ,src1) (T type2 [(taccumulator ,src2) #t])]
                    [(tbytes ,src ,len1) (T type2 [(tbytes ,src ,len2) #t])]
                    [(topaque ,src ,opaque-type1) (T type2 [(topaque ,src ,opaque-type2) (string=? opaque-type1 opaque-type2)])]
                    [(tvector ,src ,len1 ,type1) (T type2 [(tvector ,src ,len2 ,type2) (unify? type1 type2)])]
@@ -3258,6 +3443,7 @@
     [(tboolean ,src) "boolean"]
     [(tfield ,src ,ftype) "bigint"]
     [(tunsigned ,src ,nat) "bigint"]
+    [(taccumulator ,src) "__compactRuntime.Accumulator"]
     [(tpoint ,src ,ctype)
      (strict-nanopass-case (Ltypescript Curve-Type) ctype
        [(curve-curve25519) "__compactRuntime.Curve25519Point"]

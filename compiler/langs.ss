@@ -30,6 +30,7 @@
           Lnoandornot unparse-Lnoandornot Lnoandornot-pretty-formats
           native-entry? make-native-entry native-entry-function native-entry-class native-entry-disclosure* native-entry-maybe-type-param* native-entry-constructor-ok?
           Lpreexpand unparse-Lpreexpand Lpreexpand-pretty-formats
+          make-verifying-key verifying-key? verifying-key-keyword verifying-key-pathname verifying-key-content
           id-counter make-source-id make-temp-id id? id-src id-sym id-uniq id-refcount id-refcount-set! id-temp? id-exported? id-exported?-set! id-pure? id-pure?-set! id-sealed? id-sealed?-set! id-prefix
           Lexpanded unparse-Lexpanded Lexpanded-pretty-formats
           Ltypes unparse-Ltypes Ltypes-pretty-formats
@@ -39,7 +40,6 @@
           Lwithpaths0 unparse-Lwithpaths0 Lwithpaths0-pretty-formats
           Lwithpaths unparse-Lwithpaths Lwithpaths-pretty-formats
           Lnodisclose unparse-Lnodisclose Lnodisclose-pretty-formats
-          Lnoserialize unparse-Lnoserialize Lnoserialize-pretty-formats
           Lloweredemit unparse-Lloweredemit Lloweredemit-pretty-formats Lloweredemit-Export-Type-Definition?
           Ltypescript unparse-Ltypescript Ltypescript-pretty-formats Ltypescript-ADT-Op? Ltypescript-ADT-Runtime-Op?
           Lposttypescript unparse-Lposttypescript Lposttypescript-pretty-formats
@@ -102,6 +102,9 @@
 
   (define (max-merkle-tree-depth) 32)
   (define (min-merkle-tree-depth) 2)
+
+  (define (version? x)
+    (and (bytevector? x) (eqv? (bytevector-length x) 2)))
 
   (define (zkir-field-rep? x)
     (and (integer? x)
@@ -406,6 +409,16 @@
     (nongenerative)
     (fields function class disclosure* maybe-type-param* constructor-ok?))
 
+  ;; an inner verifying key: the keyword of the call naming it (prepareVerification or
+  ;; verifyProof), for messages; its pathname as written; and its bytes
+  (module (make-verifying-key verifying-key? verifying-key-keyword verifying-key-pathname verifying-key-content)
+    (define-record-type verifying-key
+      (nongenerative)
+      (fields keyword pathname content))
+    (record-writer (record-type-descriptor verifying-key)
+      (lambda (x p wr)
+        (fprintf p "#<verifying-key ~a>" (verifying-key-pathname x)))))
+
   (define-language/pretty Lpreexpand (extends Lnoandornot)
     (terminals
       (- (boolean (exported sealed pure-dcl nominal))
@@ -414,15 +427,21 @@
       (+ (symbol (var-name name module-name function-name contract-name struct-name enum-name tvar-name tsize-name elt-name ledger-field-name ledger-op ledger-op-class adt-name adt-formal type-name popeq-name))
          (boolean (exported sealed pure-dcl nominal constructor-ok))
          (string (prefix mesg opaque-type file discloses))
-         (procedure (result-type runtime-code))
+         (procedure (result-type runtime-code handler))
          (vm-expr (vm-expr))
          (vm-code (vm-code))
          (native-entry (native-entry))))
     (Program-Element (pelt)
       (+ ntdecl
          ndecl
+         nkdecl
          adt-defn
          fixup-alias-defn))
+    ;; A native keyword is a standard-library name whose calls expand-modules-and-types
+    ;; rewrites by calling handler, for forms that are not ordinary circuit calls.
+    (Native-Keyword-Declaration (nkdecl)
+      (+ (native-keyword src exported? function-name handler) =>
+           (native-keyword function-name)))
     (Native-Type-Declaration (ntdecl)
       (+ (native-type src exported? type-name type) =>
            (native-type type-name type)))
@@ -452,7 +471,8 @@
       (+ (serialize src tsize type expr)      => (serialize tsize type expr)
          (deserialize src tsize type expr)    => (deserialize tsize type expr)))
     (Type (type popeq-type)
-      (+ (tpoint src ctype)                   => (tpoint ctype)))
+      (+ (tpoint src ctype)                   => (tpoint ctype)
+         (taccumulator src)                   => (taccumulator)))
     (Field-Type (ftype)
       (+ (field-base ctype))
       (+ (field-scalar ctype)))
@@ -507,6 +527,7 @@
   (define-language/pretty Lexpanded (extends Lpreexpand)
     (terminals
       (+ (len (len)))
+      (+ (verifying-key (vk)))
       (- (symbol (var-name name module-name function-name contract-name struct-name enum-name tvar-name tsize-name elt-name ledger-field-name ledger-op ledger-op-class adt-name adt-formal type-name popeq-name))
          (boolean (exported sealed pure-dcl nominal constructor-ok))
          (string (prefix mesg opaque-type file discloses)))
@@ -528,11 +549,14 @@
          enumdef
          tdefn
          ntdecl
+         nkdecl
          adt-defn
          fixup-alias-defn)
       (+ export-tdefn))
     (Native-Type-Declaration (ntdecl)
       (- (native-type src exported? type-name type)))
+    (Native-Keyword-Declaration (nkdecl)
+      (- (native-keyword src exported? function-name handler)))
     (ADT-Definition (adt-defn)
       (- (define-adt src exported? adt-name (type-param* ...) vm-expr (adt-op* ...) (adt-rt-op* ...))))
     (Fixup-Alias-Definition (fixup-alias-defn)
@@ -609,7 +633,9 @@
          (enum-ref src type elt-name)       => (enum-ref type elt-name)
          (tuple-slice src expr index len)   => (tuple-slice #f expr #f index #f len)
          (serialize src len type expr)      => (serialize len type expr)
-         (deserialize src len type expr)    => (deserialize len type expr)))
+         (deserialize src len type expr)    => (deserialize len type expr)
+         ;; expr1* are the public inputs (a tuple literal's elements, or the one argument), expr2 the proof
+         (prepare-verification src vk (expr1* ...) expr2) => (prepare-verification vk (expr1* ...) expr2)))
     (Function (fun)
       (- (fref src function-name)
          (fref src function-name (targ* ...)))
@@ -659,11 +685,13 @@
       (id (name var-name function-name ledger-field-name))
       (string (mesg opaque-type file discloses sugar))
       (datum (datum))
+      (version (version))
       (source-object (src))
       (procedure (result-type runtime-code))
       (vm-expr (vm-expr))
       (vm-code (vm-code))
       (native-entry (native-entry))
+      (verifying-key (vk))
       )
     (Program (p)
       (program src (contract-type* ...) ((struct-name* type*) ...) ((export-name* name*) ...) pelt* ...) => (program #f pelt* ...))
@@ -712,9 +740,9 @@
       (default src type)                      => (default type)
       (if src expr0 expr1 expr2)              => (if expr0 3 expr1 3 expr2)
       (elt-ref src expr elt-name nat)         => (elt-ref expr elt-name nat)
-      (emit src type expr)                    => (emit expr)
-      (serialize src len type expr)           => (serialize len type expr)
-      (deserialize src len type expr)         => (deserialize len type expr)
+      (emit src type len expr)                => (emit expr)
+      (serialize src version len type expr)   => (serialize version len type expr)
+      (deserialize src version len type expr) => (deserialize version len type expr)
       (enum-ref src type elt-name)            => (enum-ref type elt-name)
       ; for tuple, the elements can have different, even unrelated types
       (tuple src tuple-arg* ...)              => (tuple tuple-arg* ...)
@@ -778,6 +806,14 @@
       (contract-call src elt-name (expr type) expr* ...) =>
         (contract-call elt-name 4 (expr 0 type) #f expr* ...)
       (return src expr)                       => expr
+      ;; pubin* are the inner proof's public inputs, in order, and expr the proof itself
+      (prepare-verification src vk (pubin* ...) expr) => (prepare-verification vk (pubin* ...) expr)
+      )
+    (Public-Input (pubin)
+      ;; a value of native fields, flattened in order; type is what the TypeScript encodes it with
+      (pi-fields expr type)                   => (pi-fields expr type)
+      ;; an Accumulator, encoded in place and accumulated into the result
+      (pi-accumulator expr)                   => (pi-accumulator expr)
       )
     (Map-Argument (map-arg)
       ; type = expr's type; type^ = type to which each element of expr's value must be cast
@@ -796,6 +832,7 @@
       (tfield src ftype)                     => (tfield ftype)
       (tunsigned src nat)                    => (tunsigned nat)
       (tpoint src ctype)                     => (tpoint ctype)
+      (taccumulator src)                     => (taccumulator)
       (tbytes src len)                       => (tbytes len)
       (topaque src opaque-type)              => (topaque opaque-type)
       (tvector src len type)                 => (tvector len type)
@@ -917,15 +954,7 @@
     (Expression (expr index)
       (- (disclose src expr))))
 
-  (define-language/pretty Lnoserialize (extends Lnodisclose)
-    (Expression (expr index)
-      (- (serialize src len type expr)
-         (deserialize src len type expr)
-         (emit src type expr))
-      ; expr here is serialized; type is retained for downstream type-checkers
-      (+ (emit src type len expr) => (emit expr))))
-
-  (define-language/pretty Lloweredemit (extends Lnoserialize)
+  (define-language/pretty Lloweredemit (extends Lnodisclose)
     (terminals
       (- (field (nat kindex)))
       (+ (field (nat kindex event-version event-tag))))
@@ -933,6 +962,10 @@
       (- (program src (contract-type* ...) ((struct-name* type*) ...) ((export-name* name*) ...) pelt* ...))
       (+ (program src (contract-type* ...) ((export-name* name*) ...) pelt* ...) => (program #f pelt* ...)))
     (Expression (expr index)
+      (- (serialize src version len type expr)
+         (deserialize src version len type expr))
+      (+ (serialize src (maybe version) len type expr)   => (serialize version len type expr)
+         (deserialize src version len type expr) => (deserialize version len type expr))
       (- (emit src type len expr))
       (+ (emit src event-version event-tag len expr vm-code) =>
            (emit event-version event-tag expr))))
@@ -941,12 +974,13 @@
     (terminals
       (- (id (name var-name function-name ledger-field-name)))
       (+ (id (name var-name function-name ledger-field-name descriptor-id))
-         (hashtable (descriptor-table))))
+         (hashtable (descriptor-table vk-table))))
     (Program (p)
       (- (program src (contract-type* ...) ((export-name* name*) ...) pelt* ...))
       (+ (program src (contract-type* ...) ((export-name* name*) ...) tdescs pelt* ...) => (program #f tdescs #f pelt* ...)))
+    ;; vk-table maps the bytes of each verifying key the circuits name to its id
     (Type-Descriptors (tdescs)
-      (+ (type-descriptors descriptor-table (descriptor-id* type*) ...) =>
+      (+ (type-descriptors descriptor-table vk-table (descriptor-id* type*) ...) =>
            (type-descriptors #f (descriptor-id* type*) ...)))
     (Circuit-Definition (cdefn)
       (- (circuit src function-name (arg* ...) type expr))
@@ -1065,11 +1099,13 @@
       (id (name var-name function-name ledger-field-name))
       (string (mesg opaque-type file sugar))
       (datum (datum))
+      (version (version))
       (source-object (src))
       (path-index (path-index))
       (vm-expr (vm-expr))
       (vm-code (vm-code))
       (native-entry (native-entry))
+      (verifying-key (vk))
       )
     (Program (p)
       (program src ((export-name* name*) ...) pelt* ...) => (program #f pelt* ...))
@@ -1114,28 +1150,36 @@
       (- type triv1 triv2)
       (* type triv1 triv2)
       (< bits triv1 triv2)
-      (== triv1 triv2)                       => (== triv1 3 triv2)
-      (select triv0 triv1 triv2)             => (select triv0 triv1 triv2)
+      (== triv1 triv2)                        => (== triv1 3 triv2)
+      (select triv0 triv1 triv2)
       (tuple tuple-arg* ...)
       (vector tuple-arg* ...)
       (tuple-ref triv nat)
       (bytes-ref triv nat)
-      (new type triv* ...)                   => (new type #f triv* ...)
+      (new type triv* ...)                    => (new type #f triv* ...)
       (elt-ref triv elt-name)
-      (vector->bytes len triv)               => (vector->bytes len triv)
-      (bytes->vector len triv)               => (bytes->vector len triv)
-      (call src function-name triv* ...)     => (call function-name #f triv* ...)
+      (vector->bytes len triv)
+      (bytes->vector len triv)
+      (call src function-name triv* ...)      => (call function-name #f triv* ...)
       (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...) =>
         (public-ledger ledger-field-name (path-elt* ...) adt-op #f triv* ...)
+      (serialize src (maybe version) len type triv)   => (serialize len type triv)
+      (deserialize src version len type triv) => (deserialize len type triv)
       (emit src event-version event-tag len triv vm-code) =>
         (emit event-version event-tag len triv)
       (contract-call src elt-name (triv type) triv* ...) =>
         (contract-call elt-name 4 (triv 0 type) #f triv* ...)
-      (field->bytes src len ftype triv)      => (field->bytes len ftype triv)
-      (bytes->field src ftype len triv)      => (bytes->field ftype len triv)
-      (cast-to-field src ftype type triv)    => (cast-to-field ftype type #f triv)
-      (cast-from-field src nat ftype triv)   => (cast-from-field nat ftype #f triv)
-      (downcast-unsigned src nat2 nat1 triv) => (downcast-unsigned nat2 nat1 triv)
+      (field->bytes src len ftype triv)       => (field->bytes len ftype triv)
+      (bytes->field src ftype len triv)       => (bytes->field ftype len triv)
+      (cast-to-field src ftype type triv)     => (cast-to-field ftype type #f triv)
+      (cast-from-field src nat ftype triv)    => (cast-from-field nat ftype #f triv)
+      (downcast-unsigned src nat2 nat1 triv)  => (downcast-unsigned nat2 nat1 triv)
+      ;; pubin* are the inner proof's public inputs, triv the proof; the guard is the test
+      (prepare-verification src vk (pubin* ...) triv) => (prepare-verification vk (pubin* ...) triv)
+      )
+    (Public-Input (pubin)
+      (pi-fields triv)                       => (pi-fields triv)
+      (pi-accumulator triv)                  => (pi-accumulator triv)
       )
     (Triv (triv test)
       var-name
@@ -1153,6 +1197,7 @@
       (tfield src ftype)                     => (tfield ftype)
       (tunsigned src nat)                    => (tunsigned nat)
       (tpoint src ctype)                     => (tpoint ctype)
+      (taccumulator src)                     => (taccumulator)
       (tbytes src len)                       => (tbytes len)
       (topaque src opaque-type)              => (topaque opaque-type)
       (tvector src len type)                 => (tvector len type)
@@ -1185,6 +1230,10 @@
          (boolean (pure-dcl safe))
          (field-bytes (nb))
          (string (mesg opaque-type file sugar zkir-type))))
+    (Public-Input (pubin)
+      ;; the value's fields, one triv each
+      (- (pi-fields triv))
+      (+ (pi-fields triv* ...)                => (pi-fields triv* ...)))
     (Circuit-Definition (cdefn)
       (- (circuit src function-name (arg* ...) type stmt* ... triv))
       (+ (circuit src function-name (arg* ...) type stmt* ... (triv* ...)) =>
@@ -1231,11 +1280,14 @@
          (bytes->vector len triv)
          (call src function-name triv* ...)
          (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...)
+         (serialize src (maybe version) len type triv)
+         (deserialize src version len type triv)
          (emit src event-version event-tag len triv vm-code)
          (contract-call src elt-name (triv type) triv* ...)
          (field->bytes src len ftype triv)
          (bytes->field src ftype len triv)
-         (downcast-unsigned src nat2 nat1 triv)))
+         (downcast-unsigned src nat2 nat1 triv)
+         (prepare-verification src vk (pubin* ...) triv)))
     (Single (single)
       (+ triv
          (+ primitive-type triv1 triv2)
@@ -1250,20 +1302,24 @@
          (cast-to-field ftype primitive-type triv)
          (cast-from-field src safe nat ftype triv)   => (cast-from-field safe nat ftype triv)
          (downcast-unsigned src safe nat2 nat1 triv) => (downcast-unsigned safe nat2 nat1 triv)
+         ;; triv is the proof and pubin* the inner proof's public inputs, in order
+         (prepare-verification src vk triv pubin* ...) => (prepare-verification vk triv #f pubin* ...)
          ))
     (Multiple (multiple)
-      (+ (call src function-name triv* ...)        => (call function-name #f triv* ...)
+      (+ (call src function-name triv* ...)           => (call function-name #f triv* ...)
          (default zkir-type)
-         (field->bytes src len ftype triv)         => (field->bytes len ftype #f triv)
-         (bytes->vector triv)                      => (bytes->vector #f triv) ; triv holds one field's worth of bytes
+         (field->bytes src len ftype triv)            => (field->bytes len ftype #f triv)
+         (bytes->vector triv)                         => (bytes->vector #f triv) ; triv holds one field's worth of bytes
          (div-mod-power-of-two triv bits)
          (public-ledger src ledger-field-name (maybe sugar) (path-elt* ...) src^ adt-op triv* ...) =>
            (public-ledger ledger-field-name (path-elt* 0 ...) adt-op #f triv* ...)
-         ; Receiver of a cross-contract call has Bytes<32> shape: its alignment is
-         ; (abytes 32) and it occupies multiple primitive-types (e.g. two `tfield`s).
-         ; So the receiver-triv slot is a list, not a single triv.
+         (serialize src (maybe version) len type triv* ...)   => (serialize version len type #f triv* ...)
+         (deserialize src version len type triv* ...) => (deserialize version len type #f triv* ...)
          (emit src event-version event-tag len triv* ... vm-code) =>
            (emit event-version event-tag len triv* ...)
+         ;; Receiver of a cross-contract call has Bytes<32> shape: its alignment is
+         ;; (abytes 32) and it occupies multiple primitive-types (e.g. two `tfield`s).
+         ;; So the receiver-triv slot is a list, not a single triv.
          (contract-call src elt-name ((recv* ...) primitive-type) triv* ...) =>
            (contract-call elt-name 4 ((recv* 0 ...) primitive-type) #f triv* ...)))
     (Triv (triv test recv)
@@ -1286,6 +1342,7 @@
          (tfield src ftype)
          (tunsigned src nat)
          (tpoint src ctype)
+         (taccumulator src)
          (tbytes src len)
          (topaque src opaque-type)
          (tvector src len type)
@@ -1298,6 +1355,7 @@
       (+ (tfield ftype)
          (tunsigned nat)
          (tpoint ctype)
+         (taccumulator)
          (topaque opaque-type)
          (tcontract contract-name (elt-name* pure-dcl* (type** ...) type*) ...) =>
            (tcontract contract-name #f (elt-name* pure-dcl* (type** ...) #f type*) ...)
@@ -1312,6 +1370,7 @@
       (id (var-name))
       (symbol (name))
       (string (zkir-type))
+      (verifying-key (vk))
       ;; TODO(661) Implement alignment in this language instead of using it from an earlier one.
       ;; https://github.com/LFDT-Minokawa/compact/issues/661
       (Lflattened-Alignment (alignment)))
@@ -1321,10 +1380,12 @@
       (circuit src (name* ...) ((var-name* zkir-type*) ...) (zkir-type0* ...) instr* ...) =>
         (circuit (name* ...) ((var-name* zkir-type*) 0 ...) #f (zkir-type0* 0 ...) #f instr* ...))
     (Instruction (instr)
+      (accumulate outp inp* ...)
       (add outp inp0 inp1)
       (assert inp)
       (bytes_from_natives outp imm inp* ...)
       (bytes_into_natives (outp* ...) inp)
+      (concat outp inp* ...)
       (cond_select outp inp0 inp1 inp2)
       (constrain_bits inp imm)
       (constrain_eq inp0 inp1)
@@ -1338,6 +1399,8 @@
       (from_coordinates outp inp0 inp1)
       (hash_to_curve outp inp* ...)
       (impact inp inp* ...)
+      ;; inp is the guard
+      (inner_proof outp inp)
       (into_coordinates outp0 outp1 inp)
       (inv outp inp)
       (jubjub_scalar_from_native outp inp)
@@ -1349,6 +1412,8 @@
       (not outp inp)
       (output inp* ...)
       (persistent_hash outp (alignment* ...) inp* ...)
+      ;; inp0 is the guard, inp1 the proof bound by inner_proof, inp* the instance
+      (prepare_verification outp vk inp0 inp1 inp* ...)
       (private_input zkir-type outp inp)
       (private_input zkir-type outp)
       (public_input zkir-type outp inp)
@@ -1360,6 +1425,7 @@
       (test_eq outp inp0 inp1)
       (to_bytes outp inp)
       (transient_hash outp inp* ...)
+      (verify_accumulator inp)
       )
     (Input (inp)
       fr
