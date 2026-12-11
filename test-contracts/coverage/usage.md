@@ -1,6 +1,6 @@
 # Compact language usage index
 
-Scanned the **544 fixtures** in `test-contracts/`.
+Scanned the **545 fixtures** in `test-contracts/`.
 
 ## Not covered by any fixture — 43
 
@@ -56,12 +56,12 @@ Declared in `parser.ss — keywordDataTypes`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 217 |
-| `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 558 |
-| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 771 |
+| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 232 |
+| `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 627 |
+| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 785 |
 | `Opaque` | [`test-contracts/keywords/reserved/future/delete_as_identifier/reserved_future_delete_as_identifier.compact:16`](../../test-contracts/keywords/reserved/future/delete_as_identifier/reserved_future_delete_as_identifier.compact#L16) | 11 |
-| `Uint` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 340 |
-| `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 182 |
+| `Uint` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 383 |
+| `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 193 |
 
 ## Standard library circuits — 23/33 covered
 
@@ -273,16 +273,16 @@ Declared in `compiler sources — declare-native-type`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `JubjubScalar` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:20`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L20) | 74 |
+| `JubjubScalar` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:20`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L20) | 79 |
 | `JubjubPoint` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:24`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L24) | 29 |
-| `Curve25519Base` | [`test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact:20`](../../test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact#L20) | 16 |
-| `Curve25519Scalar` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:20`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L20) | 18 |
+| `Curve25519Base` | [`test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact:20`](../../test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact#L20) | 20 |
+| `Curve25519Scalar` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:20`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L20) | 22 |
 | `Curve25519Point` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:18`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L18) | 38 |
-| `Secp256k1Base` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:56`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L56) | 13 |
-| `Secp256k1Scalar` | [`test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact:18`](../../test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact#L18) | 16 |
+| `Secp256k1Base` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:56`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L56) | 17 |
+| `Secp256k1Scalar` | [`test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact:18`](../../test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact#L18) | 20 |
 | `Secp256k1Point` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:21`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L21) | 34 |
-| `Secp256r1Base` | [`test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact:20`](../../test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact#L20) | 15 |
-| `Secp256r1Scalar` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:66`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L66) | 11 |
+| `Secp256r1Base` | [`test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact:20`](../../test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact#L20) | 19 |
+| `Secp256r1Scalar` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:66`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L66) | 15 |
 | `Secp256r1Point` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:61`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L61) | 27 |
 
 ## Inline entries — 2/2 covered
@@ -291,8 +291,8 @@ Declared in `compiler sources — declare-inline-entry`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `serialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:25`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L25) | 7 |
-| `deserialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:26`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L26) | 8 |
+| `serialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:25`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L25) | 37 |
+| `deserialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:26`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L26) | 40 |
 
 ## What this does and does not show
 

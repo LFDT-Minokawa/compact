@@ -26964,6 +26964,20 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
+      "contract C { circuit bar(): Bytes<32>; }"
+      "export ledger c: C;"
+      "export circuit f(): Bytes<64> {"
+      "  return serialize<C, 64>(c);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("C")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
       "export circuit deserialize_ShieldedSpend (x: Bytes<30>) : ShieldedSpend {"
       "  return deserialize<ShieldedSpend, 30>(x);"
       "}"
@@ -26971,6 +26985,18 @@ groups than for single tests.
     (oops
       message: "~a:\n  ~?"
       irritants: '("<standard library>" "actual serialized size ~d exceeds specified length ~d for type ~a" (34 30 "ShieldedSpend")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit f(x: Uint<16>): Bytes<3> {"
+      "  return serialize<Uint<16>, 3>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "actual serialized size ~d exceeds specified length ~d for type ~a" (4 3 "Uint<16>")))
     )
 )
 
@@ -84320,6 +84346,92 @@ groups than for single tests.
         ))
     )
 
+  ;; An event payload is the raw bytes of the event value, with no version bytes.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit emit_ShieldedSpend(e: ShieldedSpend): Bytes<34> { emit(disclose(e)); return serialize<ShieldedSpend, 34>(e); }"
+      "export circuit emit_ShieldedReceive(e: ShieldedReceive): Bytes<580> { emit(disclose(e)); return serialize<ShieldedReceive, 580>(e); }"
+      "export circuit emit_ShieldedMint(e: ShieldedMint): Bytes<83> { emit(disclose(e)); return serialize<ShieldedMint, 83>(e); }"
+      "export circuit emit_ShieldedBurn(e: ShieldedBurn): Bytes<51> { emit(disclose(e)); return serialize<ShieldedBurn, 51>(e); }"
+      "export circuit emit_UnshieldedSpend(e: UnshieldedSpend): Bytes<147> { emit(disclose(e)); return serialize<UnshieldedSpend, 147>(e); }"
+      "export circuit emit_UnshieldedReceive(e: UnshieldedReceive): Bytes<147> { emit(disclose(e)); return serialize<UnshieldedReceive, 147>(e); }"
+      "export circuit emit_UnshieldedMint(e: UnshieldedMint): Bytes<82> { emit(disclose(e)); return serialize<UnshieldedMint, 82>(e); }"
+      "export circuit emit_UnshieldedBurn(e: UnshieldedBurn): Bytes<115> { emit(disclose(e)); return serialize<UnshieldedBurn, 115>(e); }"
+      "export circuit emit_Paused(e: Paused): Bytes<2> { emit(disclose(e)); return serialize<Paused, 2>(e); }"
+      "export circuit emit_Unpaused(e: Unpaused): Bytes<2> { emit(disclose(e)); return serialize<Unpaused, 2>(e); }"
+      "export circuit emit_Misc(e: Misc): Bytes<290> { emit(disclose(e)); return serialize<Misc, 290>(e); }"
+      "export circuit decode_ShieldedSpend(b: Bytes<32>): ShieldedSpend { forceProof(); return deserialize<ShieldedSpend, 34>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_ShieldedReceive(b: Bytes<578>): ShieldedReceive { forceProof(); return deserialize<ShieldedReceive, 580>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_ShieldedMint(b: Bytes<81>): ShieldedMint { forceProof(); return deserialize<ShieldedMint, 83>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_ShieldedBurn(b: Bytes<49>): ShieldedBurn { forceProof(); return deserialize<ShieldedBurn, 51>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_UnshieldedSpend(b: Bytes<145>): UnshieldedSpend { forceProof(); return deserialize<UnshieldedSpend, 147>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_UnshieldedReceive(b: Bytes<145>): UnshieldedReceive { forceProof(); return deserialize<UnshieldedReceive, 147>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_UnshieldedMint(b: Bytes<80>): UnshieldedMint { forceProof(); return deserialize<UnshieldedMint, 82>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_UnshieldedBurn(b: Bytes<113>): UnshieldedBurn { forceProof(); return deserialize<UnshieldedBurn, 115>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_Paused(b: Bytes<0>): Paused { forceProof(); return deserialize<Paused, 2>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_Unpaused(b: Bytes<0>): Unpaused { forceProof(); return deserialize<Unpaused, 2>(Bytes [0, 0, ...b]); }"
+      "export circuit decode_Misc(b: Bytes<288>): Misc { forceProof(); return deserialize<Misc, 290>(Bytes [0, 0, ...b]); }"
+      )
+    (stage-javascript
+      '(
+        "test('every standard event has its raw payload, without version bytes', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const bytes = (len: number, first: number) => Uint8Array.from({ length: len }, (_, i) => (first + i) & 0xff);"
+        "  const a = bytes(32, 1), b = bytes(32, 65), c = bytes(32, 129), d = bytes(32, 193);"
+        "  const text = bytes(512, 33);"
+        "  // Trailing zero bytes are part of the payload."
+        "  const tail = new Uint8Array(256);"
+        "  tail[0] = 7;"
+        "  const amount = 0x0102030405060708090a0b0c0d0e0f10n;"
+        "  // A Uint<128> is 16 bytes, low byte first."
+        "  const amountBytes = Array.from({ length: 16 }, (_, i) => Number((amount >> BigInt(8 * i)) & 0xffn));"
+        "  const user = { is_left: true, left: { bytes: a }, right: { bytes: b } };"
+        "  const contract = { is_left: false, left: { bytes: a }, right: { bytes: b } };"
+        "  // The unused side of a Maybe or an Either is written as it is."
+        "  const events: [string, number, any, number[]][] = ["
+        "    ['ShieldedSpend', 32, { nullifier: a }, [...a]],"
+        "    ['ShieldedReceive', 578,"
+        "      { commitment: a, ciphertext: { is_some: true, value: text }, contractAddress: { is_some: false, value: b } },"
+        "      [...a, 1, ...text, 0, ...b]],"
+        "    ['ShieldedMint', 81,"
+        "      { commitment: a, domainSep: b, amount: { is_some: true, value: amount } },"
+        "      [...a, ...b, 1, ...amountBytes]],"
+        "    ['ShieldedBurn', 49,"
+        "      { nullifier: a, amount: { is_some: false, value: amount } },"
+        "      [...a, 0, ...amountBytes]],"
+        "    ['UnshieldedSpend', 145,"
+        "      { sender: user, domainSep: c, tokenType: d, amount },"
+        "      [1, ...a, ...b, ...c, ...d, ...amountBytes]],"
+        "    ['UnshieldedReceive', 145,"
+        "      { recipient: contract, domainSep: c, tokenType: d, amount },"
+        "      [0, ...a, ...b, ...c, ...d, ...amountBytes]],"
+        "    ['UnshieldedMint', 80, { domainSep: c, tokenType: d, amount }, [...c, ...d, ...amountBytes]],"
+        "    ['UnshieldedBurn', 113,"
+        "      { sender: user, tokenType: d, amount },"
+        "      [1, ...a, ...b, ...d, ...amountBytes]],"
+        "    // An event with no fields has an empty payload."
+        "    ['Paused', 0, {}, []],"
+        "    ['Unpaused', 0, {}, []],"
+        "    ['Misc', 288, { name: a, payload: tail }, [...a, ...tail]],"
+        "  ];"
+        "  for (const [name, size, value, expected] of events) {"
+        "    const r = await (C.circuits as any)[`emit_${name}`](Ctxt, value);"
+        "    const { value: cell, alignment } = r.context.events[0].data.content;"
+        "    expect(alignment.length, name).toBe(1);"
+        "    expect(alignment[0].value.length, name).toBe(size);"
+        "    const payload = new runtime.CompactTypeBytes(size).fromValue([...cell]);"
+        "    expect(payload, name).toEqual(new Uint8Array(expected));"
+        "    // The serialized event is the two version bytes, then the payload."
+        "    expect(r.result, name).toEqual(new Uint8Array([0, 0, ...payload]));"
+        "    // The version bytes and the payload deserialize to the event."
+        "    expect((await (C.circuits as any)[`decode_${name}`](Ctxt, payload)).result, name).toEqual(value);"
+        "  }"
+        "});"
+        ))
+    )
+
   (test
     '(
       "type U = Uint<32>;"
@@ -85151,6 +85263,48 @@ groups than for single tests.
         "    .toEqual(versioned(new Uint8Array([0xd4, 0xc5, 0xb6, 0xa7, 0x1, 0x11, 0x17, 0x1d, 0x1f, 0x25, 0x29, 0x2b, 0x2f, 0, 0, 0])));"
         "  expect((await C.circuits.unfoo(Ctxt, (await C.circuits.foo(Ctxt, [0xa7b6c5d4n, true], new Uint8Array([0x11, 0x17, 0x1d, 0x1f, 0x25, 0x29, 0x2b, 0x2f]))).result)).result)"
         "    .toEqual([[0xa7b6c5d4n, true], new Uint8Array([0x11, 0x17, 0x1d, 0x1f, 0x25, 0x29, 0x2b, 0x2f])]);"
+        "});"
+        ))
+    )
+
+  ;; Constant arguments give the same results as circuit arguments.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { a: Boolean, b: Uint<16> }"
+      "ledger lb: Bytes<6>;"
+      "ledger ls: S;"
+      "export circuit serializeConstant(): Bytes<6> {"
+      "  lb = serialize<S, 6>(S { a: true, b: 48879 });"
+      "  return lb;"
+      "}"
+      "export circuit deserializeConstant(): S {"
+      "  ls = deserialize<S, 6>([0, 0, 1, 239, 190, 170] as Bytes<6>);"
+      "  return ls;"
+      "}"
+      "export circuit deserializeBadConstant(g: Boolean): S {"
+      "  if (disclose(g)) {"
+      "    ls = deserialize<S, 6>([0, 0, 2, 0, 0, 0] as Bytes<6>);"
+      "  }"
+      "  return ls;"
+      "}"
+      "export circuit deserializeBadVersionConstant(g: Boolean): S {"
+      "  if (disclose(g)) {"
+      "    ls = deserialize<S, 6>([1, 0, 1, 0, 0, 0] as Bytes<6>);"
+      "  }"
+      "  return ls;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('serialize and deserialize of constants', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.serializeConstant(Ctxt)).result).toEqual(new Uint8Array([0, 0, 1, 0xef, 0xbe, 0]));"
+        "  expect((await C.circuits.deserializeConstant(Ctxt)).result).toEqual({ a: true, b: 0xbeefn });"
+        "  expect((await C.circuits.deserializeBadConstant(Ctxt, false)).result).toEqual({ a: false, b: 0n });"
+        "  await expect(C.circuits.deserializeBadConstant(Ctxt, true)).rejects.toThrow(runtime.CompactError);"
+        "  expect((await C.circuits.deserializeBadVersionConstant(Ctxt, false)).result).toEqual({ a: false, b: 0n });"
+        "  await expect(C.circuits.deserializeBadVersionConstant(Ctxt, true)).rejects.toThrow(/deserialization version mismatch/);"
         "});"
         ))
     )
@@ -86674,6 +86828,159 @@ groups than for single tests.
         "  // Format 0.0 encodes these in zero bytes; the ledger uses one byte."
         "  expect((await C.circuits.uint0(Ctxt, 0n)).result).toEqual(false);"
         "  expect((await C.circuits.one(Ctxt, 0)).result).toEqual(false);"
+        "});"))
+    )
+
+  ;; For types whose ledger bytes differ from the raw bytes, the hashes cover the ledger bytes.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "enum One { only }"
+      "struct Mixed { a: Uint<8>, k: Secp256k1Base, z: Uint<0..1>, c: Curve25519Scalar, e: One, t: Uint<16> }"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit secp256k1Base(x: Secp256k1Base, b: Bytes<32>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Secp256k1Base>(x) == persistentHash<Bytes<32>>(b),"
+      "          keccak256<Secp256k1Base>(x) == keccak256<Bytes<32>>(b),"
+      "          sha512<Secp256k1Base>(x) == sha512<Bytes<32>>(b),"
+      "          persistentCommit<Secp256k1Base>(x, r) == persistentCommit<Bytes<32>>(b, r)];"
+      "}"
+      "export circuit secp256k1Scalar(x: Secp256k1Scalar, b: Bytes<32>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Secp256k1Scalar>(x) == persistentHash<Bytes<32>>(b),"
+      "          keccak256<Secp256k1Scalar>(x) == keccak256<Bytes<32>>(b),"
+      "          sha512<Secp256k1Scalar>(x) == sha512<Bytes<32>>(b),"
+      "          persistentCommit<Secp256k1Scalar>(x, r) == persistentCommit<Bytes<32>>(b, r)];"
+      "}"
+      "export circuit secp256r1Base(x: Secp256r1Base, b: Bytes<32>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Secp256r1Base>(x) == persistentHash<Bytes<32>>(b),"
+      "          keccak256<Secp256r1Base>(x) == keccak256<Bytes<32>>(b),"
+      "          sha512<Secp256r1Base>(x) == sha512<Bytes<32>>(b),"
+      "          persistentCommit<Secp256r1Base>(x, r) == persistentCommit<Bytes<32>>(b, r)];"
+      "}"
+      "export circuit secp256r1Scalar(x: Secp256r1Scalar, b: Bytes<32>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Secp256r1Scalar>(x) == persistentHash<Bytes<32>>(b),"
+      "          keccak256<Secp256r1Scalar>(x) == keccak256<Bytes<32>>(b),"
+      "          sha512<Secp256r1Scalar>(x) == sha512<Bytes<32>>(b),"
+      "          persistentCommit<Secp256r1Scalar>(x, r) == persistentCommit<Bytes<32>>(b, r)];"
+      "}"
+      "export circuit curve25519Base(x: Curve25519Base, b: Bytes<32>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Curve25519Base>(x) == persistentHash<Bytes<32>>(b),"
+      "          keccak256<Curve25519Base>(x) == keccak256<Bytes<32>>(b),"
+      "          sha512<Curve25519Base>(x) == sha512<Bytes<32>>(b),"
+      "          persistentCommit<Curve25519Base>(x, r) == persistentCommit<Bytes<32>>(b, r)];"
+      "}"
+      "export circuit curve25519Scalar(x: Curve25519Scalar, b: Bytes<33>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Curve25519Scalar>(x) == persistentHash<Bytes<33>>(b),"
+      "          keccak256<Curve25519Scalar>(x) == keccak256<Bytes<33>>(b),"
+      "          sha512<Curve25519Scalar>(x) == sha512<Bytes<33>>(b),"
+      "          persistentCommit<Curve25519Scalar>(x, r) == persistentCommit<Bytes<33>>(b, r)];"
+      "}"
+      "export circuit uint0(x: Uint<0..1>, b: Bytes<1>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Uint<0..1>>(x) == persistentHash<Bytes<1>>(b),"
+      "          keccak256<Uint<0..1>>(x) == keccak256<Bytes<1>>(b),"
+      "          sha512<Uint<0..1>>(x) == sha512<Bytes<1>>(b),"
+      "          persistentCommit<Uint<0..1>>(x, r) == persistentCommit<Bytes<1>>(b, r)];"
+      "}"
+      "export circuit one(x: One, b: Bytes<1>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<One>(x) == persistentHash<Bytes<1>>(b),"
+      "          keccak256<One>(x) == keccak256<Bytes<1>>(b),"
+      "          sha512<One>(x) == sha512<Bytes<1>>(b),"
+      "          persistentCommit<One>(x, r) == persistentCommit<Bytes<1>>(b, r)];"
+      "}"
+      "export circuit mixed(x: Mixed, b: Bytes<70>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Mixed>(x) == persistentHash<Bytes<70>>(b),"
+      "          keccak256<Mixed>(x) == keccak256<Bytes<70>>(b),"
+      "          sha512<Mixed>(x) == sha512<Bytes<70>>(b),"
+      "          persistentCommit<Mixed>(x, r) == persistentCommit<Bytes<70>>(b, r)];"
+      "}"
+      "export circuit pair(x: Vector<2, Secp256r1Scalar>, b: Bytes<64>, r: Bytes<32>): [Boolean, Boolean, Boolean, Boolean] {"
+      "  forceProof();"
+      "  return [persistentHash<Vector<2, Secp256r1Scalar>>(x) == persistentHash<Bytes<64>>(b),"
+      "          keccak256<Vector<2, Secp256r1Scalar>>(x) == keccak256<Bytes<64>>(b),"
+      "          sha512<Vector<2, Secp256r1Scalar>>(x) == sha512<Bytes<64>>(b),"
+      "          persistentCommit<Vector<2, Secp256r1Scalar>>(x, r) == persistentCommit<Bytes<64>>(b, r)];"
+      "}"
+      "export circuit secp256k1BaseDigest(x: Secp256k1Base): Bytes<32> {"
+      "  forceProof();"
+      "  return persistentHash<Secp256k1Base>(x);"
+      "}"
+      "export circuit secp256r1BaseDigest(x: Secp256r1Base): Bytes<32> {"
+      "  forceProof();"
+      "  return persistentHash<Secp256r1Base>(x);"
+      "}"
+      "export circuit oneDigest(x: One): Bytes<32> {"
+      "  forceProof();"
+      "  return persistentHash<One>(x);"
+      "}"
+      )
+    (stage-javascript
+      `("test('hashing covers the ledger encoding for the types where it differs from format 0.0', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  function le(n: bigint, len: number): Uint8Array {"
+        "    const a = new Uint8Array(len);"
+        "    for (let i = 0; i < len; i++) { a[i] = Number(n & 0xffn); n >>= 8n; }"
+        "    return a;"
+        "  }"
+        "  // The ledger stores a foreign field value v as v - 1, and 0 as modulus - 1."
+        "  const foreignBytes = (v: bigint, modulus: bigint) => le((v + modulus - 1n) % modulus, 32);"
+        "  // One result per hash: persistentHash, keccak256, sha512, persistentCommit."
+        "  const same = [true, true, true, true];"
+        "  const different = [false, false, false, false];"
+        "  const opening = new Uint8Array(32).fill(9);"
+        "  const foreign: [(...args: any[]) => Promise<any>, bigint][] = ["
+        ,(format "    [C.circuits.secp256k1Base, ~dn]," (1+ (max-secp256k1-base)))
+        ,(format "    [C.circuits.secp256k1Scalar, ~dn]," (1+ (max-secp256k1-scalar)))
+        ,(format "    [C.circuits.secp256r1Base, ~dn]," (1+ (max-secp256r1-base)))
+        ,(format "    [C.circuits.secp256r1Scalar, ~dn]," (1+ (max-secp256r1-scalar)))
+        ,(format "    [C.circuits.curve25519Base, ~dn]," (1+ (max-curve25519-base)))
+        "  ];"
+        "  for (const [circuit, modulus] of foreign) {"
+        "    for (const v of [0n, 1n, 12345n]) {"
+        "      expect((await circuit(Ctxt, v, foreignBytes(v, modulus), opening)).result).toEqual(same);"
+        "    }"
+        "  }"
+        "  // A Curve25519Scalar is stored in two parts: 26 bytes, then 7 bytes."
+        ,(format "  const L = ~dn;" (1+ (max-curve25519-scalar)))
+        "  function curve25519ScalarBytes(v: bigint): Uint8Array {"
+        "    const n = (v + L - 1n) % L;"
+        "    return new Uint8Array([...le(n & ((1n << 204n) - 1n), 26), ...le(n >> 204n, 7)]);"
+        "  }"
+        "  for (const v of [0n, 1n, 12345n, L - 1n]) {"
+        "    expect((await C.circuits.curve25519Scalar(Ctxt, v, curve25519ScalarBytes(v), opening)).result).toEqual(same);"
+        "  }"
+        "  // Control: the same number as 33 plain bytes gives other hashes."
+        "  expect((await C.circuits.curve25519Scalar(Ctxt, 0n, le(L - 1n, 33), opening)).result).toEqual(different);"
+        "  // A type with only one value is stored as one zero byte."
+        "  const zero = new Uint8Array(1);"
+        "  expect((await C.circuits.uint0(Ctxt, 0n, zero, opening)).result).toEqual(same);"
+        "  expect((await C.circuits.one(Ctxt, 0, zero, opening)).result).toEqual(same);"
+        "  expect((await C.circuits.one(Ctxt, 0, new Uint8Array([1]), opening)).result).toEqual(different);"
+        "  // A struct or a vector is stored as its parts, one after the other."
+        ,(format "  const K1P = ~dn;" (1+ (max-secp256k1-base)))
+        ,(format "  const R1N = ~dn;" (1+ (max-secp256r1-scalar)))
+        "  const mixed = { a: 0xa1n, k: 0n, z: 0n, c: 0n, e: 0, t: 0xb2b3n };"
+        "  const mixedBytes = new Uint8Array(["
+        "    0xa1, ...foreignBytes(0n, K1P), 0, ...curve25519ScalarBytes(0n), 0, 0xb3, 0xb2,"
+        "  ]);"
+        "  expect((await C.circuits.mixed(Ctxt, mixed, mixedBytes, opening)).result).toEqual(same);"
+        "  const pairBytes = new Uint8Array([...foreignBytes(0n, R1N), ...foreignBytes(12345n, R1N)]);"
+        "  expect((await C.circuits.pair(Ctxt, [0n, 12345n], pairBytes, opening)).result).toEqual(same);"
+        "  expect((await C.circuits.pair(Ctxt, [12345n, 0n], pairBytes, opening)).result).toEqual(different);"
+        "  // persistentHash is the SHA-256 of the stored bytes: 04 and 31 zero bytes for 5, one zero byte for One."
+        "  const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');"
+        "  const five = '4b78063b9c224da311bd1d3fb969bba19e7e91ee07b506f9c4c438828915563f';"
+        "  expect(hex((await C.circuits.secp256k1BaseDigest(Ctxt, 5n)).result)).toEqual(five);"
+        "  expect(hex((await C.circuits.secp256r1BaseDigest(Ctxt, 5n)).result)).toEqual(five);"
+        "  expect(hex((await C.circuits.oneDigest(Ctxt, 0)).result))"
+        "    .toEqual('6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d');"
         "});"))
     )
 
@@ -90009,6 +90316,10 @@ groups than for single tests.
       "export struct S { a: Boolean, b: Uint<12>, c: Field, d: E3 }"
       "export enum E1 { only }"
       "export struct Empty { }"
+      ,(format "export enum E256 { ~{v~d~^, ~} }" (iota 256))
+      ,(format "export enum E257 { ~{v~d~^, ~} }" (iota 257))
+      "export struct Inner { u: Uint<0..1>, b: Boolean, e: E1, s: JubjubScalar }"
+      "export struct Outer { head: Uint<8>, items: Vector<2, Inner>, m: Maybe<Uint<16>>, tail: E3 }"
       "ledger flag: Boolean;"
       ,@(fold-right
           (lambda (t acc)
@@ -90055,7 +90366,16 @@ groups than for single tests.
             ("v0" "Vector<0, Field>" 0)
             ("empty" "Empty" 0)
             ("t" "[Boolean, Uint<16>, Field]" 35)
-            ("t0" "[]" 0)))
+            ("t0" "[]" 0)
+            ("k1s" "Secp256k1Scalar" 32)
+            ("r1b" "Secp256r1Base" 32)
+            ("r1s" "Secp256r1Scalar" 32)
+            ("c25b" "Curve25519Base" 32)
+            ("u248" "Uint<248>" 31)
+            ("e256" "E256" 1)
+            ("e257" "E257" 2)
+            ("e1pad" "E1" 1)
+            ("outer" "Outer" 71)))
       )
     (stage-javascript
       `(
@@ -90065,6 +90385,10 @@ groups than for single tests.
         ,(format "  const R = ~dn;" (1+ (max-jubjub-scalar)))
         ,(format "  const Q = ~dn;" (1+ (max-secp256k1-base)))
         ,(format "  const L = ~dn;" (1+ (max-curve25519-scalar)))
+        ,(format "  const K1N = ~dn;" (1+ (max-secp256k1-scalar)))
+        ,(format "  const R1P = ~dn;" (1+ (max-secp256r1-base)))
+        ,(format "  const R1N = ~dn;" (1+ (max-secp256r1-scalar)))
+        ,(format "  const C25P = ~dn;" (1+ (max-curve25519-base)))
         "  // The reference implementation of the current serialization format for one Compact type,"
         "  // with generators for its test inputs."
         "  type Reference<T> = {"
@@ -90176,6 +90500,17 @@ groups than for single tests.
         "  }"
         "  function struct(fields: [string, Reference<any>][]): Reference<any> {"
         "    const size = fields.reduce((s, [, t]) => s + t.size, 0);"
+        "    // Each field's edge cases at that field's offset, with zeros in the other fields."
+        "    const fieldEdgeCases: Uint8Array[] = [];"
+        "    let offset = 0;"
+        "    for (const [, t] of fields) {"
+        "      for (const e of t.edgeCases) {"
+        "        const b = new Uint8Array(size);"
+        "        b.set(e, offset);"
+        "        fieldEdgeCases.push(b);"
+        "      }"
+        "      offset += t.size;"
+        "    }"
         "    return {"
         "      size,"
         "      encode: (v) => concat(fields.map(([k, t]) => t.encode(v[k]))),"
@@ -90186,7 +90521,7 @@ groups than for single tests.
         "        return r;"
         "      },"
         "      randomValue: () => Object.fromEntries(fields.map(([k, t]) => [k, t.randomValue()])),"
-        "      edgeCases: [new Uint8Array(size), ones(size)],"
+        "      edgeCases: [new Uint8Array(size), ones(size), ...fieldEdgeCases],"
         "    };"
         "  }"
         "  // `t` serialized into `extra` more bytes: zeros when encoding, any bytes when decoding."
@@ -90205,6 +90540,12 @@ groups than for single tests.
         "    ['b', num(2, 4096n, false)],"
         "    ['c', num(32, P, false)],"
         "    ['d', e3],"
+        "  ]);"
+        "  const inner = struct(["
+        "    ['u', num(0, 1n, false)],"
+        "    ['b', bool],"
+        "    ['e', enumOf(1)],"
+        "    ['s', num(32, R, true, [P])],"
         "  ]);"
         "  const types: Record<string, Reference<any>> = {"
         "    bool,"
@@ -90228,6 +90569,20 @@ groups than for single tests.
         "    empty: struct([]),"
         "    t: tuple([bool, num(2, 65536n, false), num(32, P, false)]),"
         "    t0: tuple([]),"
+        "    k1s: num(32, K1N, true),"
+        "    r1b: num(32, R1P, true),"
+        "    r1s: num(32, R1N, true),"
+        "    c25b: num(32, C25P, true),"
+        "    u248: num(31, 1n << 248n, false),"
+        "    e256: enumOf(256),"
+        "    e257: enumOf(257),"
+        "    e1pad: padded(enumOf(1), 1),"
+        "    outer: struct(["
+        "      ['head', num(1, 256n, false)],"
+        "      ['items', vector(2, inner)],"
+        "      ['m', struct([['is_some', bool], ['value', num(2, 65536n, false)]])],"
+        "      ['tail', e3],"
+        "    ]),"
         "  };"
         "  const K = 8;"
         "  function call(kind: string, name: string, arg: any): Promise<any> {"
@@ -90260,6 +90615,67 @@ groups than for single tests.
         "        await checkProofData(contractCode.contractDir, `check_${name}`, swap(t.encode(t.randomValue())));"
         "      }"
         "    }"
+        "  }"
+        "});"
+        ))
+    )
+
+  ;; Published conformance cases of format 0.0, byte for byte.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "enum One { one }"
+      "struct ZeroSized { a: Uint<0..1>, b: Boolean, c: One }"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit serialize_k1b(x: Secp256k1Base): Bytes<34> {"
+      "  forceProof();"
+      "  return serialize<Secp256k1Base, 34>(x);"
+      "}"
+      "export circuit deserialize_k1b(b: Bytes<34>): Secp256k1Base {"
+      "  forceProof();"
+      "  return deserialize<Secp256k1Base, 34>(b);"
+      "}"
+      "export circuit serialize_r1b(x: Secp256r1Base): Bytes<34> {"
+      "  forceProof();"
+      "  return serialize<Secp256r1Base, 34>(x);"
+      "}"
+      "export circuit deserialize_r1b(b: Bytes<34>): Secp256r1Base {"
+      "  forceProof();"
+      "  return deserialize<Secp256r1Base, 34>(b);"
+      "}"
+      "export circuit serialize_c25s(x: Curve25519Scalar): Bytes<34> {"
+      "  forceProof();"
+      "  return serialize<Curve25519Scalar, 34>(x);"
+      "}"
+      "export circuit deserialize_c25s(b: Bytes<34>): Curve25519Scalar {"
+      "  forceProof();"
+      "  return deserialize<Curve25519Scalar, 34>(b);"
+      "}"
+      "export circuit serialize_zs(x: ZeroSized): Bytes<3> {"
+      "  forceProof();"
+      "  return serialize<ZeroSized, 3>(x);"
+      "}"
+      "export circuit deserialize_zs(b: Bytes<3>): ZeroSized {"
+      "  forceProof();"
+      "  return deserialize<ZeroSized, 3>(b);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('published cases of serialization format 0.0', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');"
+        "  const unhex = (h: string) => Uint8Array.from(Buffer.from(h, 'hex'));"
+        "  // Each row is a published case: its id, the circuit name, the value and the bytes."
+        "  const cases: [string, string, any, string][] = ["
+        "    ['secp256k1-base/5', 'k1b', 5n, '00000500000000000000000000000000000000000000000000000000000000000000'],"
+        "    ['secp256r1-base/5', 'r1b', 5n, '00000500000000000000000000000000000000000000000000000000000000000000'],"
+        "    ['curve25519-scalar/max', 'c25s', 7237005577332262213973186563042994240857116359379907606001950938285454250988n, '0000ecd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010'],"
+        "    ['struct/zero-sized-fields', 'zs', { a: 0n, b: true, c: 0 }, '000001'],"
+        "  ];"
+        "  for (const [id, name, value, bytes] of cases) {"
+        "    expect(hex((await (C.circuits as any)[`serialize_${name}`](Ctxt, value)).result), id).toEqual(bytes);"
+        "    expect((await (C.circuits as any)[`deserialize_${name}`](Ctxt, unhex(bytes))).result, id).toEqual(value);"
         "  }"
         "});"
         ))
