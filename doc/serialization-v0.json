@@ -50,6 +50,16 @@
       "error": "version_mismatch"
     },
     {
+      "id": "version/major-1-bad-value",
+      "since": "0.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "boolean"
+      },
+      "bytes": "010002",
+      "error": "version_mismatch"
+    },
+    {
       "id": "boolean/false",
       "since": "0.0",
       "operation": "round_trip",
@@ -165,6 +175,17 @@
       },
       "value": "340282366920938463463374607431768211455",
       "bytes": "0000ffffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "uint248/max",
+      "since": "0.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "452312848583266388373324160190187140051835877600158453279131187530910662655"
+      },
+      "value": "452312848583266388373324160190187140051835877600158453279131187530910662655",
+      "bytes": "0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
     },
     {
       "id": "uint0..1000/999",
