@@ -376,7 +376,7 @@ Two rules before anything else:
    when the package is public.
 5. Once [Midnight promotion](https://github.com/midnightntwrk/midnight-iac/pull/630)
    is active, this completes the Languages release action. Midnight checks for new
-   LFDT versions twice an hour, stages the matching version in Midnight GitHub
+   LFDT versions daily at 15:17 UTC, stages the matching version in Midnight GitHub
    Packages, and publishes that tarball to npm. Check the
    [promotion run](https://github.com/midnightntwrk/midnight-iac/actions/workflows/promote-compact-runtime.yml)
    and verify the exact scoped name and version with
