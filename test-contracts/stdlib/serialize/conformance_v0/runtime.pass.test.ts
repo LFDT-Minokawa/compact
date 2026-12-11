@@ -23,10 +23,9 @@ import type { Contract, PureCircuits } from './.build/contract/index.js';
 import { defineRuntimeTest } from '@test/compact-test';
 import { bytesToHex, hexToBytes, runKat } from '@test/crypto';
 
-// Runs the published conformance cases of serialization format 0.x through the
-// compiled `serialize` and `deserialize`. The cases are read from `doc/`, so the
-// published file and the compiler fail here when they disagree.
-// `doc/serialization-v0.mdx` describes the form of a case.
+// Runs the test cases in `doc/serialization-v0.json` through `serialize` and
+// `deserialize`. This test fails when the doc and the compiler disagree.
+// `doc/serialization-v0.mdx` explains the format of a case.
 
 const fixtureDir = path.dirname(fileURLToPath(import.meta.url));
 const casesFile = path.join(
@@ -35,7 +34,7 @@ const casesFile = path.join(
 );
 const contractFile = path.join(fixtureDir, 'serialize_conformance_v0.compact');
 
-/** The kinds of type that have no other member, with their Compact names. */
+/** Types that a case writes as only a kind, with their Compact names. */
 const simpleTypes = {
     boolean: 'Boolean',
     field: 'Field',
@@ -67,8 +66,8 @@ type Case = {
     error?: string;
 };
 
-// The start of the runtime's message for each error category of the cases. A
-// wrong argument starts with `type error:`, so it fits neither.
+// How the runtime's message starts for each error in the cases. The `^` is
+// needed: the `type error:` for a wrong argument also contains `expected`.
 const errorMessages: Record<string, RegExp> = {
     version_mismatch: /^deserialization version mismatch/,
     invalid_value: /^expected /,
@@ -80,12 +79,12 @@ const { cases } = JSON.parse(fs.readFileSync(casesFile, 'utf8')) as {
 const withoutSpaces = (text: string): string => text.replace(/\s/g, '');
 const contractSource = withoutSpaces(fs.readFileSync(contractFile, 'utf8'));
 
-/** The Compact spelling of a type. */
+/** How a type is written in Compact. */
 function compactType(type: CaseType): string {
     switch (type.kind) {
         case 'uint': {
-            // A range of 2^k values is written `Uint<k>`. Every other range,
-            // and the range that holds only 0, is written `Uint<0..n>`.
+            // `Uint<k>` when the type has 2^k values and k > 0, and
+            // `Uint<0..max+1>` otherwise.
             const count = BigInt(type.max) + 1n;
             const bits = count.toString(2).length - 1;
             return bits > 0 && count === 1n << BigInt(bits)
@@ -111,7 +110,7 @@ function compactType(type: CaseType): string {
     }
 }
 
-/** A type as part of a circuit name: `Vector<3, Uint<16>>` is `Vector3_Uint16`. */
+/** A type inside a circuit name: `Vector<3, Uint<16>>` becomes `Vector3_Uint16`. */
 function typeSlug(type: CaseType): string {
     switch (type.kind) {
         case 'vector':
@@ -125,7 +124,7 @@ function typeSlug(type: CaseType): string {
     }
 }
 
-/** The declarations of the structs and enums that a type uses, inner ones first. */
+/** The struct and enum declarations that a type needs, inner ones first. */
 function declarations(type: CaseType): string[] {
     switch (type.kind) {
         case 'enum':
@@ -170,16 +169,15 @@ function deserializeCircuit(type: CaseType, size: number): string {
     ].join('\n');
 }
 
-// A circuit with the right name and another type can still pass a case: a
-// `Vector<0, Boolean>` has the same bytes as a `Vector<0, Field>`. So the
-// contract must hold the exact text that the type of each case gives.
+// The contract must contain this exact text. A circuit with the right name but
+// the wrong type can still pass: `Vector<0, Field>` and `[]` are both `0000`.
 function requireInContract(text: string): void {
     if (!contractSource.includes(withoutSpaces(text))) {
         throw new Error(`serialize_conformance_v0.compact needs:\n${text}`);
     }
 }
 
-/** A value of a case, as the value a circuit takes and returns. */
+/** Turns a value from a case into the JS value that a circuit takes or returns. */
 function toJs(type: CaseType, value: unknown): unknown {
     switch (type.kind) {
         case 'boolean':

@@ -77,6 +77,14 @@ export circuit de_Uint128(b: Bytes<18>): Uint<128> {
   return disclose(deserialize<Uint<128>, 18>(b));
 }
 
+export circuit ser_Uint248(x: Uint<248>): Bytes<33> {
+  return disclose(serialize<Uint<248>, 33>(x));
+}
+
+export circuit de_Uint248(b: Bytes<33>): Uint<248> {
+  return disclose(deserialize<Uint<248>, 33>(b));
+}
+
 export circuit ser_Uint0to1000(x: Uint<0..1000>): Bytes<4> {
   return disclose(serialize<Uint<0..1000>, 4>(x));
 }
