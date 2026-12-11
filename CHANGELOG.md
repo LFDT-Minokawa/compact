@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.0, language 0.30.0, runtime-v1 0.23.0, runtime-v2 0.23.0]
+
+This release includes all changes for compiler versions in the range between
+0.37.100 and 0.38.0; language versions in the range between 0.29.100 and 0.30.0;
+and Compact runtimes versions in the range between 0.22.100 and 0.23.0.
+
+### Changed
+
+- The Compact release workflow publishes the ledger 9 and ledger 10 runtimes to
+  GitHub Packages as `@lfdt-minokawa/compact-runtime-v1` and
+  `@lfdt-minokawa/compact-runtime-v2`. The release summary reports the public
+  package version and tarball integrity for downstream publishers.
+
 ## [Toolchain 0.37.106, language 0.29.104, runtime-v1 0.22.103, runtime-v2 0.22.105]
 
 Fixes for various issues.

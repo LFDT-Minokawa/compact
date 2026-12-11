@@ -261,7 +261,7 @@
 
           packages.compactc = pkgs.stdenv.mkDerivation {
             name = "compactc";
-            version = "0.37.106"; # NB: also update compiler-version in compiler/compiler-version.ss
+            version = "0.38.0"; # NB: also update compiler-version in compiler/compiler-version.ss
             src = inclusive.lib.inclusive ./. [
               ./compiler
               ./examples
@@ -640,12 +640,15 @@
             packages = [
               packages.compactc
               packages.runtime-v1.package
+              packages.runtime-v2.package
               pkgs.yarn
               packages.zkir-v3-bin
               packages.zkir-v4-bin
             ];
 
             COMPACT_RUNTIME_PKG = "${packages.runtime-v1.package}/lib/node_modules/@midnightntwrk/compact-runtime-v1";
+            # The ledger 10 runtime, for fixtures compiled with --feature-ledger-10.
+            COMPACT_RUNTIME_V2_PKG = "${packages.runtime-v2.package}/lib/node_modules/@midnightntwrk/compact-runtime-v2";
             CHEZSCHEMELIBDIRS = "compiler::obj/compiler:third_party/compiler::obj/third_party/compiler:${nanopass}::obj/nanopass:${rough-draft}/src::obj/rough-draft:srcMaps::obj/srcMaps";
             COMPACT_LIBCRYPTO = libcrypto;
           };

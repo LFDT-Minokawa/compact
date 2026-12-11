@@ -45,7 +45,7 @@ this document.
 | Artifact | Version lives in | Published to |
 | -------- | ---------------- | ------------ |
 | **compactc**, the compiler (the toolchain) | `compiler/compiler-version.ss`, `flake.nix` | GitHub releases, three repositories (below) |
-| **compact-runtime-v1** and **compact-runtime-v2**, the runtimes for ledger 9 and ledger 10 | `runtime/compact-runtime-v1/package.json` and `runtime/compact-runtime-v2/package.json`; each package has its own version | npm and GitHub Packages, under the `@midnightntwrk` scope |
+| **compact-runtime-v1** and **compact-runtime-v2**, the runtimes for ledger 9 and ledger 10 | `runtime/compact-runtime-v1/package.json` and `runtime/compact-runtime-v2/package.json`; each package has its own version | LFDT GitHub Packages under `@lfdt-minokawa`; downstream distribution under `@midnightntwrk` |
 | **compact**, the CLI (the launcher people install) | `Cargo.toml`, `[workspace.package]` | GitHub releases, by pushing a tag |
 
 The Compact language is versioned too (`compiler/language-version.ss`), but it is not
@@ -340,9 +340,9 @@ The runtime is two npm packages: `@midnightntwrk/compact-runtime-v1`, built from
 `runtime/compact-runtime-v1/` for ledger 9, and `@midnightntwrk/compact-runtime-v2`,
 built from `runtime/compact-runtime-v2/` for ledger 10. Code compiled with
 `--feature-ledger-10` imports the second; all other compiled code imports the first.
-Each has its own version. Languages builds the release and publishes it to the
-`midnightntwrk` GitHub Packages registry. SRE promotes the same tarball to
-public npm through the trusted publisher in `midnight-ntwrk/artifacts`.
+Each has its own version. Compact publishes the upstream tarball to GitHub
+Packages as `@lfdt-minokawa/compact-runtime-v1` or `@lfdt-minokawa/compact-runtime-v2`,
+linked to this repository. Downstream promotion to the Midnight scope is separate.
 
 Two rules before anything else:
 
@@ -365,18 +365,15 @@ Two rules before anything else:
    `npm install` in that package's directory so its lock file matches, and commit.
 3. Run [Release publish of compact-runtime](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml)
    from that branch — choose it under "Use workflow from" — with the package to
-   release, once for each package being released. The run builds the branch it is run
-   from, so there is no other place to name it. It builds that package with
-   `nix build .#runtime-v1.forPublish` or `nix build .#runtime-v2.forPublish`, and
-   uploads the result to GitHub Packages. Send SRE the successful run URL,
-   package name, and exact release version shown in the job summary.
-4. SRE dispatches [Publish to public NPM](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml)
-   with that package basename and version. For a new runtime line, request SRE
-   onboarding before the first release so the public name and trust are ready.
-5. Check each released package landed on npm:
-   [compact-runtime-v1](https://www.npmjs.com/package/@midnightntwrk/compact-runtime-v1?activeTab=versions)
-   and
-   [compact-runtime-v2](https://www.npmjs.com/package/@midnightntwrk/compact-runtime-v2?activeTab=versions).
+   release, once per package. If its exact LFDT-scoped version already exists,
+   the workflow skips the build and verifies the published package. For a new
+   version it builds the runtime and changes the staged package name to the LFDT scope.
+4. On first publication, a package admin may need to set the package visibility
+   to **Public** in the LFDT organization’s package settings. GitHub makes this
+   change permanent. Rerun the workflow after changing visibility. A successful
+   run links the public package and records its exact version and tarball integrity.
+   Downloading an npm package from GitHub Packages requires authentication even
+   when the package is public.
 
 Releases come from `release/midnight`, because that is the only branch that carries
 release-shaped versions — `main` holds the `x.y.10z` development shapes (§6). The one
@@ -395,7 +392,7 @@ There is deliberately no by-hand `npm publish` here. The workflow builds from a
 committed state, strips the package's build scripts before publishing, and derives the
 dist-tag; `npm publish` from a working tree does none of that, so the two paths can
 ship different bytes under the same version. If the workflow itself is broken, fix it —
-the build and GitHub Packages upload are in `release-runtime.yml`; public npm promotion is in the artifacts workflow.
+the build and GitHub Packages publish steps are in `release-runtime.yml`.
 
 ### When the ledger dependencies change
 
@@ -620,7 +617,7 @@ Find the version in GitHub Packages, under
 or
 [compact-runtime-v2](https://github.com/orgs/midnightntwrk/packages/npm/package/compact-runtime-v2)
 in the `midnightntwrk` organisation, and delete it there. That undoes a development
-build, which goes to GitHub Packages only. If SRE also promoted the release to
+build, which goes to GitHub Packages only. If the version was also promoted to
 npmjs.org, undo that as well: see
 ["A public npm package"](#a-public-npm-package) below.
 
@@ -649,7 +646,7 @@ ones you start by hand; the second are called by them and never run directly.
 | -------- | ----------- | ------ |
 | [**Internal release of compact toolchain**](https://github.com/LFDT-Minokawa/compact/actions/workflows/internal-release.yml) (`internal-release.yml`) | Any build of the toolchain: a candidate, an alpha or beta, a throwaway for testing, **or the final build that gets promoted**. | Builds four platforms, tests them, pushes the tag, publishes to the internal store. A candidate is also published on `LFDT-Minokawa/compact`; a final version is not, leaving that to the promoting workflow. |
 | [**Public release of compact toolchain**](https://github.com/LFDT-Minokawa/compact/actions/workflows/public-release.yml) (`public-release.yml`) | The final internal build exists and QA has signed off. | Republishes that build's archives to the two public repositories, and can open the docs and release-notes pull requests. |
-| [**Release publish of compact-runtime**](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml) (`release-runtime.yml`) | You need to publish a runtime package and its `package.json` on the branch already holds the version to publish. | Builds the selected runtime and publishes it to GitHub Packages for public npm promotion (§3). |
+| [**Release publish of compact-runtime**](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml) (`release-runtime.yml`) | You need to publish a runtime package and its `package.json` on the branch already holds the version to publish. | Publishes and verifies the public LFDT-scoped runtime on GitHub Packages (§3). |
 | [**Copy Compact docs to midnight-docs**](https://github.com/LFDT-Minokawa/compact/actions/workflows/copy-docs.yml) (`copy-docs.yml`) | You want the language reference, API docs, grammar and so on updated without doing a release. | Opens a pull request on `midnight-docs`. |
 | [**Copy release notes to midnight-docs**](https://github.com/LFDT-Minokawa/compact/actions/workflows/copy-release-notes.yml) (`copy-release-notes.yml`) | You want just the release-notes pages updated without doing a release. | Opens a separate pull request on `midnight-docs`. |
 | [**On-demand dev publish**](https://github.com/LFDT-Minokawa/compact/actions/workflows/dev-publish.yml) (`dev-publish.yml`) | Somebody needs an installable build of a branch that is not a release at all. | Publishes `compactc-dev-<commit>` as a prerelease reporting `x.y.10z-dev (<commit> <date>)`, and optionally the runtime as a `dev` package. Not part of releasing; `doc/dev-builds.md` covers coordinates, consumption and retention. |
