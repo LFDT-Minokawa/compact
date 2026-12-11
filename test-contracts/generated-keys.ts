@@ -18,9 +18,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// The runtime re-exports its own ledger copy, so keys are read the way the
-// runtime reads them, whatever ledger version it ships.
-import { ContractOperation } from '@midnightntwrk/compact-runtime-v1';
+// Each runtime re-exports its own ledger copy, so keys are read the way the
+// runtime the contract was compiled for reads them: runtime v1 for the default
+// ledger, runtime v2 for --feature-ledger-10.
+import { ContractOperation as ContractOperationV1 } from '@midnightntwrk/compact-runtime-v1';
+import { ContractOperation as ContractOperationV2 } from '@midnightntwrk/compact-runtime-v2';
 
 type KeyKind = 'prover' | 'verifier';
 
@@ -38,9 +40,13 @@ const keyHeaders: Record<KeyKind, RegExp> = {
 /**
  * Checks the prover and verifier keys of a successful compile and returns one
  * message per problem. These checks only read the files: no proof is made, so
- * a key whose data is wrong but well formed still passes.
+ * a key whose data is wrong but well formed still passes. `ledger10` says the
+ * contract was compiled with --feature-ledger-10.
  */
-export async function checkGeneratedKeys(outputDir: string): Promise<string[]> {
+export async function checkGeneratedKeys(
+    outputDir: string,
+    ledger10 = false,
+): Promise<string[]> {
     const problems: string[] = [];
     const circuits = await readProofCircuits(outputDir);
     const keyFiles = await listKeyFiles(outputDir);
@@ -93,7 +99,7 @@ export async function checkGeneratedKeys(outputDir: string): Promise<string[]> {
             const bytes = await fs.readFile(path.join(outputDir, 'keys', name));
             const hash = sha256Hex(bytes);
 
-            problems.push(...checkKeyBytes(name, kind, bytes));
+            problems.push(...checkKeyBytes(name, kind, bytes, ledger10));
             problems.push(
                 ...checkManifestEntry(name, manifest[name], bytes, hash),
             );
@@ -113,7 +119,12 @@ export async function checkGeneratedKeys(outputDir: string): Promise<string[]> {
  * Checks one key file's header and, for a verifier key, that the ledger can
  * read it the way it does when a contract is deployed.
  */
-function checkKeyBytes(name: string, kind: KeyKind, bytes: Buffer): string[] {
+function checkKeyBytes(
+    name: string,
+    kind: KeyKind,
+    bytes: Buffer,
+    ledger10: boolean,
+): string[] {
     const header = keyHeaders[kind].exec(
         bytes.subarray(0, 128).toString('latin1'),
     );
@@ -130,7 +141,10 @@ function checkKeyBytes(name: string, kind: KeyKind, bytes: Buffer): string[] {
 
     if (kind === 'verifier') {
         try {
-            new ContractOperation().verifierKey = new Uint8Array(bytes);
+            const operation = ledger10
+                ? new ContractOperationV2()
+                : new ContractOperationV1();
+            operation.verifierKey = new Uint8Array(bytes);
         } catch (error) {
             return [
                 `the ledger cannot read keys/${name}: ${error instanceof Error ? error.message : String(error)}`,

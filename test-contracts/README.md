@@ -129,6 +129,23 @@ export default defineRuntimeTest<typeof Contract, PureCircuits>(
 );
 ```
 
+A fixture compiled for ledger 10 passes `--feature-ledger-10` in its compile
+test's `compilerArgs`. Its generated code imports
+`@midnightntwrk/compact-runtime-v2` instead of `compact-runtime-v1`, so its
+runtime test creates the contract with `createLedger10TestContract`, which takes
+the same arguments as `createTestContract`. The two runtimes' contexts come from
+different on-chain runtimes and cannot be mixed:
+
+```ts
+// compile.pass.test.ts
+export default defineCompileTest(import.meta.url, {
+    compilerArgs: ['--feature-ledger-10'],
+});
+
+// runtime.pass.test.ts
+const { contract, ctx } = await createLedger10TestContract(Contract);
+```
+
 The generated type import is valid during local typechecking because
 `yarn lint` prepares runtime fixture artifacts before running
 `tsc --noEmit`. Runtime execution imports the generated `Contract` value from
@@ -163,12 +180,12 @@ that needs no setup first:
 ./test-contracts/test.sh
 ```
 
-The wrapper enters the `.#test-contracts` Nix shell, links the runtime that
+The wrapper enters the `.#test-contracts` Nix shell, links the two runtimes that
 shell provides, installs this package with Corepack/Yarn, and runs the fixtures
 with the Nix-built `compactc`.
 
 Once it has run once, the per-fixture commands work from this package directory,
-because the symlink it created is still there:
+because the symlinks it created are still there:
 
 ```sh
 yarn lint
@@ -190,25 +207,68 @@ protection is owned by Vitest and CI through `testTimeout` in
 After each successful compile, `yarn test` also checks the keys in `keys/`
 (`generated-keys.ts`). Every circuit that `contract-info.json` marks
 `proof: true` must have a `.prover` and a `.verifier` file. Each file must start
-with its `midnight:` header and have data after it. The linked runtime's ledger
-library (`ContractOperation`, re-exported by `@midnightntwrk/compact-runtime-v1`)
-must be able to read the verifier key. The files must also match their size and hash in `contract-manifest.json`, and the
+with its `midnight:` header and have data after it. The ledger library of the
+runtime the contract was compiled for (`ContractOperation`, re-exported by
+`@midnightntwrk/compact-runtime-v1`, or by `compact-runtime-v2` for a fixture
+compiled with `--feature-ledger-10`) must be able to read the verifier key. The
+files must also match their size and hash in `contract-manifest.json`, and the
 verifier key must match the contract's `expectedVk`. No proof is made, so a
 well-formed key with wrong data still passes. A compile without `zkir-v3` on
-`PATH` writes no keys, so it fails this check.
+`PATH` (`zkir-v4` for ledger 10) writes no keys, so it fails this check.
 
-## The Linked Runtime
+## The Linked Runtimes
 
-The package links `@midnightntwrk/compact-runtime-v1` through the
-`.compact-runtime` symlink, which the wrapper points at `$COMPACT_RUNTIME_PKG` —
-set by the `.#test-contracts` shell to a Nix-built runtime substituted from the
-cache. Set it yourself to test against a runtime you built; it falls back to
-`../runtime/compact-runtime-v1`.
+The package links two runtimes, each through a symlink the wrapper creates:
 
-Generated contracts typecheck against that runtime's own declarations. Nothing
+| Package                             | Symlink               | Override variable        | Used by                                      |
+| ----------------------------------- | --------------------- | ------------------------ | -------------------------------------------- |
+| `@midnightntwrk/compact-runtime-v1` | `.compact-runtime`    | `COMPACT_RUNTIME_PKG`    | the default fixtures                         |
+| `@midnightntwrk/compact-runtime-v2` | `.compact-runtime-v2` | `COMPACT_RUNTIME_V2_PKG` | fixtures compiled with `--feature-ledger-10` |
+
+By default the wrapper links the Nix-built runtimes the `.#test-contracts`
+shell provides, substituted from the cache. To test against the working-tree
+runtime instead, set its override variable when calling the wrapper. A relative
+path is resolved from the directory you call it from:
+
+```sh
+COMPACT_RUNTIME_V2_PKG=runtime/compact-runtime-v2 ./test-contracts/test.sh
+```
+
+The shell sets both variables itself, so the wrapper carries your values across
+`nix develop` under other names. It prints the runtime it linked for each
+package before it runs anything. An override must name a working tree under
+`../runtime` or a Nix-built package; `yarn test` refuses anything else (see
+below).
+
+After a wrapper run, you can also relink a runtime by hand and run `yarn test`
+from this directory. `node_modules` reaches each runtime through its symlink, so
+no reinstall is needed:
+
+```sh
+ln -sfn ../runtime/compact-runtime-v2 .compact-runtime-v2
+yarn test stdlib/list
+```
+
+The next wrapper run puts both symlinks back.
+
+Generated contracts typecheck against their runtime's own declarations. Nothing
 local stands in for them, so a compiler change that makes generated code
-reference a new runtime type is caught here, and whichever runtime is linked
-must be built — the wrapper checks for `dist/index.d.ts` and stops with a
-message naming the path if it is missing. The Nix package always is; a working
-tree at `../runtime/compact-runtime-v1` is only built once `npm run build` has run there, which
-needs the `.#runtime` shell for Chez.
+reference a new runtime type is caught here, and both linked runtimes must be
+built — the wrapper checks each for `dist/index.d.ts` and, if one is missing,
+stops with a message naming the path and the command that builds it. The Nix
+packages always are built. A working tree under `../runtime` is only built once
+`npm run build` has run there, which needs the `.#runtime` shell for Chez. That
+shell installs the dependencies of both runtimes, so from the repository root:
+
+```sh
+nix develop .#runtime --command bash -c "cd runtime/compact-runtime-v1 && npm run build"
+nix develop .#runtime --command bash -c "cd runtime/compact-runtime-v2 && npm run build"
+```
+
+A working tree built before its version was last bumped fails every runtime
+test with `Version mismatch: compiled code expects …`; rebuild it.
+
+`yarn test` checks the same thing before it starts: both
+`node_modules/@midnightntwrk/compact-runtime-v1` and `compact-runtime-v2` must
+resolve to a Nix-built package or to the working tree under `../runtime`, and
+each must have its `main` file.

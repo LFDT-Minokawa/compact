@@ -10,3 +10,4 @@
 **/.compact-test-build/
 node_modules/
 .compact-runtime
+.compact-runtime-v2
