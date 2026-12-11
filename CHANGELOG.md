@@ -35,7 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `secp256k1EcdsaVerify`, and has different ZKIR and different prover and
   verifier keys when it is recompiled. `load_constant` arrived in ZKIR 3.2
   together with the `to_bytes` and `from_bytes` instructions that these
-  circuits already used, so they need no newer prover than before.
+  circuits already used, so they need no newer prover than before on ledger 9,
+  and ZKIR 4 has it for ledger 10.
 
 - The circuits of `secp256k1EcdsaVerify` and `secp256r1EcdsaVerify` have
   changed, so a contract that calls either one has different ZKIR and
