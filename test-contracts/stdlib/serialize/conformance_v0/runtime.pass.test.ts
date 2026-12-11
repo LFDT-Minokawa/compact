@@ -23,14 +23,14 @@ import type { Contract, PureCircuits } from './.build/contract/index.js';
 import { defineRuntimeTest } from '@test/compact-test';
 import { bytesToHex, hexToBytes, runKat } from '@test/crypto';
 
-// Runs the test cases in `doc/serialization-v0.json` through `serialize` and
-// `deserialize`. This test fails when the doc and the compiler disagree.
+// Runs the cases in `test-contracts/support/serialization/data/serialization-v0.json`
+// through `serialize` and `deserialize`, checking the compiler against the cases.
 // `doc/serialization-v0.mdx` explains the format of a case.
 
 const fixtureDir = path.dirname(fileURLToPath(import.meta.url));
 const casesFile = path.join(
     fixtureDir,
-    '../../../../doc/serialization-v0.json',
+    '../../../support/serialization/data/serialization-v0.json',
 );
 const contractFile = path.join(fixtureDir, 'serialize_conformance_v0.compact');
 

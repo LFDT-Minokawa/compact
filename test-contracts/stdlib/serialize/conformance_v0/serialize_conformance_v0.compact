@@ -13,7 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The circuits that the conformance cases in doc/serialization-v0.json need:
+// The conformance cases in
+// test-contracts/support/serialization/data/serialization-v0.json need
 // a serialize and a deserialize circuit for each type, at the serialized size
 // of the type. runtime.pass.test.ts fails when a case needs a circuit or a
 // declaration that is not here, and prints the text to add.
