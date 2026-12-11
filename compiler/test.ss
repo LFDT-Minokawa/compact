@@ -881,7 +881,7 @@ groups than for single tests.
                       "import { secp256k1 } from '@noble/curves/secp256k1.js';\n"
                       "import { p256 } from '@noble/curves/nist.js';\n"
                       "import { ed25519 } from '@noble/curves/ed25519.js';\n"
-                      "import { startContract, flushProofChecks } from './util.js';\n"
+                      "import { startContract, flushProofChecks, zkirOperations } from './util.js';\n"
                       "import { checkProofData } from './key-provider.js';\n"
                       "import { TestChain } from './ccc-util.js';\n"
                       "import { useRealInnerProofs } from './inner-proofs.js';\n"
@@ -994,6 +994,32 @@ groups than for single tests.
 
   (for-each check-sha256
     '(empty abc multi-block multiline-lf multiline-crlf random-binary))
+)
+
+(module ()
+  ;; The ECDSA verifiers are one definition written out in each standard library, therefore
+  ;; a change made to one library alone is caught here.
+  (define (definition pathname name)
+    (let* ([text (call-with-port (open-input-file pathname) get-string-all)]
+           [start (string-search (format "export circuit ~a(" name) text)]
+           [end (and start (string-search "\n}\n" text start))])
+      (unless end (error 'standard-library "no definition" pathname name))
+      (substring text start end)))
+
+  (define (string-search pattern text . maybe-start)
+    (let ([n (string-length pattern)] [m (string-length text)])
+      (let loop ([i (if (null? maybe-start) 0 (car maybe-start))])
+        (cond
+          [(> (+ i n) m) #f]
+          [(string=? (substring text i (+ i n)) pattern) i]
+          [else (loop (+ i 1))]))))
+
+  (for-each
+    (lambda (name)
+      (unless (string=? (definition "compiler/ledger-9/standard-library.compact" name)
+                        (definition "compiler/ledger-10/standard-library.compact" name))
+        (error 'standard-library "the ledger-9 and ledger-10 definitions differ" name)))
+    '("secp256k1EcdsaVerify" "secp256r1EcdsaVerify"))
 )
 
 (run-tests parse-file/format/reparse
@@ -62750,165 +62776,202 @@ groups than for single tests.
           ()
           (constrain_bits %d.4 8)
           (constrain_bits %d.5 248)
-          (private_input "Scalar<Secp256k1>" %sig.42)
-          (private_input "Scalar<Secp256k1>" %sig.64)
+          (private_input "Scalar<Secp256k1>" %sig.46)
+          (private_input "Scalar<Secp256k1>" %sig.41)
           (private_input "Point<Secp256k1>" %pk.1)
-          (to_bytes %tmp.65 0)
-          (from_bytes "Scalar<Secp256k1>" %tmp.66 %tmp.65)
-          (ec_mul_generator %t.0 %tmp.66)
-          (test_eq %t.2 %pk.1 %t.0)
+          (load_constant "Point<Secp256k1>" %identity.0
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            1)
+          (test_eq %t.2 %pk.1 %identity.0)
           (cond_select %t.3 %t.2 0 1)
           (assert %t.3)
           (copy %v.7 %d.4)
-          (div_mod_power_of_two %quo.67 %v.6 %d.5 8)
-          (div_mod_power_of_two %quo.68 %v.37 %quo.67 8)
-          (div_mod_power_of_two %quo.69 %v.36 %quo.68 8)
-          (div_mod_power_of_two %quo.70 %v.35 %quo.69 8)
-          (div_mod_power_of_two %quo.71 %v.34 %quo.70 8)
-          (div_mod_power_of_two %quo.72 %v.33 %quo.71 8)
-          (div_mod_power_of_two %quo.73 %v.32 %quo.72 8)
-          (div_mod_power_of_two %quo.74 %v.31 %quo.73 8)
-          (div_mod_power_of_two %quo.75 %v.30 %quo.74 8)
-          (div_mod_power_of_two %quo.76 %v.29 %quo.75 8)
-          (div_mod_power_of_two %quo.77 %v.28 %quo.76 8)
-          (div_mod_power_of_two %quo.78 %v.27 %quo.77 8)
-          (div_mod_power_of_two %quo.79 %v.26 %quo.78 8)
-          (div_mod_power_of_two %quo.80 %v.25 %quo.79 8)
-          (div_mod_power_of_two %quo.81 %v.24 %quo.80 8)
-          (div_mod_power_of_two %quo.82 %v.23 %quo.81 8)
-          (div_mod_power_of_two %quo.83 %v.22 %quo.82 8)
-          (div_mod_power_of_two %quo.84 %v.21 %quo.83 8)
-          (div_mod_power_of_two %quo.85 %v.20 %quo.84 8)
-          (div_mod_power_of_two %quo.86 %v.19 %quo.85 8)
-          (div_mod_power_of_two %quo.87 %v.18 %quo.86 8)
-          (div_mod_power_of_two %quo.88 %v.17 %quo.87 8)
-          (div_mod_power_of_two %quo.89 %v.16 %quo.88 8)
-          (div_mod_power_of_two %quo.90 %v.15 %quo.89 8)
-          (div_mod_power_of_two %quo.91 %v.14 %quo.90 8)
-          (div_mod_power_of_two %quo.92 %v.13 %quo.91 8)
-          (div_mod_power_of_two %quo.93 %v.12 %quo.92 8)
-          (div_mod_power_of_two %quo.94 %v.11 %quo.93 8)
-          (div_mod_power_of_two %quo.95 %v.10 %quo.94 8)
-          (div_mod_power_of_two %quo.96 %v.9 %quo.95 8)
-          (copy %v.8 %quo.96)
-          (copy %beReversed.38 %v.6)
-          (reconstitute_field %div.97 %v.37 %v.36 8)
-          (reconstitute_field %div.98 %div.97 %v.35 8)
-          (reconstitute_field %div.99 %div.98 %v.34 8)
-          (reconstitute_field %div.100 %div.99 %v.33 8)
-          (reconstitute_field %div.101 %div.100 %v.32 8)
-          (reconstitute_field %div.102 %div.101 %v.31 8)
-          (reconstitute_field %div.103 %div.102 %v.30 8)
-          (reconstitute_field %div.104 %div.103 %v.29 8)
-          (reconstitute_field %div.105 %div.104 %v.28 8)
-          (reconstitute_field %div.106 %div.105 %v.27 8)
-          (reconstitute_field %div.107 %div.106 %v.26 8)
-          (reconstitute_field %div.108 %div.107 %v.25 8)
-          (reconstitute_field %div.109 %div.108 %v.24 8)
-          (reconstitute_field %div.110 %div.109 %v.23 8)
-          (reconstitute_field %div.111 %div.110 %v.22 8)
-          (reconstitute_field %div.112 %div.111 %v.21 8)
-          (reconstitute_field %div.113 %div.112 %v.20 8)
-          (reconstitute_field %div.114 %div.113 %v.19 8)
-          (reconstitute_field %div.115 %div.114 %v.18 8)
-          (reconstitute_field %div.116 %div.115 %v.17 8)
-          (reconstitute_field %div.117 %div.116 %v.16 8)
-          (reconstitute_field %div.118 %div.117 %v.15 8)
-          (reconstitute_field %div.119 %div.118 %v.14 8)
-          (reconstitute_field %div.120 %div.119 %v.13 8)
-          (reconstitute_field %div.121 %div.120 %v.12 8)
-          (reconstitute_field %div.122 %div.121 %v.11 8)
-          (reconstitute_field %div.123 %div.122 %v.10 8)
-          (reconstitute_field %div.124 %div.123 %v.9 8)
-          (reconstitute_field %div.125 %div.124 %v.8 8)
-          (reconstitute_field %beReversed.39 %div.125 %v.7 8)
-          (bytes_from_natives
-            %tmp.126
-            32
-            %beReversed.39
-            %beReversed.38)
-          (from_bytes "Scalar<Secp256k1>" %z.41 %tmp.126)
-          (inv %w.40 %sig.64)
-          (mul %u1.127 %z.41 %w.40)
-          (mul %u2.128 %sig.42 %w.40)
-          (ec_mul_generator %t.129 %u1.127)
-          (ec_mul %t.130 %pk.1 %u2.128)
-          (add %point.131 %t.129 %t.130)
-          (into_coordinates %t.43 %ignore.132 %point.131)
-          (to_bytes %tmp.133 %t.43)
-          (bytes_into_natives (%t.45 %t.44) %tmp.133)
-          (bytes_from_natives %tmp.134 32 %t.45 %t.44)
-          (from_bytes "Scalar<Secp256k1>" %t.46 %tmp.134)
-          (test_eq %t.47 %t.46 %sig.42)
-          (assert %t.47)
-          (private_input "Scalar<Secp256k1>" %sig.56)
-          (private_input "Scalar<Secp256k1>" %sig.135)
-          (private_input "Point<Secp256k1>" %pk.49)
-          (to_bytes %tmp.136 0)
-          (from_bytes "Scalar<Secp256k1>" %tmp.137 %tmp.136)
-          (ec_mul_generator %t.48 %tmp.137)
-          (test_eq %t.50 %pk.49 %t.48)
-          (cond_select %t.51 %t.50 0 1)
-          (assert %t.51)
-          (copy %beReversed.52 %v.6)
-          (reconstitute_field %div.138 %v.37 %v.36 8)
-          (reconstitute_field %div.139 %div.138 %v.35 8)
-          (reconstitute_field %div.140 %div.139 %v.34 8)
-          (reconstitute_field %div.141 %div.140 %v.33 8)
-          (reconstitute_field %div.142 %div.141 %v.32 8)
-          (reconstitute_field %div.143 %div.142 %v.31 8)
-          (reconstitute_field %div.144 %div.143 %v.30 8)
-          (reconstitute_field %div.145 %div.144 %v.29 8)
-          (reconstitute_field %div.146 %div.145 %v.28 8)
-          (reconstitute_field %div.147 %div.146 %v.27 8)
-          (reconstitute_field %div.148 %div.147 %v.26 8)
-          (reconstitute_field %div.149 %div.148 %v.25 8)
-          (reconstitute_field %div.150 %div.149 %v.24 8)
-          (reconstitute_field %div.151 %div.150 %v.23 8)
-          (reconstitute_field %div.152 %div.151 %v.22 8)
-          (reconstitute_field %div.153 %div.152 %v.21 8)
-          (reconstitute_field %div.154 %div.153 %v.20 8)
-          (reconstitute_field %div.155 %div.154 %v.19 8)
-          (reconstitute_field %div.156 %div.155 %v.18 8)
-          (reconstitute_field %div.157 %div.156 %v.17 8)
-          (reconstitute_field %div.158 %div.157 %v.16 8)
-          (reconstitute_field %div.159 %div.158 %v.15 8)
-          (reconstitute_field %div.160 %div.159 %v.14 8)
-          (reconstitute_field %div.161 %div.160 %v.13 8)
-          (reconstitute_field %div.162 %div.161 %v.12 8)
-          (reconstitute_field %div.163 %div.162 %v.11 8)
-          (reconstitute_field %div.164 %div.163 %v.10 8)
-          (reconstitute_field %div.165 %div.164 %v.9 8)
-          (reconstitute_field %div.166 %div.165 %v.8 8)
-          (reconstitute_field %beReversed.53 %div.166 %v.7 8)
-          (bytes_from_natives
-            %tmp.167
-            32
-            %beReversed.53
-            %beReversed.52)
-          (from_bytes "Scalar<Secp256k1>" %z.55 %tmp.167)
-          (inv %w.54 %sig.135)
-          (mul %u1.168 %z.55 %w.54)
-          (mul %u2.169 %sig.56 %w.54)
-          (ec_mul_generator %t.170 %u1.168)
-          (ec_mul %t.171 %pk.49 %u2.169)
-          (add %point.172 %t.170 %t.171)
-          (into_coordinates %t.57 %ignore.173 %point.172)
-          (to_bytes %tmp.174 %t.57)
-          (bytes_into_natives (%t.59 %t.58) %tmp.174)
-          (bytes_from_natives %tmp.175 32 %t.59 %t.58)
-          (from_bytes "Scalar<Secp256k1>" %t.60 %tmp.175)
-          (test_eq %t.61 %t.60 %sig.56)
-          (assert %t.61)
-          (public_input "Scalar<BLS12-381>" %t.62)
+          (div_mod_power_of_two %quo.93 %v.6 %d.5 8)
+          (div_mod_power_of_two %quo.94 %v.37 %quo.93 8)
+          (div_mod_power_of_two %quo.95 %v.36 %quo.94 8)
+          (div_mod_power_of_two %quo.96 %v.35 %quo.95 8)
+          (div_mod_power_of_two %quo.97 %v.34 %quo.96 8)
+          (div_mod_power_of_two %quo.98 %v.33 %quo.97 8)
+          (div_mod_power_of_two %quo.99 %v.32 %quo.98 8)
+          (div_mod_power_of_two %quo.100 %v.31 %quo.99 8)
+          (div_mod_power_of_two %quo.101 %v.30 %quo.100 8)
+          (div_mod_power_of_two %quo.102 %v.29 %quo.101 8)
+          (div_mod_power_of_two %quo.103 %v.28 %quo.102 8)
+          (div_mod_power_of_two %quo.104 %v.27 %quo.103 8)
+          (div_mod_power_of_two %quo.105 %v.26 %quo.104 8)
+          (div_mod_power_of_two %quo.106 %v.25 %quo.105 8)
+          (div_mod_power_of_two %quo.107 %v.24 %quo.106 8)
+          (div_mod_power_of_two %quo.108 %v.23 %quo.107 8)
+          (div_mod_power_of_two %quo.109 %v.22 %quo.108 8)
+          (div_mod_power_of_two %quo.110 %v.21 %quo.109 8)
+          (div_mod_power_of_two %quo.111 %v.20 %quo.110 8)
+          (div_mod_power_of_two %quo.112 %v.19 %quo.111 8)
+          (div_mod_power_of_two %quo.113 %v.18 %quo.112 8)
+          (div_mod_power_of_two %quo.114 %v.17 %quo.113 8)
+          (div_mod_power_of_two %quo.115 %v.16 %quo.114 8)
+          (div_mod_power_of_two %quo.116 %v.15 %quo.115 8)
+          (div_mod_power_of_two %quo.117 %v.14 %quo.116 8)
+          (div_mod_power_of_two %quo.118 %v.13 %quo.117 8)
+          (div_mod_power_of_two %quo.119 %v.12 %quo.118 8)
+          (div_mod_power_of_two %quo.120 %v.11 %quo.119 8)
+          (div_mod_power_of_two %quo.121 %v.10 %quo.120 8)
+          (div_mod_power_of_two %quo.122 %v.9 %quo.121 8)
+          (copy %v.8 %quo.122)
+          (copy %t.38 %v.6)
+          (reconstitute_field %div.123 %v.37 %v.36 8)
+          (reconstitute_field %div.124 %div.123 %v.35 8)
+          (reconstitute_field %div.125 %div.124 %v.34 8)
+          (reconstitute_field %div.126 %div.125 %v.33 8)
+          (reconstitute_field %div.127 %div.126 %v.32 8)
+          (reconstitute_field %div.128 %div.127 %v.31 8)
+          (reconstitute_field %div.129 %div.128 %v.30 8)
+          (reconstitute_field %div.130 %div.129 %v.29 8)
+          (reconstitute_field %div.131 %div.130 %v.28 8)
+          (reconstitute_field %div.132 %div.131 %v.27 8)
+          (reconstitute_field %div.133 %div.132 %v.26 8)
+          (reconstitute_field %div.134 %div.133 %v.25 8)
+          (reconstitute_field %div.135 %div.134 %v.24 8)
+          (reconstitute_field %div.136 %div.135 %v.23 8)
+          (reconstitute_field %div.137 %div.136 %v.22 8)
+          (reconstitute_field %div.138 %div.137 %v.21 8)
+          (reconstitute_field %div.139 %div.138 %v.20 8)
+          (reconstitute_field %div.140 %div.139 %v.19 8)
+          (reconstitute_field %div.141 %div.140 %v.18 8)
+          (reconstitute_field %div.142 %div.141 %v.17 8)
+          (reconstitute_field %div.143 %div.142 %v.16 8)
+          (reconstitute_field %div.144 %div.143 %v.15 8)
+          (reconstitute_field %div.145 %div.144 %v.14 8)
+          (reconstitute_field %div.146 %div.145 %v.13 8)
+          (reconstitute_field %div.147 %div.146 %v.12 8)
+          (reconstitute_field %div.148 %div.147 %v.11 8)
+          (reconstitute_field %div.149 %div.148 %v.10 8)
+          (reconstitute_field %div.150 %div.149 %v.9 8)
+          (reconstitute_field %div.151 %div.150 %v.8 8)
+          (reconstitute_field %t.39 %div.151 %v.7 8)
+          (bytes_from_natives %tmp.152 32 %t.39 %t.38)
+          (from_bytes "Scalar<Secp256k1>" %z.45 %tmp.152)
+          (load_constant "Scalar<Secp256k1>" %zero.40
+            6277101735386680763403369036642006759249934578069066367296
+            18446744073709551615)
+          (load_constant "Scalar<Secp256k1>" %one.43 0 0)
+          (test_eq %t.42 %sig.41 %zero.40)
+          (cond_select %t.153 %t.42 %one.43 %sig.41)
+          (inv %w.44 %t.153)
+          (mul %u1.154 %z.45 %w.44)
+          (mul %u2.155 %sig.46 %w.44)
+          (ec_mul_generator %t.156 %u1.154)
+          (ec_mul %t.157 %pk.1 %u2.155)
+          (add %point.47 %t.156 %t.157)
+          (test_eq %isIdentity.48 %point.47 %identity.0)
+          (load_constant "Point<Secp256k1>" %t.49
+            2099555776082152715959984918052470658229899869495865382807
+            8772561819708210092
+            2296155722730244661782892549812466823803139066887912084663
+            5204712524664259685
+            0)
+          (cond_select %t.158 %isIdentity.48 %t.49 %point.47)
+          (into_coordinates %t.50 %ignore.159 %t.158)
+          (to_bytes %tmp.160 %t.50)
+          (bytes_into_natives (%t.52 %t.51) %tmp.160)
+          (bytes_from_natives %tmp.161 32 %t.52 %t.51)
+          (from_bytes "Scalar<Secp256k1>" %x.60 %tmp.161)
+          (test_eq %t.53 %sig.46 %zero.40)
+          (cond_select %t.56 %t.42 0 1)
+          (cond_select %t.57 %t.53 0 %t.56)
+          (cond_select %t.58 %isIdentity.48 0 1)
+          (cond_select %t.59 %t.57 %t.58 0)
+          (test_eq %t.61 %x.60 %sig.46)
+          (cond_select %t.62 %t.59 %t.61 0)
+          (assert %t.62)
+          (private_input "Scalar<Secp256k1>" %sig.74)
+          (private_input "Scalar<Secp256k1>" %sig.70)
+          (private_input "Point<Secp256k1>" %pk.64)
+          (load_constant "Point<Secp256k1>" %identity.63
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            1)
+          (test_eq %t.65 %pk.64 %identity.63)
+          (cond_select %t.66 %t.65 0 1)
+          (assert %t.66)
+          (copy %t.67 %v.6)
+          (reconstitute_field %div.162 %v.37 %v.36 8)
+          (reconstitute_field %div.163 %div.162 %v.35 8)
+          (reconstitute_field %div.164 %div.163 %v.34 8)
+          (reconstitute_field %div.165 %div.164 %v.33 8)
+          (reconstitute_field %div.166 %div.165 %v.32 8)
+          (reconstitute_field %div.167 %div.166 %v.31 8)
+          (reconstitute_field %div.168 %div.167 %v.30 8)
+          (reconstitute_field %div.169 %div.168 %v.29 8)
+          (reconstitute_field %div.170 %div.169 %v.28 8)
+          (reconstitute_field %div.171 %div.170 %v.27 8)
+          (reconstitute_field %div.172 %div.171 %v.26 8)
+          (reconstitute_field %div.173 %div.172 %v.25 8)
+          (reconstitute_field %div.174 %div.173 %v.24 8)
+          (reconstitute_field %div.175 %div.174 %v.23 8)
+          (reconstitute_field %div.176 %div.175 %v.22 8)
+          (reconstitute_field %div.177 %div.176 %v.21 8)
+          (reconstitute_field %div.178 %div.177 %v.20 8)
+          (reconstitute_field %div.179 %div.178 %v.19 8)
+          (reconstitute_field %div.180 %div.179 %v.18 8)
+          (reconstitute_field %div.181 %div.180 %v.17 8)
+          (reconstitute_field %div.182 %div.181 %v.16 8)
+          (reconstitute_field %div.183 %div.182 %v.15 8)
+          (reconstitute_field %div.184 %div.183 %v.14 8)
+          (reconstitute_field %div.185 %div.184 %v.13 8)
+          (reconstitute_field %div.186 %div.185 %v.12 8)
+          (reconstitute_field %div.187 %div.186 %v.11 8)
+          (reconstitute_field %div.188 %div.187 %v.10 8)
+          (reconstitute_field %div.189 %div.188 %v.9 8)
+          (reconstitute_field %div.190 %div.189 %v.8 8)
+          (reconstitute_field %t.68 %div.190 %v.7 8)
+          (bytes_from_natives %tmp.191 32 %t.68 %t.67)
+          (from_bytes "Scalar<Secp256k1>" %z.73 %tmp.191)
+          (load_constant "Scalar<Secp256k1>" %zero.69
+            6277101735386680763403369036642006759249934578069066367296
+            18446744073709551615)
+          (test_eq %t.71 %sig.70 %zero.69)
+          (cond_select %t.192 %t.71 %one.43 %sig.70)
+          (inv %w.72 %t.192)
+          (mul %u1.193 %z.73 %w.72)
+          (mul %u2.194 %sig.74 %w.72)
+          (ec_mul_generator %t.195 %u1.193)
+          (ec_mul %t.196 %pk.64 %u2.194)
+          (add %point.75 %t.195 %t.196)
+          (test_eq %isIdentity.76 %point.75 %identity.63)
+          (load_constant "Point<Secp256k1>" %t.77
+            2099555776082152715959984918052470658229899869495865382807
+            8772561819708210092
+            2296155722730244661782892549812466823803139066887912084663
+            5204712524664259685
+            0)
+          (cond_select %t.197 %isIdentity.76 %t.77 %point.75)
+          (into_coordinates %t.78 %ignore.198 %t.197)
+          (to_bytes %tmp.199 %t.78)
+          (bytes_into_natives (%t.80 %t.79) %tmp.199)
+          (bytes_from_natives %tmp.200 32 %t.80 %t.79)
+          (from_bytes "Scalar<Secp256k1>" %x.88 %tmp.200)
+          (test_eq %t.81 %sig.74 %zero.69)
+          (cond_select %t.84 %t.71 0 1)
+          (cond_select %t.85 %t.81 0 %t.84)
+          (cond_select %t.86 %isIdentity.76 0 1)
+          (cond_select %t.87 %t.85 %t.86 0)
+          (test_eq %t.89 %x.88 %sig.74)
+          (cond_select %t.90 %t.87 %t.89 0)
+          (assert %t.90)
+          (public_input "Scalar<BLS12-381>" %t.91)
           (impact 1 48)
           (impact 1 80 1 1 0)
-          (impact 1 12 1 8 %t.62)
-          (add %t.63 %t.62 1)
-          (constrain_bits %t.63 64)
-          (copy %tmp.176 %t.63)
+          (impact 1 12 1 8 %t.91)
+          (add %t.92 %t.91 1)
+          (constrain_bits %t.92 64)
+          (copy %tmp.201 %t.92)
           (impact 1 16 1 1 1 0)
-          (impact 1 17 1 1 8 %tmp.176)
+          (impact 1 17 1 1 8 %tmp.201)
           (impact 1 145))))
     )
 
@@ -89816,6 +89879,256 @@ groups than for single tests.
         "  const identity = runtime.secp256r1MulGenerator(0n);"
         "  await expect(contract.circuits.verify(context, msg, sig, identity)).rejects.toThrow("
         "    'failed assert: Secp256r1Point identity is not a permitted secp256r1EcdsaVerify verification key');"
+        "});"
+        ))
+    )
+
+  ;; ECDSA verification returns false for a signature that cannot be valid, where it
+  ;; used to fail on the inverse of a zero `s` and on the x-coordinate of the identity.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger B: Boolean;"
+      "struct K1Auth { msg: Bytes<32>, sig: Secp256k1EcdsaSignature, pk: Secp256k1Point }"
+      "struct R1Auth { msg: Bytes<32>, sig: Secp256r1EcdsaSignature, pk: Secp256r1Point }"
+      "witness k1Auth(): K1Auth;"
+      "witness r1Auth(): R1Auth;"
+      "export circuit k1(msg: Bytes<32>, sig: Secp256k1EcdsaSignature, pk: Secp256k1Point): Boolean {"
+      "  B = disclose(secp256k1EcdsaVerify(msg, sig, pk));"
+      "  return B;"
+      "}"
+      "export circuit r1(msg: Bytes<32>, sig: Secp256r1EcdsaSignature, pk: Secp256r1Point): Boolean {"
+      "  B = disclose(secp256r1EcdsaVerify(msg, sig, pk));"
+      "  return B;"
+      "}"
+      "// A witness called on a branch that is not taken reads as zeros in the circuit,"
+      "// which still computes the verification."
+      "export circuit k1Guarded(check: Boolean): Boolean {"
+      "  if (disclose(check)) {"
+      "    const a = k1Auth();"
+      "    B = disclose(secp256k1EcdsaVerify(a.msg, a.sig, a.pk));"
+      "  }"
+      "  return B;"
+      "}"
+      "export circuit r1Guarded(check: Boolean): Boolean {"
+      "  if (disclose(check)) {"
+      "    const a = r1Auth();"
+      "    B = disclose(secp256r1EcdsaVerify(a.msg, a.sig, a.pk));"
+      "  }"
+      "  return B;"
+      "}"
+      "// A caller with a fallback for a signature that does not verify."
+      "export ledger outcome: Uint<8>;"
+      "export circuit k1Settle(msg: Bytes<32>, sig: Secp256k1EcdsaSignature, pk: Secp256k1Point): [] {"
+      "  if (disclose(secp256k1EcdsaVerify(msg, sig, pk))) { outcome = 1; } else { outcome = 2; }"
+      "}"
+      "export circuit r1Settle(msg: Bytes<32>, sig: Secp256r1EcdsaSignature, pk: Secp256r1Point): [] {"
+      "  if (disclose(secp256r1EcdsaVerify(msg, sig, pk))) { outcome = 1; } else { outcome = 2; }"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "const curves = ["
+        "  { name: 'k1', curve: secp256k1, mulGenerator: runtime.secp256k1MulGenerator },"
+        "  { name: 'r1', curve: p256, mulGenerator: runtime.secp256r1MulGenerator },"
+        "] as const;"
+        "type Signature = { r: bigint, s: bigint };"
+        "for (const { name, curve, mulGenerator } of curves) {"
+        "  type Point = ReturnType<typeof mulGenerator>;"
+        "  type Auth = { msg: Uint8Array, sig: Signature, pk: Point };"
+        "  const Fn = curve.Point.Fn;"
+        "  const SK = 7n;"
+        "  const pk = mulGenerator(SK);"
+        "  const msg = new Uint8Array(32).fill(0xab);"
+        "  const z = msg.reduce((acc, byte) => (acc << 8n) | BigInt(byte), 0n) % Fn.ORDER;"
+        "  const sign = (digest: Uint8Array): Signature => {"
+        "    const parsed = curve.Signature.fromBytes("
+        "      curve.sign(digest, Fn.toBytes(SK), { prehash: false }));"
+        "    return { r: parsed.r, s: parsed.s };"
+        "  };"
+        "  const sig = sign(msg);"
+        "  // Every call writes its result to the ledger, so each one is also checked"
+        "  // against the circuit's ZKIR."
+        "  const start = async (auth?: Auth) => {"
+        "    const witness = ({ privateState }: { privateState: number }): [number, Auth] => {"
+        "      if (auth === undefined) throw new Error('the test supplies no witness value');"
+        "      return [privateState, auth];"
+        "    };"
+        "    const [contract, context] = await startContract(contractCode, { k1Auth: witness, r1Auth: witness }, 0);"
+        "    const { k1, k1Guarded, k1Settle, r1, r1Guarded, r1Settle } = contract.circuits;"
+        "    const circuits = {"
+        "      k1: { verify: k1, guarded: k1Guarded, settle: k1Settle },"
+        "      r1: { verify: r1, guarded: r1Guarded, settle: r1Settle },"
+        "    }[name];"
+        "    const verify = async (msg: Uint8Array, sig: Signature, pk: Point): Promise<boolean> =>"
+        "      (await circuits.verify(context, msg, sig, pk)).result;"
+        "    const guarded = async (check: boolean): Promise<boolean> =>"
+        "      (await circuits.guarded(context, check)).result;"
+        "    const settle = async (msg: Uint8Array, sig: Signature, pk: Point): Promise<bigint> => {"
+        "      const r = await circuits.settle(context, msg, sig, pk);"
+        "      return contractCode.ledger(r.context.callContext.currentQueryContext.state).outcome;"
+        "    };"
+        "    return { verify, guarded, settle };"
+        "  };"
+        "  // The point that stands in for the identity is `ecMulGenerator` of a constant, therefore"
+        "  // a second multiplication here means that the compiler no longer loads it as one."
+        "  test(`${name}: a verification multiplies the generator once`, () => {"
+        "    for (const circuit of [name, `${name}Guarded`, `${name}Settle`]) {"
+        "      expect(zkirOperations(contractCode, circuit).filter((op) => op === 'ec_mul_generator')).toHaveLength(1);"
+        "    }"
+        "  });"
+        "  test(`${name}: a zero r or s is rejected`, async () => {"
+        "    const { verify } = await start();"
+        "    expect(await verify(msg, sig, pk)).toEqual(true);"
+        "    expect(await verify(msg, { r: 1n, s: 0n }, pk)).toEqual(false);"
+        "    expect(await verify(msg, { r: sig.r, s: 0n }, pk)).toEqual(false);"
+        "    expect(await verify(msg, { r: 0n, s: sig.s }, pk)).toEqual(false);"
+        "    expect(await verify(msg, { r: 0n, s: 0n }, pk)).toEqual(false);"
+        "  });"
+        "  test(`${name}: a caller reaches its fallback`, async () => {"
+        "    const { settle } = await start();"
+        "    expect(await settle(msg, sig, pk)).toEqual(1n);"
+        "    expect(await settle(msg, { r: 1n, s: 0n }, pk)).toEqual(2n);"
+        "    expect(await settle(msg, { r: Fn.neg(Fn.mul(z, Fn.inv(SK))), s: 1n }, pk)).toEqual(2n);"
+        "  });"
+        "  test(`${name}: a digest of the group order or more is reduced`, async () => {"
+        "    const { verify } = await start();"
+        "    const bytes = (x: bigint) =>"
+        "      Uint8Array.from({ length: 32 }, (_, i) => Number((x >> BigInt(8 * (31 - i))) & 0xffn));"
+        "    for (const digest of [bytes(Fn.ORDER), bytes((1n << 256n) - 1n)]) {"
+        "      expect(await verify(digest, sign(digest), pk)).toEqual(true);"
+        "    }"
+        "  });"
+        "  test(`${name}: a signature whose point is the identity is rejected`, async () => {"
+        "    const { verify } = await start();"
+        "    // u1 * G + u2 * pk is the identity when z + r * SK is zero, which the"
+        "    // holder of SK can arrange for any s."
+        "    const r = Fn.neg(Fn.mul(z, Fn.inv(SK)));"
+        "    expect(await verify(msg, { r, s: 1n }, pk)).toEqual(false);"
+        "    expect(await verify(msg, { r, s: sig.s }, pk)).toEqual(false);"
+        "    // A zero digest and a zero r reach the identity for every key."
+        "    const zero = new Uint8Array(32);"
+        "    expect(await verify(zero, { r: 0n, s: 1n }, pk)).toEqual(false);"
+        "    // A zero digest alone is not a reason to reject."
+        "    expect(await verify(zero, sign(zero), pk)).toEqual(true);"
+        "  });"
+        "  test(`${name}: a key that cancels the generator term is rejected`, async () => {"
+        "    // A digest of 1 with r = s = 1 makes the point G + pk, therefore pk = -G"
+        "    // reaches the identity for a key that anyone can compute."
+        "    const one = Uint8Array.from({ length: 32 }, (_, i) => (i === 31 ? 1 : 0));"
+        "    const cancelling = { msg: one, sig: { r: 1n, s: 1n }, pk: mulGenerator(Fn.neg(1n)) };"
+        "    const { verify, settle, guarded } = await start(cancelling);"
+        "    expect(await verify(one, cancelling.sig, cancelling.pk)).toEqual(false);"
+        "    expect(await settle(one, cancelling.sig, cancelling.pk)).toEqual(2n);"
+        "    expect(await guarded(true)).toEqual(false);"
+        "    expect(await guarded(false)).toEqual(false);"
+        "  });"
+        "  test(`${name}: a verification on a branch`, async () => {"
+        "    const valid = await start({ msg, sig, pk });"
+        "    expect(await valid.guarded(true)).toEqual(true);"
+        "    // The branch is not taken, therefore the ledger keeps its initial false."
+        "    expect(await valid.guarded(false)).toEqual(false);"
+        "    const invalid = await start({ msg, sig: { r: 1n, s: 0n }, pk });"
+        "    expect(await invalid.guarded(true)).toEqual(false);"
+        "    expect(await invalid.guarded(false)).toEqual(false);"
+        "  });"
+        "}"
+        ))
+    )
+
+  ;; Each constant that the circuit loads is the value that the runtime computes, which
+  ;; the check of every call against its ZKIR establishes.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger k1s: Secp256k1Scalar;"
+      "export ledger k1b: Secp256k1Base;"
+      "export ledger k1p: Secp256k1Point;"
+      "export ledger r1s: Secp256r1Scalar;"
+      "export ledger r1b: Secp256r1Base;"
+      "export ledger r1p: Secp256r1Point;"
+      "export ledger c5s: Curve25519Scalar;"
+      "export ledger c5b: Curve25519Base;"
+      "export ledger c5p: Curve25519Point;"
+      "export circuit defaults(): [] {"
+      "  k1s = default<Secp256k1Scalar>; k1b = default<Secp256k1Base>; k1p = default<Secp256k1Point>;"
+      "  r1s = default<Secp256r1Scalar>; r1b = default<Secp256r1Base>; r1p = default<Secp256r1Point>;"
+      "  c5s = default<Curve25519Scalar>; c5b = default<Curve25519Base>; c5p = default<Curve25519Point>;"
+      "}"
+      "export circuit ones(): [] {"
+      "  k1s = (1 as Field as Bytes<32>) as Secp256k1Scalar; k1b = (1 as Field as Bytes<32>) as Secp256k1Base;"
+      "  r1s = (1 as Field as Bytes<32>) as Secp256r1Scalar; r1b = (1 as Field as Bytes<32>) as Secp256r1Base;"
+      "  c5s = (1 as Field as Bytes<32>) as Curve25519Scalar; c5b = (1 as Field as Bytes<32>) as Curve25519Base;"
+      "}"
+      "// 2^256 - 1 exceeds every one of these field orders, therefore each cast reduces it."
+      "circuit ones32(): Bytes<32> {"
+      "  return Bytes[255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255];"
+      "}"
+      "export circuit reduced(): [] {"
+      "  k1s = ones32() as Secp256k1Scalar; k1b = ones32() as Secp256k1Base;"
+      "  r1s = ones32() as Secp256r1Scalar; r1b = ones32() as Secp256r1Base;"
+      "  c5s = ones32() as Curve25519Scalar; c5b = ones32() as Curve25519Base;"
+      "}"
+      "export circuit identities(): [] {"
+      "  k1p = ecMulGenerator(default<Secp256k1Scalar>);"
+      "  r1p = ecMulGenerator(default<Secp256r1Scalar>);"
+      "  c5p = ecMulGenerator(default<Curve25519Scalar>);"
+      "}"
+      "export circuit generators(): [] {"
+      "  k1p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256k1Scalar);"
+      "  r1p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256r1Scalar);"
+      "  c5p = ecMulGenerator((1 as Field as Bytes<32>) as Curve25519Scalar);"
+      "}"
+      "// A sum of constants is not itself a constant that the compiler loads."
+      "export circuit doubled(): [] {"
+      "  const one = (1 as Field as Bytes<32>) as Secp256k1Scalar;"
+      "  k1p = ecMulGenerator(one + one);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('constants of the foreign fields and curves', async () => {"
+        "  const [contract, context] = await startContract(contractCode, {}, 0);"
+        "  const ledger = async (circuit: keyof typeof contract.circuits) =>"
+        "    contractCode.ledger("
+        "      (await contract.circuits[circuit](context)).context.callContext.currentQueryContext.state);"
+        "  const fields = (l: Awaited<ReturnType<typeof ledger>>) =>"
+        "    [l.k1s, l.k1b, l.r1s, l.r1b, l.c5s, l.c5b];"
+        "  const points = (l: Awaited<ReturnType<typeof ledger>>) => [l.k1p, l.r1p, l.c5p];"
+        "  const orders = ["
+        "    secp256k1.Point.Fn.ORDER, secp256k1.Point.Fp.ORDER,"
+        "    p256.Point.Fn.ORDER, p256.Point.Fp.ORDER,"
+        "    ed25519.Point.Fn.ORDER, ed25519.Point.Fp.ORDER,"
+        "  ];"
+        "  const identities = ["
+        "    runtime.secp256k1MulGenerator(0n),"
+        "    runtime.secp256r1MulGenerator(0n),"
+        "    runtime.curve25519MulGenerator(0n),"
+        "  ];"
+        "  const defaults = await ledger('defaults');"
+        "  expect(fields(defaults)).toEqual([0n, 0n, 0n, 0n, 0n, 0n]);"
+        "  expect(points(defaults)).toEqual(identities);"
+        "  expect(fields(await ledger('ones'))).toEqual([1n, 1n, 1n, 1n, 1n, 1n]);"
+        "  const max = (1n << 256n) - 1n;"
+        "  expect(fields(await ledger('reduced'))).toEqual(orders.map((order) => max % order));"
+        "  expect(points(await ledger('identities'))).toEqual(identities);"
+        "  expect(points(await ledger('generators'))).toEqual(["
+        "    runtime.secp256k1MulGenerator(1n),"
+        "    runtime.secp256r1MulGenerator(1n),"
+        "    runtime.curve25519MulGenerator(1n),"
+        "  ]);"
+        "  expect((await ledger('doubled')).k1p).toEqual(runtime.secp256k1MulGenerator(2n));"
+        "});"
+        "test('a constant of a foreign field or curve is loaded rather than computed', () => {"
+        "  const computed = ['from_bytes', 'bytes_from_natives', 'ec_mul_generator', 'from_coordinates'];"
+        "  const count = (circuit: string, ...ops: string[]) =>"
+        "    zkirOperations(contractCode, circuit).filter((op) => ops.includes(op)).length;"
+        "  for (const [circuit, constants] of"
+        "    [['defaults', 9], ['ones', 6], ['reduced', 6], ['identities', 3], ['generators', 3]] as const) {"
+        "    expect(count(circuit, 'load_constant'), circuit).toBeGreaterThanOrEqual(constants);"
+        "    expect(count(circuit, ...computed), circuit).toEqual(0);"
+        "  }"
+        "  expect(count('doubled', 'ec_mul_generator')).toEqual(1);"
         "});"
         ))
     )

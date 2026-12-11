@@ -89,7 +89,7 @@ export function runCorpusKat<V extends DrivenVector>(
     label: string,
     classified: Classified<V>,
     drive: (vector: V) => boolean,
-    isExpectedAbort: (error: unknown) => boolean,
+    isExpectedAbort: ((error: unknown) => boolean) | undefined,
     notes?: (classified: Classified<V>) => string[],
 ): Classified<V> {
     const outcomes: KatOutcome[] = [];
@@ -101,7 +101,7 @@ export function runCorpusKat<V extends DrivenVector>(
         try {
             got = drive(vector) ? 'valid' : 'invalid';
         } catch (error) {
-            if (vector.expectation === 'abort' && isExpectedAbort(error)) {
+            if (vector.expectation === 'abort' && isExpectedAbort?.(error)) {
                 outcomes.push({ label: vectorLabel, ok: true });
                 continue;
             }
