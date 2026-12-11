@@ -374,6 +374,14 @@ Two rules before anything else:
    run links the public package and records its exact version and tarball integrity.
    Downloading an npm package from GitHub Packages requires authentication even
    when the package is public.
+5. Once [Midnight promotion](https://github.com/midnightntwrk/midnight-iac/pull/630)
+   is active, this completes the Languages release action. Midnight checks for new
+   LFDT versions daily at 15:17 UTC, stages the matching version in Midnight GitHub
+   Packages, and publishes that tarball to npm. Check the
+   [promotion run](https://github.com/midnightntwrk/midnight-iac/actions/workflows/promote-compact-runtime.yml)
+   and verify the exact scoped name and version with
+   `npm view @midnightntwrk/compact-runtime-v2@<version> dist.integrity`
+   (use `-v1` for ledger 9). Release candidates use the `rc` tag.
 
 Releases come from `release/midnight`, because that is the only branch that carries
 release-shaped versions — `main` holds the `x.y.10z` development shapes (§6). The one
