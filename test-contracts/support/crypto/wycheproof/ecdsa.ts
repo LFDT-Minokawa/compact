@@ -274,7 +274,8 @@ export function runEcdsaKat(
         `${label} [${suite.name}]`,
         classifyEcdsa(suite),
         drive,
-        () => false,
+        // No ECDSA vector is expected to abort.
+        undefined,
         notes,
     );
 }

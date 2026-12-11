@@ -881,7 +881,7 @@ groups than for single tests.
                       "import { secp256k1 } from '@noble/curves/secp256k1.js';\n"
                       "import { p256 } from '@noble/curves/nist.js';\n"
                       "import { ed25519 } from '@noble/curves/ed25519.js';\n"
-                      "import { startContract, flushProofChecks } from './util.js';\n"
+                      "import { startContract, flushProofChecks, zkirOperations } from './util.js';\n"
                       "import { checkProofData } from './key-provider.js';\n"
                       "import { TestChain } from './ccc-util.js';\n"
                       "import { useRealInnerProofs } from './inner-proofs.js';\n"
@@ -994,6 +994,32 @@ groups than for single tests.
 
   (for-each check-sha256
     '(empty abc multi-block multiline-lf multiline-crlf random-binary))
+)
+
+(module ()
+  ;; The ECDSA verifiers are one definition written out in each standard library, therefore
+  ;; a change made to one library alone is caught here.
+  (define (definition pathname name)
+    (let* ([text (call-with-port (open-input-file pathname) get-string-all)]
+           [start (string-search (format "export circuit ~a(" name) text)]
+           [end (and start (string-search "\n}\n" text start))])
+      (unless end (error 'standard-library "no definition" pathname name))
+      (substring text start end)))
+
+  (define (string-search pattern text . maybe-start)
+    (let ([n (string-length pattern)] [m (string-length text)])
+      (let loop ([i (if (null? maybe-start) 0 (car maybe-start))])
+        (cond
+          [(> (+ i n) m) #f]
+          [(string=? (substring text i (+ i n)) pattern) i]
+          [else (loop (+ i 1))]))))
+
+  (for-each
+    (lambda (name)
+      (unless (string=? (definition "compiler/ledger-9/standard-library.compact" name)
+                        (definition "compiler/ledger-10/standard-library.compact" name))
+        (error 'standard-library "the ledger-9 and ledger-10 definitions differ" name)))
+    '("secp256k1EcdsaVerify" "secp256r1EcdsaVerify"))
 )
 
 (run-tests parse-file/format/reparse
@@ -62949,83 +62975,6 @@ groups than for single tests.
           (impact 1 145))))
     )
 
-  ;; A constant of a foreign field or curve is loaded with `load_constant`: a default
-  ;; value, a cast of constant bytes, and the generator multiplied by a constant 0 or 1.
-  ;; Any other multiple of the generator is still computed.
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      ""
-      "export ledger s: Secp256k1Scalar;"
-      "export ledger p: Secp256r1Point;"
-      ""
-      "export circuit constants(): [] {"
-      "  s = default<Secp256k1Scalar>;"
-      "  s = (1 as Field as Bytes<32>) as Secp256k1Scalar;"
-      "  p = default<Secp256r1Point>;"
-      "  p = ecMulGenerator(default<Secp256r1Scalar>);"
-      "  p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256r1Scalar);"
-      "  p = ecMulGenerator((2 as Field as Bytes<32>) as Secp256r1Scalar);"
-      "}"
-      )
-    (pass-returns reduce-to-zkir
-      (program
-        (circuit (constants) ()
-          ()
-          (load_constant "Scalar<Secp256k1>" %t.0
-            6277101735386680763403369036642006759249934578069066367296
-            18446744073709551615)
-          (encode (%fld.1 %fld.2) %t.0)
-          (impact 1 16 1 1 1 0)
-          (impact 1 17 1 2 24 8 %fld.1 %fld.2)
-          (impact 1 145)
-          (load_constant "Scalar<Secp256k1>" %tmp.3 0 0)
-          (encode (%fld.4 %fld.5) %tmp.3)
-          (impact 1 16 1 1 1 0)
-          (impact 1 17 1 2 24 8 %fld.4 %fld.5)
-          (impact 1 145)
-          (load_constant "Point<Secp256r1>" %tmp.6
-            79228162514264337593543950334
-            18446744069414584321
-            79228162514264337593543950334
-            18446744069414584321
-            1)
-          (encode (%fld.7 %fld.8 %fld.9 %fld.10 %fld.11) %tmp.6)
-          (impact 1 16 1 1 1 1)
-          (impact 1 17 1 5 24 8 24 8 -2 %fld.7 %fld.8 %fld.9 %fld.10 %fld.11)
-          (impact 1 145)
-          (load_constant "Scalar<Secp256r1>" %t.12
-            6277101735386680763746601232132340725505247534258992653648
-            18446744069414584320)
-          (load_constant "Point<Secp256r1>" %tmp.13
-            79228162514264337593543950334
-            18446744069414584321
-            79228162514264337593543950334
-            18446744069414584321
-            1)
-          (encode (%fld.14 %fld.15 %fld.16 %fld.17 %fld.18) %tmp.13)
-          (impact 1 16 1 1 1 1)
-          (impact 1 17 1 5 24 8 24 8 -2 %fld.14 %fld.15 %fld.16 %fld.17 %fld.18)
-          (impact 1 145)
-          (load_constant "Scalar<Secp256r1>" %t.19 0 0)
-          (load_constant "Point<Secp256r1>" %tmp.20
-            6099035517230155242609171499450231825021331682018394161813
-            7716867327612699207
-            3504043306016436884234838970674372189138811540596173263348
-            5756518291402817435
-            0)
-          (encode (%fld.21 %fld.22 %fld.23 %fld.24 %fld.25) %tmp.20)
-          (impact 1 16 1 1 1 1)
-          (impact 1 17 1 5 24 8 24 8 -2 %fld.21 %fld.22 %fld.23 %fld.24 %fld.25)
-          (impact 1 145)
-          (load_constant "Scalar<Secp256r1>" %t.26 1 0)
-          (ec_mul_generator %tmp.27 %t.26)
-          (encode (%fld.28 %fld.29 %fld.30 %fld.31 %fld.32) %tmp.27)
-          (impact 1 16 1 1 1 1)
-          (impact 1 17 1 5 24 8 24 8 -2 %fld.28 %fld.29 %fld.30 %fld.31 %fld.32)
-          (impact 1 145))))
-    )
-
     (test
       '(
         "import CompactStandardLibrary;"
@@ -89982,14 +89931,17 @@ groups than for single tests.
         "const curves = ["
         "  { name: 'k1', curve: secp256k1, mulGenerator: runtime.secp256k1MulGenerator },"
         "  { name: 'r1', curve: p256, mulGenerator: runtime.secp256r1MulGenerator },"
-        "];"
+        "] as const;"
+        "type Signature = { r: bigint, s: bigint };"
         "for (const { name, curve, mulGenerator } of curves) {"
+        "  type Point = ReturnType<typeof mulGenerator>;"
+        "  type Auth = { msg: Uint8Array, sig: Signature, pk: Point };"
         "  const Fn = curve.Point.Fn;"
         "  const SK = 7n;"
         "  const pk = mulGenerator(SK);"
         "  const msg = new Uint8Array(32).fill(0xab);"
         "  const z = msg.reduce((acc, byte) => (acc << 8n) | BigInt(byte), 0n) % Fn.ORDER;"
-        "  const sign = (digest: Uint8Array) => {"
+        "  const sign = (digest: Uint8Array): Signature => {"
         "    const parsed = curve.Signature.fromBytes("
         "      curve.sign(digest, Fn.toBytes(SK), { prehash: false }));"
         "    return { r: parsed.r, s: parsed.s };"
@@ -89997,25 +89949,36 @@ groups than for single tests.
         "  const sig = sign(msg);"
         "  // Every call writes its result to the ledger, so each one is also checked"
         "  // against the circuit's ZKIR."
-        "  const start = async (auth: unknown) => {"
-        "    const witnesses = {"
-        "      k1Auth: (context: any) => [context.privateState, auth],"
-        "      r1Auth: (context: any) => [context.privateState, auth],"
+        "  const start = async (auth?: Auth) => {"
+        "    const witness = ({ privateState }: { privateState: number }): [number, Auth] => {"
+        "      if (auth === undefined) throw new Error('the test supplies no witness value');"
+        "      return [privateState, auth];"
         "    };"
-        "    const [contract, context] = await startContract(contractCode, witnesses as any, 0);"
-        "    const circuits = contract.circuits as any;"
-        "    const verify = async (...args: unknown[]): Promise<boolean> =>"
-        "      (await circuits[name](context, ...args)).result;"
+        "    const [contract, context] = await startContract(contractCode, { k1Auth: witness, r1Auth: witness }, 0);"
+        "    const { k1, k1Guarded, k1Settle, r1, r1Guarded, r1Settle } = contract.circuits;"
+        "    const circuits = {"
+        "      k1: { verify: k1, guarded: k1Guarded, settle: k1Settle },"
+        "      r1: { verify: r1, guarded: r1Guarded, settle: r1Settle },"
+        "    }[name];"
+        "    const verify = async (msg: Uint8Array, sig: Signature, pk: Point): Promise<boolean> =>"
+        "      (await circuits.verify(context, msg, sig, pk)).result;"
         "    const guarded = async (check: boolean): Promise<boolean> =>"
-        "      (await circuits[`${name}Guarded`](context, check)).result;"
-        "    const settle = async (...args: unknown[]): Promise<bigint> => {"
-        "      const r = await circuits[`${name}Settle`](context, ...args);"
+        "      (await circuits.guarded(context, check)).result;"
+        "    const settle = async (msg: Uint8Array, sig: Signature, pk: Point): Promise<bigint> => {"
+        "      const r = await circuits.settle(context, msg, sig, pk);"
         "      return contractCode.ledger(r.context.callContext.currentQueryContext.state).outcome;"
         "    };"
         "    return { verify, guarded, settle };"
         "  };"
+        "  // The point that stands in for the identity is `ecMulGenerator` of a constant, therefore"
+        "  // a second multiplication here means that the compiler no longer loads it as one."
+        "  test(`${name}: a verification multiplies the generator once`, () => {"
+        "    for (const circuit of [name, `${name}Guarded`, `${name}Settle`]) {"
+        "      expect(zkirOperations(contractCode, circuit).filter((op) => op === 'ec_mul_generator')).toHaveLength(1);"
+        "    }"
+        "  });"
         "  test(`${name}: a zero r or s is rejected`, async () => {"
-        "    const { verify } = await start(undefined);"
+        "    const { verify } = await start();"
         "    expect(await verify(msg, sig, pk)).toEqual(true);"
         "    expect(await verify(msg, { r: 1n, s: 0n }, pk)).toEqual(false);"
         "    expect(await verify(msg, { r: sig.r, s: 0n }, pk)).toEqual(false);"
@@ -90023,13 +89986,13 @@ groups than for single tests.
         "    expect(await verify(msg, { r: 0n, s: 0n }, pk)).toEqual(false);"
         "  });"
         "  test(`${name}: a caller reaches its fallback`, async () => {"
-        "    const { settle } = await start(undefined);"
+        "    const { settle } = await start();"
         "    expect(await settle(msg, sig, pk)).toEqual(1n);"
         "    expect(await settle(msg, { r: 1n, s: 0n }, pk)).toEqual(2n);"
         "    expect(await settle(msg, { r: Fn.neg(Fn.mul(z, Fn.inv(SK))), s: 1n }, pk)).toEqual(2n);"
         "  });"
         "  test(`${name}: a digest of the group order or more is reduced`, async () => {"
-        "    const { verify } = await start(undefined);"
+        "    const { verify } = await start();"
         "    const bytes = (x: bigint) =>"
         "      Uint8Array.from({ length: 32 }, (_, i) => Number((x >> BigInt(8 * (31 - i))) & 0xffn));"
         "    for (const digest of [bytes(Fn.ORDER), bytes((1n << 256n) - 1n)]) {"
@@ -90037,7 +90000,7 @@ groups than for single tests.
         "    }"
         "  });"
         "  test(`${name}: a signature whose point is the identity is rejected`, async () => {"
-        "    const { verify } = await start(undefined);"
+        "    const { verify } = await start();"
         "    // u1 * G + u2 * pk is the identity when z + r * SK is zero, which the"
         "    // holder of SK can arrange for any s."
         "    const r = Fn.neg(Fn.mul(z, Fn.inv(SK)));"
@@ -90116,6 +90079,11 @@ groups than for single tests.
       "  r1p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256r1Scalar);"
       "  c5p = ecMulGenerator((1 as Field as Bytes<32>) as Curve25519Scalar);"
       "}"
+      "// A sum of constants is not itself a constant that the compiler loads."
+      "export circuit doubled(): [] {"
+      "  const one = (1 as Field as Bytes<32>) as Secp256k1Scalar;"
+      "  k1p = ecMulGenerator(one + one);"
+      "}"
       )
     (stage-javascript
       '(
@@ -90149,6 +90117,18 @@ groups than for single tests.
         "    runtime.secp256r1MulGenerator(1n),"
         "    runtime.curve25519MulGenerator(1n),"
         "  ]);"
+        "  expect((await ledger('doubled')).k1p).toEqual(runtime.secp256k1MulGenerator(2n));"
+        "});"
+        "test('a constant of a foreign field or curve is loaded rather than computed', () => {"
+        "  const computed = ['from_bytes', 'bytes_from_natives', 'ec_mul_generator', 'from_coordinates'];"
+        "  const count = (circuit: string, ...ops: string[]) =>"
+        "    zkirOperations(contractCode, circuit).filter((op) => ops.includes(op)).length;"
+        "  for (const [circuit, constants] of"
+        "    [['defaults', 9], ['ones', 6], ['reduced', 6], ['identities', 3], ['generators', 3]] as const) {"
+        "    expect(count(circuit, 'load_constant'), circuit).toBeGreaterThanOrEqual(constants);"
+        "    expect(count(circuit, ...computed), circuit).toEqual(0);"
+        "  }"
+        "  expect(count('doubled', 'ec_mul_generator')).toEqual(1);"
         "});"
         ))
     )
