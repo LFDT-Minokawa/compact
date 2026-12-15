@@ -33,16 +33,6 @@ describe('[Bugs] Compiler', () => {
 
     test.each([
         {
-            testcase:
-                '[PM-12371] should compile and not throw internal error on indirect call to a circuit that consists of an indirect chain of access to a ledger field triggers',
-            file: 'pm-12371.compact',
-            output: {
-                stderr: 'Compiling 2 circuits:',
-                stdout: compilerDefaultOutput(),
-                exitCode: ExitCodes.Success,
-            },
-        },
-        {
             testcase: '[PM-15405] should compile and not throw internal error on broken contract',
             file: 'pm-15405.compact',
             output: {
