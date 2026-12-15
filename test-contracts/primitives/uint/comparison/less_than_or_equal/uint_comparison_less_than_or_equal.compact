@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -18,24 +18,12 @@ import CompactStandardLibrary;
 export ledger count: Counter;
 
 witness get_a(): Uint<8>;
+
 witness get_b(): Uint<8>;
 
-export circuit less_than(): Boolean {
-  count.increment(1);
-  return disclose(get_a()) < disclose(get_b());
-}
-
-export circuit less_than_or_equal(): Boolean {
+// Issue #187: the witness inputs of a <= comparison are read in source
+// order, and the comparison in the circuit is less_than(b, a).
+export circuit uint_comparison_less_than_or_equal(): Boolean {
   count.increment(1);
   return disclose(get_a()) <= disclose(get_b());
-}
-
-export circuit greater_than(): Boolean {
-  count.increment(1);
-  return disclose(get_a()) > disclose(get_b());
-}
-
-export circuit greater_than_or_equal(): Boolean {
-  count.increment(1);
-  return disclose(get_a()) >= disclose(get_b());
 }
