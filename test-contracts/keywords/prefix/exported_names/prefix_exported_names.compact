@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,8 +13,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// PM-16603: circuits exported through prefixed imports, including a module
+// imported under several prefixes, a prefixed module that imports another with
+// its own prefixes, and names listed twice in the export, appear once each in
+// contract-info.json under their prefixed names.
 module M {
-  export circuit blah(): [] { }
+  export circuit blah(): [] {
+  }
 
   export circuit boberto(): Field {
     return 1 as Field;
@@ -39,26 +44,26 @@ module K {
 }
 
 import M prefix $;
+
 import M prefix $$;
+
 import M prefix dornier;
 
 import K prefix beta;
 
-export {
-  betadonna,
-  betadonna,
-  betamariusz,
-  betamariusz,
-  $blah,
-  $blah,
-  $boberto,
-  $boberto,
-  $arnold,
-  $$blah,
-  $$boberto,
-  $$boberto,
-  $$arnold,
-  dornierblah,
-  dornierboberto,
-  dornierarnold
-}
+export { betadonna,
+         betadonna,
+         betamariusz,
+         betamariusz,
+         $blah,
+         $blah,
+         $boberto,
+         $boberto,
+         $arnold,
+         $$blah,
+         $$boberto,
+         $$boberto,
+         $$arnold,
+         dornierblah,
+         dornierboberto,
+         dornierarnold }

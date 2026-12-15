@@ -17,7 +17,6 @@ import { describe, expect, test } from 'vitest';
 import { Project } from 'ts-morph';
 import {
     Arguments,
-    AssertContract,
     buildPathTo,
     compile,
     compilerDefaultOutput,
@@ -110,21 +109,5 @@ describe('[Bugs] Compiler', () => {
         ['AccessControl_roleCommits', 'AccessControl_hashUserRole'].forEach((name) => {
             expect(ledgerMembers).toContain(name);
         });
-    });
-
-    test(`[PM-16603] should generate proper export names in contract-info.json`, async () => {
-        const outputDir = createTempFolder();
-        const contractDir = CONTRACTS_ROOT + 'pm-16603/';
-
-        const result = await compile([Arguments.SKIP_ZK, contractDir + 'pm-16603.compact', outputDir]);
-        expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
-
-        const actualContract = new AssertContract().expect(outputDir);
-        const actualContractInfo = actualContract.getContractInfoCircuits();
-
-        const expectedContract = new AssertContract().expect(contractDir);
-        const expectedContractInfo = expectedContract.getContractInfoCircuits();
-
-        expect(actualContractInfo?.keys()).toEqual(expectedContractInfo?.keys());
     });
 });
