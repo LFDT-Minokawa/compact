@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,6 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-constructor() {
-    const a = default<Uint<249>>;
-}
+import { defineCompileTest } from '@test/compact-test';
+
+export default defineCompileTest(import.meta.url, {
+    expectedError:
+        /resulting value might exceed largest representable Uint value/,
+});

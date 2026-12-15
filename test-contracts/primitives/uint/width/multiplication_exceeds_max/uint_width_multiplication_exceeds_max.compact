@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,6 +13,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export circuit test2(): Uint<254> {
-    return default<Uint<254>>;
+import CompactStandardLibrary;
+
+// Multiplying two Uint<248> values could exceed the widest Uint, so it is
+// rejected unless an operand is cast to Field (PM-20028).
+export circuit uint_width_multiplication_exceeds_max(a: Uint<248>, b: Uint<248>): Uint<248> {
+  return a * b;
 }
