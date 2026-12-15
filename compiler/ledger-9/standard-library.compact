@@ -454,7 +454,7 @@ export circuit secp256k1EcdsaVerify(
   const z: Secp256k1Scalar = reverseBytes32(msgHash) as Secp256k1Scalar;
   const {r, s} = sig;
   const zero: Secp256k1Scalar = default<Secp256k1Scalar>;
-  const one: Secp256k1Scalar = (1 as Field as Bytes<32>) as Secp256k1Scalar;
+  const one: Secp256k1Scalar = 1 as Bytes<32> as Secp256k1Scalar;
   // `inv` has no result for 0, therefore a zero `s` is inverted as 1 and rejected in the
   // result.
   const w: Secp256k1Scalar = inv(s == zero ? one : s);
@@ -555,7 +555,7 @@ export circuit secp256r1EcdsaVerify(
   const z: Secp256r1Scalar = reverseBytes32(msgHash) as Secp256r1Scalar;
   const {r, s} = sig;
   const zero: Secp256r1Scalar = default<Secp256r1Scalar>;
-  const one: Secp256r1Scalar = (1 as Field as Bytes<32>) as Secp256r1Scalar;
+  const one: Secp256r1Scalar = 1 as Bytes<32> as Secp256r1Scalar;
   // `inv` has no result for 0, therefore a zero `s` is inverted as 1 and rejected in the
   // result.
   const w: Secp256r1Scalar = inv(s == zero ? one : s);
