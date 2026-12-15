@@ -1,8 +1,8 @@
 # Compact language usage index
 
-Scanned the **529 fixtures** in `test-contracts/`.
+Scanned the **531 fixtures** in `test-contracts/`.
 
-## Not covered by any fixture — 48
+## Not covered by any fixture — 47
 
 | name | group |
 |---|---|
@@ -19,7 +19,6 @@ Scanned the **529 fixtures** in `test-contracts/`.
 | `jubjubSchnorrVerify` | Standard library circuits |
 | `MerkleTreeDigest` | Standard library structs |
 | `MerkleTreePathEntry` | Standard library structs |
-| `ShieldedSendResult` | Standard library structs |
 | `JubjubSchnorrSignature` | Standard library structs |
 | `Kernel.caller` | Ledger ADT operations |
 | `Cell.write` | Ledger ADT operations |
@@ -63,7 +62,7 @@ Declared in `parser.ss — keywordDataTypes`.
 |---|---|---:|
 | `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 184 |
 | `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 529 |
-| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 713 |
+| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 714 |
 | `Opaque` | [`test-contracts/keywords/reserved/future/delete_as_identifier/reserved_future_delete_as_identifier.compact:16`](../../test-contracts/keywords/reserved/future/delete_as_identifier/reserved_future_delete_as_identifier.compact#L16) | 11 |
 | `Uint` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 286 |
 | `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 177 |
@@ -108,14 +107,14 @@ Declared in `shipped Compact libraries — export circuit`.
 | `secp256r1EcdsaVerify` | [`test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact:34`](../../test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact#L34) | 17 |
 | `ed25519Verify` | [`test-contracts/stdlib/curve25519/slow/verify_sequential/curve25519_verify_sequential.compact:31`](../../test-contracts/stdlib/curve25519/slow/verify_sequential/curve25519_verify_sequential.compact#L31) | 31 |
 
-## Standard library structs — 11/15 covered
+## Standard library structs — 12/15 covered
 
 Declared in `shipped Compact libraries — export struct`.
 
 | name | first usage | uses |
 |---|---|---:|
 | `Maybe` | [`test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact:17`](../../test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact#L17) | 12 |
-| `Either` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 28 |
+| `Either` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 29 |
 | `MerkleTreeDigest` | **no fixture** | 0 |
 | `MerkleTreePathEntry` | **no fixture** | 0 |
 | `MerkleTreePath` | [`test-contracts/stdlib/historic_merkle_tree/check_root/historic_merkle_tree_check_root.compact:26`](../../test-contracts/stdlib/historic_merkle_tree/check_root/historic_merkle_tree_check_root.compact#L26) | 4 |
@@ -123,7 +122,7 @@ Declared in `shipped Compact libraries — export struct`.
 | `ShieldedCoinInfo` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:20`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L20) | 24 |
 | `QualifiedShieldedCoinInfo` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_input/constructor_cannot_call_create_zswap_input.compact:19`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_input/constructor_cannot_call_create_zswap_input.compact#L19) | 42 |
 | `ZswapCoinPublicKey` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 14 |
-| `ShieldedSendResult` | **no fixture** | 0 |
+| `ShieldedSendResult` | [`test-contracts/primitives/bytes/slice/length_exceeds_max/bytes_slice_length_exceeds_max.compact:23`](../../test-contracts/primitives/bytes/slice/length_exceeds_max/bytes_slice_length_exceeds_max.compact#L23) | 1 |
 | `UserAddress` | [`test-contracts/keywords/constructor/cannot_call_kernel_claim_unshielded_coin_spend/constructor_cannot_call_kernel_claim_unshielded_coin_spend.compact:21`](../../test-contracts/keywords/constructor/cannot_call_kernel_claim_unshielded_coin_spend/constructor_cannot_call_kernel_claim_unshielded_coin_spend.compact#L21) | 4 |
 | `JubjubSchnorrSignature` | **no fixture** | 0 |
 | `Secp256k1EcdsaSignature` | [`test-contracts/stdlib/secp256k1/bitcoin_kat/secp256k1_bitcoin_kat.compact:40`](../../test-contracts/stdlib/secp256k1/bitcoin_kat/secp256k1_bitcoin_kat.compact#L40) | 12 |

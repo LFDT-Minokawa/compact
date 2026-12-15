@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,9 +15,12 @@
 
 import CompactStandardLibrary;
 
-constructor(){
-    const bob = pad(153991381835065054463771822173069549287, "oBjlyD");
-    const tom = slice<0>(default<Opaque<"string">>, 57855240729977993385528989091578690226);
-    
-    assert (lambda <= bob, "QYZqgUFVDnuR");
+// A slice length above the maximum supported length, even one far wider than
+// 64 bits, is rejected before the sliced value is examined, here in a
+// constructor (PM-19767).
+constructor() {
+  for (const bob of slice<197908171978938887506682837333954029155>(default<Either<Field,
+                                                                                  ShieldedSendResult>>,
+                                                                  0o23103656654)) {
+  }
 }

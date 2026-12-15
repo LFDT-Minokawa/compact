@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,8 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+import { defineCompileTest } from '@test/compact-test';
 
-constructor(){
-    for (const bob of slice<197908171978938887506682837333954029155>(default<Either<Field,ShieldedSendResult>>, 0o23103656654)) { }
-}
+export default defineCompileTest(import.meta.url, {
+    expectedError:
+        /slice length[\s\S]*197908171978938887506682837333954029155[\s\S]*exceeds the maximum supported length 16777216/,
+});

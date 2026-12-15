@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,8 +15,8 @@
 
 import CompactStandardLibrary;
 
-constructor(){
-    const bob = default<CoinInfo>;
-    const tom = pad(0b1000110101110110011101100011111, "mABfLuWsISiQzXzpZMgaPXwnrnsy");
-    assert (tom == bob < bob, "WFleWyhsudhbmة");
+// A pad length above the maximum supported length, even one far wider than
+// 64 bits, is rejected, here in a constructor (PM-19767).
+constructor() {
+  const bob = pad(153991381835065054463771822173069549287, "oBjlyD");
 }
