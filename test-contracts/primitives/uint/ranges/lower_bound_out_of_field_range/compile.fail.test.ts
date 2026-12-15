@@ -1,11 +1,11 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-// 	http://www.apache.org/licenses/LICENSE-2.0
+//  	http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -13,8 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-constructor(){
-  for (const bob of 43590753987470154073008687018949015693739732443847914451724382048030858970499737771427492556824041757676506525608660929336420019966319688777990144..75450365599981963904548864) {
-  assert tom =- bob "1 ,º6º6@6ª¶≠46";
-  }
-}
+import { defineCompileTest } from '@test/compact-test';
+
+export default defineCompileTest(import.meta.url, {
+    expectedError:
+        /line 22 char 19:\s+15125442685102050137300359908385509090776288195056543590798777853620826139411544521244637460141441024\s+is out of Field range/,
+});

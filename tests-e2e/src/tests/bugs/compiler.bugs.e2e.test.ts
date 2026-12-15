@@ -52,42 +52,6 @@ describe('[Bugs] Compiler', () => {
             },
         },
         {
-            testcase: '[PM-15826] should compile and not throw internal error on broken contract - Field range',
-            file: 'pm-15826.compact',
-            output: {
-                stderr: /Exception: (?<file>.+) line (?<line>\d+) char (?<char>\d+): 102211695604070082112571065507755096754575920209623522239390234855480569854275933742834077002685857629445612735086326265689167708028928 is out of Field range/,
-                stdout: compilerDefaultOutput(),
-                exitCode: ExitCodes.Failure,
-            },
-        },
-        {
-            testcase: '[PM-16040] should compile and not throw internal error on broken contract - uint field',
-            file: 'pm-16040.compact',
-            output: {
-                stderr: /Exception: (?<file>.+) line (?<line>\d+) char (?<char>\d+): 15125442685102050137300359908385509090776288195056543590798777853620826139411544521244637460141441024 is out of Field range/,
-                stdout: compilerDefaultOutput(),
-                exitCode: ExitCodes.Failure,
-            },
-        },
-        {
-            testcase: '[PM-16059] should compile and not throw internal error on broken contract - large loop number',
-            file: 'pm-16059.compact',
-            output: {
-                stderr: /Exception: (?<file>.+) line (?<line>\d+) char (?<char>\d+): 43590753987470154073008687018949015693739732443847914451724382048030858970499737771427492556824041757676506525608660929336420019966319688777990144 is out of Field range/,
-                stdout: compilerDefaultOutput(),
-                exitCode: ExitCodes.Failure,
-            },
-        },
-        {
-            testcase: '[PM-16447] should compile and not throw internal error on broken contract - uint field',
-            file: 'pm-16447.compact',
-            output: {
-                stderr: /Exception: (?<file>.+) line (?<line>\d+) char (?<char>\d+): 30192492844249640516908685114334583612755786273298882851150636427180824258272877734561395968540851470851626455240312288860686093891907031303620444665780482326050833062974334176615752685660058100658717453591143234952925588225439724612328169544114176490568667739659912772461120063716396367251917573830754350134099453129175911245731902153157960499995823247789889855333108830429635042636432286814530993977930509534957855093185234506041580262145441207168974639001160989152456378079583810445347334972539095845971835187714257166637039694233490200183768294306609311937671740481390533345298808870821472516406534880402352237199 is out of Field range/,
-                stdout: compilerDefaultOutput(),
-                exitCode: ExitCodes.Failure,
-            },
-        },
-        {
             testcase: '[PM-19205] should properly compile transientCommit without disclose',
             file: 'pm-19205.compact',
             output: {
