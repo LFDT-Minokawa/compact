@@ -52,15 +52,6 @@ describe('[Bugs] Compiler', () => {
             },
         },
         {
-            testcase: '[PM-19205] should properly compile transientCommit without disclose',
-            file: 'pm-19205.compact',
-            output: {
-                stderr: 'Compiling 1 circuits:',
-                stdout: compilerDefaultOutput(),
-                exitCode: ExitCodes.Success,
-            },
-        },
-        {
             testcase: '[PM-19287] should now properly compile instead of throwing an internal error',
             file: 'pm-19287.compact',
             output: {

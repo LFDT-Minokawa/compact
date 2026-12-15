@@ -1,8 +1,8 @@
 # Compact language usage index
 
-Scanned the **562 fixtures** in `test-contracts/`.
+Scanned the **564 fixtures** in `test-contracts/`.
 
-## Not covered by any fixture — 47
+## Not covered by any fixture — 45
 
 | name | group |
 |---|---|
@@ -33,8 +33,6 @@ Scanned the **562 fixtures** in `test-contracts/`.
 | `UnshieldedBurn` | Event types |
 | `Paused` | Event types |
 | `Unpaused` | Event types |
-| `transientHash` | Native circuits and witnesses |
-| `transientCommit` | Native circuits and witnesses |
 | `persistentCommit` | Native circuits and witnesses |
 | `upgradeFromTransient` | Native circuits and witnesses |
 | `sha512` | Native circuits and witnesses |
@@ -62,7 +60,7 @@ Declared in `parser.ss — keywordDataTypes`.
 |---|---|---:|
 | `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 188 |
 | `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 540 |
-| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 733 |
+| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 740 |
 | `Opaque` | [`test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact:18`](../../test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact#L18) | 12 |
 | `Uint` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 336 |
 | `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 195 |
@@ -237,14 +235,14 @@ Declared in `compiler sources — declare-event-type`.
 | `Unpaused` | **no fixture** | 0 |
 | `Misc` | [`test-contracts/stdlib/jubjub/scalar/serialize/event/jubjub_scalar_serialize_event.compact:24`](../../test-contracts/stdlib/jubjub/scalar/serialize/event/jubjub_scalar_serialize_event.compact#L24) | 2 |
 
-## Native circuits and witnesses — 7/27 covered
+## Native circuits and witnesses — 9/27 covered
 
 Declared in `compiler sources — declare-native-entry`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `transientHash` | **no fixture** | 0 |
-| `transientCommit` | **no fixture** | 0 |
+| `transientHash` | [`test-contracts/stdlib/transient_hash/disclosed_witness/transient_hash_disclosed_witness.compact:26`](../../test-contracts/stdlib/transient_hash/disclosed_witness/transient_hash_disclosed_witness.compact#L26) | 1 |
+| `transientCommit` | [`test-contracts/stdlib/transient_commit/witness_without_disclose/transient_commit_witness_without_disclose.compact:29`](../../test-contracts/stdlib/transient_commit/witness_without_disclose/transient_commit_witness_without_disclose.compact#L29) | 1 |
 | `persistentHash` | [`test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact:21`](../../test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact#L21) | 61 |
 | `persistentCommit` | **no fixture** | 0 |
 | `degradeToTransient` | [`test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact:21`](../../test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact#L21) | 2 |
