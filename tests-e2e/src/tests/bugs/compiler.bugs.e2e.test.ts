@@ -167,26 +167,6 @@ describe('[Bugs] Compiler', () => {
         });
     });
 
-    describe('[PM-16181]', () => {
-        test.each([
-            {
-                testcase: 'should return proper error while using ADT types with default in for loop',
-                file: 'default_in_for.compact',
-                output: {
-                    stderr: 'Exception: default_in_for.compact line 19 char 24:\n  expected tuple element type to be an ordinary Compact type but received ADT type Map<[],\n  Boolean>',
-                    stdout: compilerDefaultOutput(),
-                    exitCode: ExitCodes.Failure,
-                },
-            },
-        ])(`$testcase`, async ({ file, output }) => {
-            const dirPath = CONTRACTS_ROOT + 'pm-16181/';
-            const outputDir = createTempFolder();
-
-            const result = await compile([Arguments.SKIP_ZK, file, outputDir], dirPath);
-            expectCompilerResult(result).toReturn(output.stderr, output.stdout, output.exitCode);
-        });
-    });
-
     test(`[PM-16603] should generate proper export names in contract-info.json`, async () => {
         const outputDir = createTempFolder();
         const contractDir = CONTRACTS_ROOT + 'pm-16603/';

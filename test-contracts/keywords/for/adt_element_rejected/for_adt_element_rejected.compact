@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,7 +15,9 @@
 
 import CompactStandardLibrary;
 
-constructor(){
-    for (const bob of [default<Map<[], Boolean>>]) {
-    }
+// PM-16181: iterating over a tuple whose element is an ADT value is rejected
+// with a proper error, not an internal error.
+constructor() {
+  for (const bob of [default<Map<[], Boolean>>]) {
+  }
 }
