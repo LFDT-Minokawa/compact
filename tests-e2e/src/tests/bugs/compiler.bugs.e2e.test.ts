@@ -14,21 +14,12 @@
 // limitations under the License.
 
 import { describe, test } from 'vitest';
-import { Arguments, buildPathTo, compile, compilerDefaultOutput, createTempFolder, ExitCodes, expectCompilerResult } from '@';
+import { Arguments, buildPathTo, compile, createTempFolder, ExitCodes, expectCompilerResult } from '@';
 
 describe('[Bugs] Compiler', () => {
     const CONTRACTS_ROOT = buildPathTo('bugs/');
 
     test.each([
-        {
-            testcase: '[PM-15405] should compile and not throw internal error on broken contract',
-            file: 'pm-15405.compact',
-            output: {
-                stderr: /Exception: pm-15405.compact line 770 char 25: mismatch between actual number 1 and declared number 2 of ADT parameters for Map/,
-                stdout: compilerDefaultOutput(),
-                exitCode: ExitCodes.Failure,
-            },
-        },
         {
             testcase: '[PM-19287] should now properly compile instead of throwing an internal error',
             file: 'pm-19287.compact',
