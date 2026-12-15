@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,23 +14,24 @@
 // limitations under the License.
 
 import CompactStandardLibrary;
-pragma language_version >= 0.15.0;
 
+// PM-16150: an enum and ledger fields exported from a module imported with a
+// prefix keep the prefixed names in the generated code.
 module AccessControl {
 
-    export enum Role {
-        Admin,
-        Lp,
-        Trader,
-        None
-    };
+  export enum Role {
+    Admin,
+    Lp,
+    Trader,
+    None
+  };
 
-    export ledger roleCommits: MerkleTree<10, Bytes<32>>;
-    export ledger hashUserRole: Set<Boolean>;
+  export ledger roleCommits: MerkleTree<10, Bytes<32>>;
+  export ledger hashUserRole: Set<Boolean>;
 }
 
 import AccessControl prefix AccessControl_;
 
-export { Maybe, MerkleTreePath, ZswapCoinPublicKey };
 export { AccessControl_Role, AccessControl_roleCommits };
+
 export { AccessControl_hashUserRole };

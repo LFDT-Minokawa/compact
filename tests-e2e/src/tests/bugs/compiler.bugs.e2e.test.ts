@@ -13,18 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { describe, expect, test } from 'vitest';
-import { Project } from 'ts-morph';
-import {
-    Arguments,
-    buildPathTo,
-    compile,
-    compilerDefaultOutput,
-    createTempFolder,
-    ExitCodes,
-    expectCompilerResult,
-    expectFiles,
-} from '@';
+import { describe, test } from 'vitest';
+import { Arguments, buildPathTo, compile, compilerDefaultOutput, createTempFolder, ExitCodes, expectCompilerResult } from '@';
 
 describe('[Bugs] Compiler', () => {
     const CONTRACTS_ROOT = buildPathTo('bugs/');
@@ -53,37 +43,5 @@ describe('[Bugs] Compiler', () => {
         const outputDir = createTempFolder();
         const result = await compile([Arguments.VSCODE, filePath, outputDir]);
         expectCompilerResult(result).toReturn(output.stderr, output.stdout, output.exitCode);
-    });
-
-    test(`[PM-16150] export naming with module, should follow same pattern as camel casing`, async () => {
-        const outputDir = createTempFolder();
-        const contractDir = CONTRACTS_ROOT + 'pm-16150/';
-
-        const result = await compile([Arguments.SKIP_ZK, contractDir + 'pm-16150.compact', outputDir]);
-        expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
-        expectFiles(result).thatGeneratedJSCodeIsValid();
-
-        const project = new Project();
-        const file = project.addSourceFileAtPath(contractDir + 'index.ts');
-
-        // parse AST types from ts
-        const tsEnum = file.getEnumOrThrow('AccessControl_Role');
-        const memberNames = tsEnum.getMembers().map((m) => m.getName());
-
-        // enum check
-        ['Admin', 'Lp', 'Trader', 'None'].forEach((name) => {
-            expect(memberNames).toContain(name);
-        });
-
-        const ledgerType = file.getTypeAliasOrThrow('Ledger');
-        const ledgerMembers = ledgerType
-            .getType()
-            .getProperties()
-            .map((m) => m.getName());
-
-        // ledger names
-        ['AccessControl_roleCommits', 'AccessControl_hashUserRole'].forEach((name) => {
-            expect(ledgerMembers).toContain(name);
-        });
     });
 });
