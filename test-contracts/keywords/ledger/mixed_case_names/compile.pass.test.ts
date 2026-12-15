@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,27 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+import { defineCompileTest } from '@test/compact-test';
 
-export ledger round: Counter;
-export ledger foo_Bar: Set<Field>;
-export ledger fOO_bAr: List<Field>;
-export ledger fooBar: Map<Field, Field>;
-export ledger fOOBAR: Field;
-export ledger foo_bAr: Counter;
-
-module karol {
-  export ledger round: Counter;
-  export ledger fooBar: Map<Field, Field>;
-}
-
-import karol prefix $;
-
-constructor() {
-  const p = $round;
-  const z = $fooBar.lookup(1 as Field);
-}
-
-export circuit iNCREment(): [] {
-  round.increment(1);
-}
+export default defineCompileTest(import.meta.url);

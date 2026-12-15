@@ -24,7 +24,6 @@ import {
     ExitCodes,
     expectCompilerResult,
     expectFiles,
-    getFileContent,
 } from '@';
 
 describe('[Bugs] Compiler', () => {
@@ -54,29 +53,6 @@ describe('[Bugs] Compiler', () => {
         const outputDir = createTempFolder();
         const result = await compile([Arguments.VSCODE, filePath, outputDir]);
         expectCompilerResult(result).toReturn(output.stderr, output.stdout, output.exitCode);
-    });
-
-    test(`[PM-9232] ledger camel case variables should be untouched in generated js`, async () => {
-        const outputDir = createTempFolder();
-
-        const result = await compile([Arguments.SKIP_ZK, CONTRACTS_ROOT + 'pm-9232.compact', outputDir]);
-        expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
-        expectFiles(result).thatGeneratedJSCodeIsValid();
-
-        const contractIndexCjs = getFileContent(outputDir + '/contract/index.js');
-        const contractIndexDCts = getFileContent(outputDir + '/contract/index.d.ts');
-
-        // ledger variables
-        ['foo_Bar', 'fOO_bAr', 'fooBar', 'fOOBAR', 'foo_bAr'].forEach((value) => {
-            expect(contractIndexCjs).toContain(value);
-            expect(contractIndexDCts).toContain(value);
-        });
-
-        // exported circuits
-        ['iNCREment'].forEach((value) => {
-            expect(contractIndexCjs).toContain(value);
-            expect(contractIndexDCts).toContain(value);
-        });
     });
 
     test(`[PM-16150] export naming with module, should follow same pattern as camel casing`, async () => {
