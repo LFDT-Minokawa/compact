@@ -18,6 +18,7 @@ import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
 import { createTestContract, defineRuntimeTest } from '@test/compact-test';
+import { readZkir } from '@test/zkir';
 
 // The harness only passes Contract, so the generated ledger reader is imported
 // here, after the fixture has compiled.
@@ -31,7 +32,7 @@ export default defineRuntimeTest<typeof Contract>(
             'new __compactRuntime.CompactTypeUnsignedInteger(0n, 1)',
         );
         expect(
-            JSON.parse(await read('zkir/uint_ranges_zero_maximum_ledger.zkir'))
+            (await readZkir(import.meta.url, 'uint_ranges_zero_maximum_ledger'))
                 .version.major,
         ).toBe(3);
 

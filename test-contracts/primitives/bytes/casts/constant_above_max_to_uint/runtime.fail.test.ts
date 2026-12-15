@@ -13,26 +13,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { readFile } from 'node:fs/promises';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
 import { createTestContract, defineRuntimeTest } from '@test/compact-test';
+import { readZkir } from '@test/zkir';
 
 // Constant casts above the target maximum were folded away without a range
 // check in the circuit, though the generated JavaScript rejected them (#982).
 export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
     async (Contract) => {
-        const { instructions } = JSON.parse(
-            await readFile(
-                new URL(
-                    './.build/zkir/bytes_casts_constant_above_max_to_uint.zkir',
-                    import.meta.url,
-                ),
-                'utf8',
-            ),
-        ) as { instructions: { op: string }[] };
+        const { instructions } = await readZkir(
+            import.meta.url,
+            'bytes_casts_constant_above_max_to_uint',
+        );
         const ops = instructions.map(({ op }) => op);
         // A range check comes before the first ledger write.
         const firstImpact = ops.indexOf('impact');

@@ -13,11 +13,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { readFile } from 'node:fs/promises';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
 import { createTestContract, defineRuntimeTest } from '@test/compact-test';
+import { readZkir } from '@test/zkir';
 
 type Instruction = {
     op: string;
@@ -30,15 +30,10 @@ type Instruction = {
 export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
     async (Contract) => {
-        const zkir = JSON.parse(
-            await readFile(
-                new URL(
-                    './.build/zkir/persistent_hash_single_member_enum_field.zkir',
-                    import.meta.url,
-                ),
-                'utf8',
-            ),
-        ) as { version: { major: number }; instructions: Instruction[] };
+        const zkir = await readZkir<Instruction>(
+            import.meta.url,
+            'persistent_hash_single_member_enum_field',
+        );
         expect(zkir.version.major).toBe(3);
         // The one-member enum takes one byte and the Uint<64> eight.
         const hash = zkir.instructions.find(

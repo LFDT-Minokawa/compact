@@ -13,26 +13,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { readFile } from 'node:fs/promises';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
 import { createTestContract, defineRuntimeTest } from '@test/compact-test';
+import { readZkir } from '@test/zkir';
 
 // The control for the constant casts fixed in #982: a non-constant cast is
 // always range checked.
 export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
     async (Contract) => {
-        const { instructions } = JSON.parse(
-            await readFile(
-                new URL(
-                    './.build/zkir/field_casts_ledger_value_to_uint.zkir',
-                    import.meta.url,
-                ),
-                'utf8',
-            ),
-        ) as { instructions: { op: string }[] };
+        const { instructions } = await readZkir(
+            import.meta.url,
+            'field_casts_ledger_value_to_uint',
+        );
         const ops = instructions.map(({ op }) => op);
         // A non-constant cast keeps its bit constraint.
         expect(ops).toContain('constrain_bits');

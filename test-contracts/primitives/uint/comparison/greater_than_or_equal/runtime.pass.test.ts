@@ -13,11 +13,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { readFile } from 'node:fs/promises';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
 import { createTestContract, defineRuntimeTest } from '@test/compact-test';
+import { readZkir } from '@test/zkir';
 
 type Instruction = {
     op: string;
@@ -31,15 +31,10 @@ type Instruction = {
 export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
     async (Contract) => {
-        const { instructions } = JSON.parse(
-            await readFile(
-                new URL(
-                    './.build/zkir/uint_comparison_greater_than_or_equal.zkir',
-                    import.meta.url,
-                ),
-                'utf8',
-            ),
-        ) as { instructions: Instruction[] };
+        const { instructions } = await readZkir<Instruction>(
+            import.meta.url,
+            'uint_comparison_greater_than_or_equal',
+        );
         const privateInputs = new Set(
             instructions
                 .filter(({ op }) => op === 'private_input')
