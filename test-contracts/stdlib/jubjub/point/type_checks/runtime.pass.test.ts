@@ -16,6 +16,7 @@
 import {
     CompactError,
     ecMulGenerator,
+    MAX_FIELD,
     type JubjubPoint,
 } from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
@@ -26,36 +27,41 @@ import { createTestContract, defineRuntimeTest } from '@test/compact-test';
 export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
     async (Contract) => {
-        const value = ecMulGenerator(1n);
-        const { contract, ctx } = await createTestContract(Contract, {
-            readValue: ({ privateState }) => [privateState, value],
-        });
-        expect((await contract.circuits.fromWitness(ctx)).result).toEqual(
-            value,
-        );
-
-        expect(
-            (await contract.circuits.fromArgument(ctx, value)).result,
-        ).toEqual(value);
+        // Jubjub currently checks coordinate ranges only, so off-curve points pass.
+        const offCurve = { x: 1n, y: 1n };
+        for (const point of [ecMulGenerator(1n), offCurve]) {
+            const { contract, ctx } = await createTestContract(Contract, {
+                readValue: ({ privateState }) => [privateState, point],
+            });
+            expect((await contract.circuits.fromWitness(ctx)).result).toEqual(
+                point,
+            );
+            expect(
+                (await contract.circuits.fromArgument(ctx, point)).result,
+            ).toEqual(point);
+        }
 
         const malformed = {
             x: 'not-a-bigint',
             y: 0n,
         } as unknown as JubjubPoint;
+        const outOfRange = { x: MAX_FIELD + 1n, y: 1n };
 
-        const argumentCall = contract.circuits.fromArgument(ctx, malformed);
-        await expect(argumentCall).rejects.toThrow(CompactError);
-        await expect(argumentCall).rejects.toThrow(
-            'type error: fromArgument argument 1',
-        );
+        for (const point of [malformed, outOfRange]) {
+            const { contract, ctx } = await createTestContract(Contract, {
+                readValue: ({ privateState }) => [privateState, point],
+            });
+            const argumentCall = contract.circuits.fromArgument(ctx, point);
+            await expect(argumentCall).rejects.toThrow(CompactError);
+            await expect(argumentCall).rejects.toThrow(
+                'type error: fromArgument argument 1',
+            );
 
-        const invalid = await createTestContract(Contract, {
-            readValue: ({ privateState }) => [privateState, malformed],
-        });
-        const witnessCall = invalid.contract.circuits.fromWitness(invalid.ctx);
-        await expect(witnessCall).rejects.toThrow(CompactError);
-        await expect(witnessCall).rejects.toThrow(
-            'type error: readValue return value',
-        );
+            const witnessCall = contract.circuits.fromWitness(ctx);
+            await expect(witnessCall).rejects.toThrow(CompactError);
+            await expect(witnessCall).rejects.toThrow(
+                'type error: readValue return value',
+            );
+        }
     },
 );

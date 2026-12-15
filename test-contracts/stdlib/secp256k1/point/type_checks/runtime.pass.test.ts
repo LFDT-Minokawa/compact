@@ -43,20 +43,23 @@ export default defineRuntimeTest<typeof Contract>(
             y: 0n,
             identity: 'not-a-boolean',
         } as unknown as Secp256k1Point;
+        const offCurve = { x: 1n, y: 1n, identity: false };
 
-        const argumentCall = contract.circuits.fromArgument(ctx, malformed);
-        await expect(argumentCall).rejects.toThrow(CompactError);
-        await expect(argumentCall).rejects.toThrow(
-            'type error: fromArgument argument 1',
-        );
+        for (const point of [malformed, offCurve]) {
+            const { contract, ctx } = await createTestContract(Contract, {
+                readValue: ({ privateState }) => [privateState, point],
+            });
+            const argumentCall = contract.circuits.fromArgument(ctx, point);
+            await expect(argumentCall).rejects.toThrow(CompactError);
+            await expect(argumentCall).rejects.toThrow(
+                'type error: fromArgument argument 1',
+            );
 
-        const invalid = await createTestContract(Contract, {
-            readValue: ({ privateState }) => [privateState, malformed],
-        });
-        const witnessCall = invalid.contract.circuits.fromWitness(invalid.ctx);
-        await expect(witnessCall).rejects.toThrow(CompactError);
-        await expect(witnessCall).rejects.toThrow(
-            'type error: readValue return value',
-        );
+            const witnessCall = contract.circuits.fromWitness(ctx);
+            await expect(witnessCall).rejects.toThrow(CompactError);
+            await expect(witnessCall).rejects.toThrow(
+                'type error: readValue return value',
+            );
+        }
     },
 );
