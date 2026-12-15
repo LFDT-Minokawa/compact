@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,7 +15,9 @@
 
 export ledger value: Uint<64>;
 
-export circuit set(next: Uint<64>): Uint<64> {
+// Issue #656: by default each circuit's ZKIR asks for a communications
+// commitment.
+export circuit circuit_communications_commitment_default(next: Uint<64>): Uint<64> {
   value = disclose(next);
   return value;
 }
