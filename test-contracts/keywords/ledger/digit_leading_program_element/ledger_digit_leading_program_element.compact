@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,4 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-7๓ؒNJe& include 139578893784218738056712624797242758612  *  27891827%c
+// PM-17347: a name that starts with a digit and contains non-ASCII
+// characters is rejected with an ordinary error, not an internal error.
+9١؜h฻cvdaqvGhdTeFL�FwulwFptI ledger CUPyzq֕o: Opaque<f)NzgAؒAiaШICH>;
