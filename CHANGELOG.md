@@ -5,6 +5,93 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.0, language 0.30.0, runtime-v1 0.23.0, runtime-v2 0.23.0]
+
+This release includes all changes for compiler versions in the range between
+0.37.100 and 0.38.0; language versions in the range between 0.29.100 and 0.30.0;
+and Compact runtimes versions in the range between 0.22.100 and 0.23.0.
+
+## [Toolchain 0.37.106, language 0.29.104, runtime-v1 0.22.103, runtime-v2 0.22.105]
+
+Fixes for various issues.
+
+## [Toolchain 0.37.105, language 0.29.103, runtime-v1 0.22.102, runtime-v2 0.22.104]
+
+### Changed
+
+- `serialize` and `deserialize` now produce and accept versioned serialization
+  values.  A serialized value has two version bytes, `[0x0, 0x0]` for
+  serialization format 0.0, followed by the raw serialized representation.
+  `deserialize` fails if the version bytes are not those of the type being
+  deserialized.  Serialized sizes are all two bytes larger, and a call to
+  `serialize<T, N>` or `deserialize<T, N>` where `N` was exactly the old
+  serialized size no longer compiles.  This is a **breaking change**.
+- Event payloads are unchanged.  They remain the raw serialized representation,
+  without version bytes.
+- The runtime's `serialize` and `deserialize` functions take the version bytes
+  as two additional required arguments (major and minor).
+
+### Added
+
+- The runtime exports `serializeRaw` which returns the raw serialized
+  representation of a value in a buffer of exactly its size.  Generated JS code
+  uses it for emitting event payloads.
+
+## [Toolchain 0.37.104, language 0.29.102, runtime-v1 0.22.101, runtime-v2 0.22.103]
+
+### Changed
+
+- When compiling for ledger 10 (`--feature-ledger-10`), `sendShielded`,
+  `mergeCoin` and `createZswapInput` take `ShieldedCoinInfo` where they took
+  `QualifiedShieldedCoinInfo`, because a contract compiled for ledger 10 holds
+  and spends its coins as `ShieldedCoinInfo`. A coin passed to them may have
+  been created by an earlier transaction or by this one. This is a breaking
+  change: a contract that passes them a `QualifiedShieldedCoinInfo` no longer
+  compiles for ledger 10.
+- `@midnightntwrk/compact-runtime-v2`: `createZswapInput` takes an
+  `EncodedShieldedCoinInfo`, and `ZswapLocalState.inputs` holds
+  `ShieldedCoinInfo`s.
+
+### Removed
+
+- When compiling for ledger 10 (`--feature-ledger-10`),
+  `QualifiedShieldedCoinInfo`, `sendImmediateShielded`, `mergeCoinImmediate`,
+  and the ledger operations `writeCoin` (`Cell`), `insertCoin` (`Set`,
+  `NumberedSet`, `Map`) and `pushFrontCoin` (`List`) have been removed. These
+  removals enable contract authors to treat coins like any other Compact values
+  and allow essentially arbitrary send and receive patterns regardless of
+  whether coins were created in the current transaction or previous
+  transactions. The removed operations stored the coin's commitment-tree
+  position in ledger state, but the client cannot know that position before the
+  transaction lands, so reading such a cell in the transaction that wrote it
+  failed transcript replay; the ledger never read the position, and on ledger 10
+  the transaction builder finds a contract-owned coin's leaf by its commitment.
+  Needs a `midnight-js` that resolves settled contract inputs by commitment.
+  Compiling for ledger 9 is unchanged.
+
+  To migrate a contract to ledger 10, hold its coins as `ShieldedCoinInfo`
+  rather than `QualifiedShieldedCoinInfo`, and use `sendShielded` instead of
+  `sendImmediateShielded`, `mergeCoin` instead of `mergeCoinImmediate`, and
+  `write`, `insert` and `pushFront`, without the recipient argument, instead of
+  the `*Coin` operations.
+- `@midnightntwrk/compact-runtime-v2`: `EncodedQualifiedShieldedCoinInfo`, the
+  `QualifiedShieldedCoinInfo` encode/decode re-exports,
+  `ZswapLocalState.currentIndex` and `hasCoinCommitment` have been removed. The
+  last two maintained the client's commitment-to-ordinal map for the removed
+  ledger operations, and nothing reads it now.
+  `@midnightntwrk/compact-runtime-v1` is unchanged.
+
+### Internal notes
+
+- In `compiler/test.ss`, a test whose source differs between the ledgers is
+  written once for each inside `target-case`, and the tests of what only
+  ledger 9 has are in a block of their own, run for ledger 9 only. The
+  test-center contracts that differ have their ledger 10 form in a `ledger-10`
+  directory beside the original.
+- `test-center/compact/test.compact` no longer declares a
+  `QualifiedShieldedCoinInfo` field, because CI and the e2e smoke tests compile
+  that one file for both ledgers.
+
 ## [Toolchain 0.37.103, language 0.29.101, runtime-v1 0.22.101, runtime-v2 0.22.102]
 
 ### Added
@@ -34,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   In TypeScript, a `NumberedSet` field is an object with a `read()` method,
   rather than a getter as for `Counter`, and iterating over a `NumberedSet` value
   yields `[element, number]` pairs, rather than just elements as for `Set`.
+
 ## [Toolchain 0.37.102, language 0.29.100, runtime-v1 0.22.101, runtime-v2 0.22.102]
 
 ### Added

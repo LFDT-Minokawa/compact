@@ -32,7 +32,7 @@ export default defineRuntimeTest<typeof Contract>(
         const c = contract.circuits;
 
         for (const value of VALUES) {
-            const encoding = numberToBytesLE(value, 32);
+            const encoding = concatBytes(Uint8Array.of(0, 0), numberToBytesLE(value, 32));
             const roundtrip = await c.serialize_roundtrip(ctx, value);
 
             expect(roundtrip.result).toBe(value);
@@ -42,13 +42,13 @@ export default defineRuntimeTest<typeof Contract>(
                     .encoded,
             ).toEqual(encoding);
             expect((await c.serialize_padded(ctx, value)).result).toEqual(
-                concatBytes(encoding, new Uint8Array(8)),
+                concatBytes(encoding, new Uint8Array(6)),
             );
         }
 
         const value = MAX_JUBJUB_SCALAR - 1n;
-        const tail = new Uint8Array(8).fill(0xff);
-        const bytes = concatBytes(numberToBytesLE(value, 32), tail);
+        const tail = new Uint8Array(6).fill(0xff);
+        const bytes = concatBytes(Uint8Array.of(0, 0), numberToBytesLE(value, 32), tail);
         expect((await c.deserialize_padded(ctx, bytes)).result).toBe(value);
     },
 );

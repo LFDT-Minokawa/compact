@@ -829,12 +829,16 @@ export function curve25519MulGenerator(b: bigint): Curve25519Point {
 /**
  * Serializes `value` into a byte vector of length `length`, padded with zeros.
  *
- * This is the implementation of the standard library's `serialize` circuit for
- * type `rtType`.
+ * `major`.`minor` is the serialization version of the type.  This is the
+ * implementation of the standard library's `serialize` circuit for type
+ * `rtType`.
  */
-export function serialize<A>(rtType: CompactType<A>, length: number, value: A): Uint8Array {
+export function serialize<A>(rtType: CompactType<A>, length: number, value: A,
+                             major: number, minor: number): Uint8Array {
   const buffer = new Uint8Array(length);
-  rtType.serializeRaw(value, buffer, 0);
+  buffer[0] = major;
+  buffer[1] = minor;
+  rtType.serializeRaw(value, buffer, 2);
   return buffer;
 }
 
@@ -842,11 +846,29 @@ export function serialize<A>(rtType: CompactType<A>, length: number, value: A): 
  * Deserializes a value from the start of `buffer`, ignoring any bytes beyond
  * the serialized size.
  *
- * This is the implementation of the standard library's `deserialize` circuit
- * for type `rtType`.
+ * `major`.`minor` is the serialization version of the type.  Deserialization
+ * will fail if there is a version mismatch.  This is the implementation of the
+ * standard library's `deserialize` circuit for type `rtType`.
  */
-export function deserialize<A>(rtType: CompactType<A>, buffer: Uint8Array): A {
-  return rtType.deserializeRaw(buffer, 0);
+export function deserialize<A>(rtType: CompactType<A>, buffer: Uint8Array,
+                               major: number, minor: number): A {
+  if (buffer[0] !== major || buffer[1] !== minor) {
+    throw new CompactError(`deserialization version mismatch, expected ${major}.${minor}`);
+  }
+  return rtType.deserializeRaw(buffer, 2);
+}
+
+/**
+ * Returns the raw serialized representation of `value`, without version bytes,
+ * in a buffer of exactly its size.
+ *
+ * This is the encoding of an event payload if `rtType` is the descriptor for an
+ * event type.
+ */
+export function serializeRaw<A>(rtType: CompactType<A>, value: A): Uint8Array {
+  const buffer = new Uint8Array(rtType.rawSerializedSize);
+  rtType.serializeRaw(value, buffer, 0);
+  return buffer;
 }
 
 /**

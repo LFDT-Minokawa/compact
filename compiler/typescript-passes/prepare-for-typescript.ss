@@ -353,12 +353,12 @@
     [(prepare-verification ,src ,vk (,[pubin*] ...) ,[expr])
      (register-vk! vk)
      `(prepare-verification ,src ,vk (,pubin* ...) ,expr)]
-    [(serialize ,src ,len ,[type] ,[expr])
+    [(serialize ,src ,version ,len ,[type] ,[expr])
      (register-descriptor! type)
-     `(serialize ,src ,len ,type ,expr)]
-    [(deserialize ,src ,len ,[type] ,[expr])
+     `(serialize ,src ,version ,len ,type ,expr)]
+    [(deserialize ,src ,version ,len ,[type] ,[expr])
      (register-descriptor! type)
-     `(deserialize ,src ,len ,type ,expr)]
+     `(deserialize ,src ,version ,len ,type ,expr)]
     [(emit ,src ,event-version ,event-tag ,len ,[expr] ,vm-code)
      (let ([type (with-output-language (Ltypescript Type) `(tbytes ,src ,len))])
        (register-descriptor! type)

@@ -34,6 +34,8 @@
        [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
         (let ([event-tag (or (event-tag-of struct-name)
                              (source-errorf src "~a is not a declared event type" struct-name))])
-          `(emit ,src ,event-version ,event-tag ,len (serialize ,src ,len ,type ,expr)
+          ;; Add an explicit `serialize`.  With no version (#f) it will build the raw serialized
+          ;; representation.
+          `(emit ,src ,event-version ,event-tag ,len (serialize ,src #f ,len ,type ,expr)
                 ,(make-vm-code emit-vm-code-source)))]
        [else (assert cannot-happen)])]))

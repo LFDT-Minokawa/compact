@@ -980,29 +980,38 @@
                   type*)]
                [else (source-errorf src "non-contract type ~a in contract implements form"
                                     (format-type type))])]))))
-    (define (check-serializable! src type)
+    ;; Check serializability, fail or return the version bytes.
+    (define (serialized-version src type)
       (define (contains component)
         (source-errorf src "~a is not a serializable type because it contains ~a"
           (format-compact-type type) (format-compact-type component)))
-      (let check ([type type]
-                  [fail (lambda (t)
-                          (source-errorf src "~a is not a serializable type" (format-compact-type t)))])
-        (nanopass-case (Ltypes Type) type
-          [(tvector ,src^ ,len ,type^) (check type^ contains)]
-          [(ttuple ,src^ ,type* ...) (for-each (lambda (t) (check t contains)) type*)]
-          [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...) (for-each (lambda (t) (check t contains)) type*)]
-          [(talias ,src^ ,nominal? ,type-name ,type^) (check type^ (if nominal? (lambda (t) (fail type)) fail))]
-          [(tpoint ,src^ ,ctype)
-           ;; Intended but not implemented yet.
-           (fail type)]
-          [(topaque ,src^ ,opaque-type) (fail type)]
-          ;; an Accumulator has no bytes of its own, and one deserialized from arbitrary
-          ;; bytes would be unchecked
-          [(taccumulator ,src^) (fail type)]
-          [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...) (fail type)]
-          [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) (fail type)]
-          [else (void)])))
-    (define (serialized-size type)
+      (bytevector 0
+        (let minor ([type type]
+                    [fail (lambda (t)
+                            (source-errorf src "~a is not a serializable type"
+                              (format-compact-type t)))])
+          (nanopass-case (Ltypes Type) type
+            [(tvector ,src^ ,len ,type^) (minor type^ contains)]
+            [(ttuple ,src^ ,type* ...)
+             (fold-left (lambda (m t) (max m (minor t contains))) 0 type*)]
+            [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
+             (fold-left (lambda (m t) (max m (minor t contains))) 0 type*)]
+            [(talias ,src^ ,nominal? ,type-name ,type^)
+             (minor type^ (if nominal? (lambda (t) (fail type)) fail))]
+            [(tpoint ,src^ ,ctype)
+             ;; Intended but not implemented yet.
+             (fail type)]
+            [(topaque ,src^ ,opaque-type)
+             (fail type)]
+            ;; Never serializable, an Accumulator obtained from bytes would bypass proof verification.
+            [(taccumulator ,src^) (fail type)]
+            [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+             (fail type)]
+            [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
+             (fail type)]
+            [else 0]))))
+    ;; TODO(kmillikin): this can be combined with `serialized-version` in a single walk over the type.
+    (define (raw-serialized-size type)
       ;; Uint<0..1> and single-element enumerations take no bytes.
       (define (unsigned-size nat)
         (quotient (+ (integer-length nat) 7) 8))
@@ -1395,35 +1404,35 @@
     [(emit ,src ,[Care : expr type])
      (check-event-type! src type)
      (values
-       `(emit ,src ,type ,(serialized-size type) ,expr)
+       `(emit ,src ,type ,(raw-serialized-size type) ,expr)
        (with-output-language (Ltypes Type) `(ttuple ,src)))]
     [(serialize ,src ,len ,[type] ,[Care : expr type^])
-     (check-serializable! src type)
-     (let ([size (serialized-size type)])
+     ;; `serialized-version` also checks serializability.  It returns the version or fails.
+     (let* ([version (serialized-version src type)]
+            [size (+ (bytevector-length version) (raw-serialized-size type))])
        (unless (<= size len)
          (source-errorf src "actual serialized size ~d exceeds specified length ~d for type ~a"
-           size len (format-compact-type type))))
-     (unless (subtype? type^ type)
-       (source-errorf src "mismatch between actual type ~a and parameterized type ~a in call to serialize"
-                      (format-type type^)
-                      (format-type type)))
-     (values
-       `(serialize ,src ,len ,type ,(maybe-safecast src type type^ expr))
-       (with-output-language (Ltypes Type) `(tbytes ,src ,len)))]
+           size len (format-compact-type type)))
+       (unless (subtype? type^ type)
+         (source-errorf src "mismatch between actual type ~a and parameterized type ~a in call to serialize"
+           (format-type type^) (format-type type)))
+       (values
+         `(serialize ,src ,version ,len ,type ,(maybe-safecast src type type^ expr))
+         (with-output-language (Ltypes Type) `(tbytes ,src ,len))))]
     [(deserialize ,src ,len ,[type] ,[Care : expr type^])
-     (check-serializable! src type)
-     (let ([size (serialized-size type)])
+     ;; `serialized-version` also checks serializability.  It returns the version or fails.
+     (let* ([version (serialized-version src type)]
+            [size (+ (bytevector-length version) (raw-serialized-size type))])
        (unless (<= size len)
          (source-errorf src "actual serialized size ~d exceeds specified length ~d for type ~a"
-           size len (format-compact-type type))))
-     (let ([expected-type (with-output-language (Ltypes Type) `(tbytes ,src ,len))])
-       (unless (sametype? type^ expected-type)
-         (source-errorf src "expected deserialize argument to have type ~a, received ~a"
-                        (format-type expected-type)
-                        (format-type type^))))
-     (values
-       `(deserialize ,src ,len ,type ,expr)
-       type)]
+           size len (format-compact-type type)))
+       (let ([expected-type (with-output-language (Ltypes Type) `(tbytes ,src ,len))])
+         (unless (sametype? type^ expected-type)
+           (source-errorf src "expected deserialize argument to have type ~a, received ~a"
+             (format-type expected-type) (format-type type^))))
+       (values
+         `(deserialize ,src ,version ,len ,type ,expr)
+         type))]
     [(= ,src ,[elt-call-lhs : expr1 src "=" #t -> expr1 type1] ,[Care : expr2 type2])
      (nanopass-case (Ltypes Type) (de-alias type1 #t)
        [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
@@ -2047,11 +2056,46 @@
                                     (eqv? len2 64)))])
                         `(cast-from-bytes ,src ,target-type ,len2 ,expr))]
                   [(tenum ,src2 ,enum-name ,elt-name ,elt-name* ...)
-                   `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                   (strict-nanopass-case (Ltypes Field-Type) ftype1
+                     [(field-native)
+                      `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                     [(field-base ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub) (assert cannot-happen)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])]
+                     [(field-scalar ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub)
+                         `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])])]
                   [(tboolean ,src2)
-                   `(if ,src ,expr
-                        (safe-cast ,src ,target-type (tunsigned ,src 1) (quote ,src 1))
-                        (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0)))])]
+                   (strict-nanopass-case (Ltypes Field-Type) ftype1
+                     [(field-native)
+                      `(if ,src ,expr
+                           (safe-cast ,src ,target-type (tunsigned ,src 1) (quote ,src 1))
+                           (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0)))]
+                     [(field-base ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub) (assert cannot-happen)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])]
+                     [(field-scalar ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub)
+                         ;; This needs to be `cast-to-field` (`safe-cast` would be eliminated)
+                         ;; because Uint types and JubjubScalar are different types in ZKIR and we
+                         ;; need an opportunity to convert them in the backend.
+                         `(if ,src ,expr
+                              (cast-to-field ,src ,ftype1 (tunsigned ,src 1) (quote ,src 1))
+                              (cast-to-field ,src ,ftype1 (tunsigned ,src 0) (quote ,src 0)))]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])])])]
               [(tbytes ,src1 ,len1)
                (T source-type
                   [(tfield ,src2 ,ftype2)

@@ -467,7 +467,7 @@
               (set-idtype! var-name (Idtype-Base type)))
             var-name*
             type*))])]
-    [(= ,test (,var-name* ...) (serialize ,src ,len ,type ,[* actual-type*] ...))
+    [(= ,test (,var-name* ...) (serialize ,src ,version ,len ,type ,[* actual-type*] ...))
      (verify-test src test)
      (let ([declared-type* (type->primitive-types type)])
        (unless (and (= (length actual-type*) (length declared-type*))
@@ -481,7 +481,7 @@
            (length chunk-type*) len (length var-name*)))
        (for-each (lambda (var-name type) (set-idtype! var-name (Idtype-Base type)))
          var-name* chunk-type*))]
-    [(= ,test (,var-name* ...) (deserialize ,src ,len ,type ,[* actual-type*] ...))
+    [(= ,test (,var-name* ...) (deserialize ,src ,version ,len ,type ,[* actual-type*] ...))
      (verify-test src test)
      (let ([chunk-type* (bytes->primitive-types len)])
        (unless (and (= (length actual-type*) (length chunk-type*))

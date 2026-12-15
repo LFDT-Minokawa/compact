@@ -37,6 +37,7 @@ export default defineRuntimeTest<typeof Contract>(
             flag: true,
         };
         const bytes = concatBytes(
+            Uint8Array.of(0, 0),
             numberToBytesLE(1n, 2),
             le(MAX_JUBJUB_SCALAR),
             numberToBytesLE(0xbeefn, 2),

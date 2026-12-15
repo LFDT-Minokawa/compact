@@ -15,19 +15,19 @@
 
 import CompactStandardLibrary;
 
-ledger encoded: Bytes<32>;
+ledger encoded: Bytes<34>;
 ledger decoded: JubjubScalar;
 
-export circuit serialize_if(flag: Boolean, value: JubjubScalar): Bytes<32> {
+export circuit serialize_if(flag: Boolean, value: JubjubScalar): Bytes<34> {
   if (disclose(flag)) {
-    encoded = disclose(serialize<JubjubScalar, 32>(value));
+    encoded = disclose(serialize<JubjubScalar, 34>(value));
   }
   return encoded;
 }
 
-export circuit deserialize_if(flag: Boolean, bytes: Bytes<32>): JubjubScalar {
+export circuit deserialize_if(flag: Boolean, bytes: Bytes<34>): JubjubScalar {
   if (disclose(flag)) {
-    decoded = disclose(deserialize<JubjubScalar, 32>(bytes));
+    decoded = disclose(deserialize<JubjubScalar, 34>(bytes));
   }
   return decoded;
 }

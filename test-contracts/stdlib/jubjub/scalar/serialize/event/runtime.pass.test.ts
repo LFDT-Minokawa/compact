@@ -45,9 +45,11 @@ export default defineRuntimeTest<typeof Contract, PureCircuits>(
             concatBytes(
                 name,
                 new Uint8Array(32 - name.length),
+                // Misc.payload is serialized and has a pair of version bytes.
+                Uint8Array.of(0, 0),
                 numberToBytesLE(0xbeefn, 2),
                 numberToBytesLE(MAX_JUBJUB_SCALAR, 32),
-                new Uint8Array(256 - 34),
+                new Uint8Array(256 - 36),
             ),
         );
         expect(pure.decode_entry_event(data)).toEqual(entry);

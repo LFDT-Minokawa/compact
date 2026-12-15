@@ -41,4 +41,28 @@ describe('JubJub Schnorr (TypeScript)', () => {
 
     expect(runtime.jubjubSchnorrVerify(msgType, msg, pk, badSig)).toBe(false);
   });
+
+  test('verify rejects the identity point as the verifying key', () => {
+    const identity = { x: 0n, y: 1n };
+    const r = runtime.jubjubSampleScalar();
+    for (const msg of [sampleMsg(), [4n, 5n, 6n]]) {
+      // Both signatures satisfy s·G == R + c·pk when pk is the identity, whatever the message.
+      expect(runtime.jubjubSchnorrVerify(msgType, msg, identity, { announcement: identity, response: 0n })).toBe(false);
+      expect(runtime.jubjubSchnorrVerify(msgType, msg, identity, { announcement: runtime.ecMulGenerator(r), response: r })).toBe(
+        false,
+      );
+    }
+  });
+
+  test('verify rejects a verifying key whose coordinates are not bigints', () => {
+    const identity = { x: 0n, y: 1n };
+    const sig = { announcement: identity, response: 0n };
+    // Each key is the identity point to the runtime functions that take a point, but not to a comparison with `0n` and `1n`.
+    const keys = [{ x: 0, y: 1 }, { x: '0', y: '1' }, { x: 0n, y: 1 }, { x: 0, y: 1n }, JSON.parse('{"x":0,"y":1}')];
+    for (const key of keys) {
+      expect(() => runtime.jubjubSchnorrVerify(msgType, sampleMsg(), key as unknown as runtime.JubjubPoint, sig)).toThrow(
+        'expected JubjubPoint',
+      );
+    }
+  });
 });

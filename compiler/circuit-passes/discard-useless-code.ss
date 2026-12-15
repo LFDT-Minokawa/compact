@@ -125,13 +125,13 @@
      (values
        `(elt-ref ,src ,expr ,elt-name)
        idset)]
-    [(serialize ,src ,len ,type ,[Value : expr idset])
+    [(serialize ,src ,version ,len ,type ,[Value : expr idset])
      (values
-       `(serialize ,src ,len ,type ,expr)
+       `(serialize ,src ,version ,len ,type ,expr)
        idset)]
-    [(deserialize ,src ,len ,type ,[Value : expr idset])
+    [(deserialize ,src ,version ,len ,type ,[Value : expr idset])
      (values
-       `(deserialize ,src ,len ,type ,expr)
+       `(deserialize ,src ,version ,len ,type ,expr)
        idset)]
     [(emit ,src ,event-version ,event-tag ,len ,[Value : expr idset] ,vm-code)
      (values
@@ -255,7 +255,7 @@
        (idset-union-all idset*))]
     [(elt-ref ,src ,expr ,elt-name)
      (Effect expr)]
-    [(serialize ,src ,len ,type ,expr)
+    [(serialize ,src ,version ,len ,type ,expr)
      ;; deserialize has no Effect clause, it can fail so it's always kept.
      (Effect expr)]
     [(+ ,src ,type ,[Effect : expr1 idset1] ,[Effect : expr2 idset2])
