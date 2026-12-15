@@ -16,6 +16,5 @@
 import { defineCompileTest } from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError:
-        /Uint width 249 exceeds the maximum Uint width 248/,
+    expectedError: /Uint width 249 exceeds the maximum Uint width 248/,
 });

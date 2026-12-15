@@ -1,11 +1,11 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-// 	http://www.apache.org/licenses/LICENSE-2.0
+//  	http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -13,10 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+import { defineCompileTest } from '@test/compact-test';
 
-constructor() {
-   const a = slice<4>(default<Vector<8, Uint<8>>>, 0) as Bytes<4>;
-   const b = slice<1>(slice<2>(slice<4>(default<Vector<8, Field>>, 0), 0), 0);
-   const c = slice<2>([...("ab" as Vector<2, Uint<8>>), ...("cd" as Vector<2, Uint<8>>)], 1) as Bytes<2>;
-}
+export default defineCompileTest(import.meta.url);
