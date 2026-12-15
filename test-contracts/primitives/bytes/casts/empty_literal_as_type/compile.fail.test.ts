@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,8 +12,9 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
- 
-export circuit test(): [] {
-    const empty1 = Bytes[]; 
-    const as_field = empty1 as Field;
-}
+
+import { defineCompileTest } from '@test/compact-test';
+
+export default defineCompileTest(import.meta.url, {
+    expectedError: /line 21 char 23:\s+parse error: found "\[" looking for "<"/,
+});

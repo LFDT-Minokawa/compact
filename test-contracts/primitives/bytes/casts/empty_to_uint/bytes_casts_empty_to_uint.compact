@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,6 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export circuit test(): [] {
-    const _ = [], [] = _, g = (_ as Bytes<0> as Field as Uint<128> as Field) * (_ as Bytes<0> as Field as Uint<128> as Field) * (0 - 1) as Bytes<0> as Field as Uint<128> as Field;
+import CompactStandardLibrary;
+
+// An empty Bytes value cannot be cast to a Uint (PM-20231).
+export circuit bytes_casts_empty_to_uint(): [] {
+  const e = Bytes[] as Uint<1>;
 }
