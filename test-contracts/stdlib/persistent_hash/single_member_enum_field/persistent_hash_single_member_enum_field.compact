@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,7 +15,9 @@
 
 import CompactStandardLibrary;
 
-enum Kind { mint }
+enum Kind {
+  mint
+}
 
 struct Attestation {
   kind: Kind,
@@ -23,9 +25,12 @@ struct Attestation {
 }
 
 export ledger digest: Bytes<32>;
+
 export ledger value: Attestation;
 
-export circuit attest(amount: Uint<64>): Attestation {
+// Issues #588 and #615: persistentHash of a struct holding a one-member enum
+// aligns the enum as one byte, like the generated JavaScript.
+export circuit persistent_hash_single_member_enum_field(amount: Uint<64>): Attestation {
   const attestation = Attestation { kind: Kind.mint, amount: amount };
   value = disclose(attestation);
   digest = disclose(persistentHash<Attestation>(attestation));
