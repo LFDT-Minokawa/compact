@@ -21,7 +21,7 @@ enum Kind {
 
 struct Attestation {
   kind: Kind,
-  amount: Uint<64>,
+  amount: Uint<64>
 }
 
 export ledger digest: Bytes<32>;
