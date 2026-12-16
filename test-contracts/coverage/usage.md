@@ -1,6 +1,6 @@
 # Compact language usage index
 
-Scanned the **611 fixtures** in `test-contracts/`.
+Scanned the **622 fixtures** in `test-contracts/`.
 
 ## Not covered by any fixture — 45
 
@@ -58,12 +58,12 @@ Declared in `parser.ss — keywordDataTypes`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 219 |
+| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 222 |
 | `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 550 |
-| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 794 |
+| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 812 |
 | `Opaque` | [`test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact:18`](../../test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact#L18) | 16 |
 | `Uint` | [`test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact:16`](../../test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact#L16) | 385 |
-| `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 200 |
+| `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 202 |
 
 ## Standard library circuits — 22/33 covered
 
@@ -164,8 +164,8 @@ Declared in `compiler sources — declare-ledger-adt`.
 | `Set.resetToDefault` | [`test-contracts/stdlib/set/enum_element/set_enum_element.compact:36`](../../test-contracts/stdlib/set/enum_element/set_enum_element.compact#L36) | 4 |
 | `Set.isEmpty` | [`test-contracts/stdlib/set/enum_element/set_enum_element.compact:37`](../../test-contracts/stdlib/set/enum_element/set_enum_element.compact#L37) | 6 |
 | `Set.size` | [`test-contracts/keywords/type/alias_of_qualified_coin_info/type_alias_of_qualified_coin_info.compact:30`](../../test-contracts/keywords/type/alias_of_qualified_coin_info/type_alias_of_qualified_coin_info.compact#L30) | 13 |
-| `Set.member` | [`test-contracts/stdlib/set/circuit_arguments/set_circuit_arguments.compact:28`](../../test-contracts/stdlib/set/circuit_arguments/set_circuit_arguments.compact#L28) | 15 |
-| `Set.insert` | [`test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact:38`](../../test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact#L38) | 14 |
+| `Set.member` | [`test-contracts/keywords/ledger/operation_arguments_trailing_comma/ledger_operation_arguments_trailing_comma.compact:23`](../../test-contracts/keywords/ledger/operation_arguments_trailing_comma/ledger_operation_arguments_trailing_comma.compact#L23) | 17 |
+| `Set.insert` | [`test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact:38`](../../test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact#L38) | 16 |
 | `Set.remove` | [`test-contracts/stdlib/set/circuit_arguments/set_circuit_arguments.compact:32`](../../test-contracts/stdlib/set/circuit_arguments/set_circuit_arguments.compact#L32) | 7 |
 | `Set.insertCoin` | [`test-contracts/keywords/type/alias_of_qualified_coin_info/type_alias_of_qualified_coin_info.compact:29`](../../test-contracts/keywords/type/alias_of_qualified_coin_info/type_alias_of_qualified_coin_info.compact#L29) | 3 |
 | `NumberedSet.read` | [`test-contracts/stdlib/numbered_set/circuit_arguments/numbered_set_circuit_arguments.compact:60`](../../test-contracts/stdlib/numbered_set/circuit_arguments/numbered_set_circuit_arguments.compact#L60) | 14 |

@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,12 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export circuit a(a: Field,): [] { }
+// A contract declaration's circuit parameters may end with a trailing comma.
+contract Peer { circuit read(a: Field,): Field;}
 
-export circuit b(a: Field, b: Field,): Uint<32> {
-  return 1;
-}
-
-export circuit c(a: Uint<32>, b: Uint<32>, c: Uint<32>): [Uint<32>, Uint<32>,] {
-  return [1,2];
+export circuit contract_circuit_parameters_trailing_comma(peer: Peer): Peer {
+  return disclose(peer);
 }
