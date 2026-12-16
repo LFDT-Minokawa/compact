@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,9 +13,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// PM-15889
-import CompactStandardLibrary;
+import { expect } from 'vitest';
 
-export circuit balance_exceeds(n: Uint<64>): [] {
-  const x = n as Map<Field, Field>;
-}
+import type { Contract, PureCircuits } from './.build/contract/index.js';
+import { defineRuntimeTest } from '@test/compact-test';
+
+export default defineRuntimeTest<typeof Contract, PureCircuits>(
+    import.meta.url,
+    (_Contract, pureCircuits) => {
+        expect(pureCircuits.main_file_name_with_spaces()).toBe(true);
+    },
+);
