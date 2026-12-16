@@ -79,8 +79,30 @@ const { cases } = JSON.parse(fs.readFileSync(casesFile, 'utf8')) as {
 const withoutSpaces = (text: string): string => text.replace(/\s/g, '');
 const contractSource = withoutSpaces(fs.readFileSync(contractFile, 'utf8'));
 
+function maybeValueType(type: CaseType): CaseType | undefined {
+    if (type.kind !== 'struct' || type.name !== 'Maybe') {
+        return undefined;
+    }
+    const [isSome, value] = type.fields;
+    if (
+        type.fields.length !== 2 ||
+        isSome?.[0] !== 'is_some' ||
+        isSome[1].kind !== 'boolean' ||
+        value?.[0] !== 'value'
+    ) {
+        throw new Error(
+            'a struct named Maybe needs the fields is_some: Boolean and value',
+        );
+    }
+    return value[1];
+}
+
 /** How a type is written in Compact. */
 function compactType(type: CaseType): string {
+    const maybeValue = maybeValueType(type);
+    if (maybeValue !== undefined) {
+        return `Maybe<${compactType(maybeValue)}>`;
+    }
     switch (type.kind) {
         case 'uint': {
             // `Uint<k>` when the type has 2^k values and k > 0, and
@@ -110,8 +132,15 @@ function compactType(type: CaseType): string {
     }
 }
 
-/** A type inside a circuit name: `Vector<3, Uint<16>>` becomes `Vector3_Uint16`. */
+/**
+ * A type inside a circuit name: `Vector<3, Uint<16>>` becomes `Vector3_Uint16`,
+ * and `Maybe<Uint<16>>` becomes `Maybe_Uint16`.
+ */
 function typeSlug(type: CaseType): string {
+    const maybeValue = maybeValueType(type);
+    if (maybeValue !== undefined) {
+        return `Maybe_${typeSlug(maybeValue)}`;
+    }
     switch (type.kind) {
         case 'vector':
             return `Vector${type.length}_${typeSlug(type.element)}`;
@@ -124,8 +153,12 @@ function typeSlug(type: CaseType): string {
     }
 }
 
-/** The struct and enum declarations that a type needs, inner ones first. */
 function declarations(type: CaseType): string[] {
+    const maybeValue = maybeValueType(type);
+    if (maybeValue !== undefined) {
+        // The standard library declares `Maybe`.
+        return declarations(maybeValue);
+    }
     switch (type.kind) {
         case 'enum':
             return [`enum ${type.name} { ${type.elements.join(', ')} }`];
