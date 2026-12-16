@@ -1,6 +1,6 @@
 # Compact language usage index
 
-Scanned the **607 fixtures** in `test-contracts/`.
+Scanned the **611 fixtures** in `test-contracts/`.
 
 ## Not covered by any fixture — 45
 
@@ -58,11 +58,11 @@ Declared in `parser.ss — keywordDataTypes`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 215 |
+| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 219 |
 | `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 550 |
 | `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 794 |
 | `Opaque` | [`test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact:18`](../../test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact#L18) | 16 |
-| `Uint` | [`test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact:16`](../../test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact#L16) | 381 |
+| `Uint` | [`test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact:16`](../../test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact#L16) | 385 |
 | `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 200 |
 
 ## Standard library circuits — 22/33 covered
@@ -87,10 +87,10 @@ Declared in `shipped Compact libraries — export circuit`.
 | `sendImmediateShielded` | [`test-contracts/keywords/constructor/cannot_call_send_immediate_shielded/constructor_cannot_call_send_immediate_shielded.compact:19`](../../test-contracts/keywords/constructor/cannot_call_send_immediate_shielded/constructor_cannot_call_send_immediate_shielded.compact#L19) | 1 |
 | `mergeCoin` | [`test-contracts/keywords/constructor/cannot_call_merge_coin/constructor_cannot_call_merge_coin.compact:19`](../../test-contracts/keywords/constructor/cannot_call_merge_coin/constructor_cannot_call_merge_coin.compact#L19) | 1 |
 | `mergeCoinImmediate` | [`test-contracts/keywords/constructor/cannot_call_merge_coin_immediate/constructor_cannot_call_merge_coin_immediate.compact:19`](../../test-contracts/keywords/constructor/cannot_call_merge_coin_immediate/constructor_cannot_call_merge_coin_immediate.compact#L19) | 1 |
-| `blockTimeLt` | [`test-contracts/keywords/constructor/cannot_call_block_time_lt/constructor_cannot_call_block_time_lt.compact:19`](../../test-contracts/keywords/constructor/cannot_call_block_time_lt/constructor_cannot_call_block_time_lt.compact#L19) | 1 |
-| `blockTimeGte` | [`test-contracts/keywords/constructor/cannot_call_block_time_gte/constructor_cannot_call_block_time_gte.compact:19`](../../test-contracts/keywords/constructor/cannot_call_block_time_gte/constructor_cannot_call_block_time_gte.compact#L19) | 1 |
-| `blockTimeGt` | [`test-contracts/keywords/constructor/cannot_call_block_time_gt/constructor_cannot_call_block_time_gt.compact:19`](../../test-contracts/keywords/constructor/cannot_call_block_time_gt/constructor_cannot_call_block_time_gt.compact#L19) | 1 |
-| `blockTimeLte` | [`test-contracts/keywords/constructor/cannot_call_block_time_lte/constructor_cannot_call_block_time_lte.compact:19`](../../test-contracts/keywords/constructor/cannot_call_block_time_lte/constructor_cannot_call_block_time_lte.compact#L19) | 1 |
+| `blockTimeLt` | [`test-contracts/keywords/constructor/cannot_call_block_time_lt/constructor_cannot_call_block_time_lt.compact:19`](../../test-contracts/keywords/constructor/cannot_call_block_time_lt/constructor_cannot_call_block_time_lt.compact#L19) | 2 |
+| `blockTimeGte` | [`test-contracts/keywords/constructor/cannot_call_block_time_gte/constructor_cannot_call_block_time_gte.compact:19`](../../test-contracts/keywords/constructor/cannot_call_block_time_gte/constructor_cannot_call_block_time_gte.compact#L19) | 2 |
+| `blockTimeGt` | [`test-contracts/keywords/constructor/cannot_call_block_time_gt/constructor_cannot_call_block_time_gt.compact:19`](../../test-contracts/keywords/constructor/cannot_call_block_time_gt/constructor_cannot_call_block_time_gt.compact#L19) | 2 |
+| `blockTimeLte` | [`test-contracts/keywords/constructor/cannot_call_block_time_lte/constructor_cannot_call_block_time_lte.compact:19`](../../test-contracts/keywords/constructor/cannot_call_block_time_lte/constructor_cannot_call_block_time_lte.compact#L19) | 2 |
 | `mintUnshieldedToken` | [`test-contracts/keywords/constructor/cannot_call_kernel_self_as_unshielded_recipient/constructor_cannot_call_kernel_self_as_unshielded_recipient.compact:19`](../../test-contracts/keywords/constructor/cannot_call_kernel_self_as_unshielded_recipient/constructor_cannot_call_kernel_self_as_unshielded_recipient.compact#L19) | 7 |
 | `sendUnshielded` | [`test-contracts/keywords/constructor/cannot_call_send_unshielded/constructor_cannot_call_send_unshielded.compact:19`](../../test-contracts/keywords/constructor/cannot_call_send_unshielded/constructor_cannot_call_send_unshielded.compact#L19) | 1 |
 | `receiveUnshielded` | [`test-contracts/keywords/constructor/cannot_call_receive_unshielded/constructor_cannot_call_receive_unshielded.compact:19`](../../test-contracts/keywords/constructor/cannot_call_receive_unshielded/constructor_cannot_call_receive_unshielded.compact#L19) | 1 |

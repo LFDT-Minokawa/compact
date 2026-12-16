@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,7 +15,8 @@
 
 import CompactStandardLibrary;
 
-circuit bob(): Uint<8> {
-  kernel.checkpoint();
-  return 1;
+// blockTimeLt checks whether the block time is less than its argument, which it
+// discloses.
+export circuit block_time_less_than(time: Uint<64>): Boolean {
+  return blockTimeLt(disclose(time));
 }

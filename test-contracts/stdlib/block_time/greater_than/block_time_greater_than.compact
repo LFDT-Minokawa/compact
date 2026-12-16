@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,21 +15,8 @@
 
 import CompactStandardLibrary;
 
-// test1: call new methods
-export circuit test1(): [] {
-    blockTimeLt(1 as Uint<64>);
-    blockTimeLte(1 as Uint<64>);
-    blockTimeGt(1 as Uint<64>);
-    blockTimeGte(1 as Uint<64>);
-}
-
-// test2: use result of new methods in assertions/ifs
-export circuit test2(): [] {
-    if(blockTimeLt(1 as Uint<64>) != true) {
-      assert(blockTimeLte(1 as Uint<64>) != false, "Bob");
-
-      if(blockTimeGt(1 as Uint<64>) != false) {
-        assert(blockTimeLt(1 as Uint<64>) != true, "Bob");
-      }
-    }
+// blockTimeGt checks whether the block time is greater than its argument, which it
+// discloses.
+export circuit block_time_greater_than(time: Uint<64>): Boolean {
+  return blockTimeGt(disclose(time));
 }
