@@ -257,6 +257,17 @@ async function runCompileTest(fixture: SelectedFixture) {
 
         if (result.exitCode === 0) {
             await assertGeneratedKeys(fixture);
+        } else {
+            const files = await fs.readdir(result.outputDir, {
+                recursive: true,
+                withFileTypes: true,
+            });
+            const generated = files.filter((file) => !file.isDirectory());
+            if (generated.length > 0) {
+                throw new Error(
+                    `${result.contractPath} generated files after a failed compile: ${generated.map((file) => file.name).join(', ')}`,
+                );
+            }
         }
     } catch (error) {
         markFixtureFailed(fixture);
@@ -515,9 +526,10 @@ function assertExpectedCompileResult(
         );
     }
 
-    if (expectation.result === 'fail' && compiled) {
+    // An internal compiler error (254) can follow an otherwise matching diagnostic.
+    if (expectation.result === 'fail' && result.exitCode !== 255) {
         throw new Error(
-            `${result.contractPath} compiled successfully but was expected to fail`,
+            `${result.contractPath} expected compiler exit code 255, got ${result.exitCode}:\n${compilerOutput(result)}`,
         );
     }
 

@@ -72,8 +72,8 @@ export default defineCompileTest(import.meta.url, {
 });
 ```
 
-For compile-fail fixtures, include the diagnostic that proves the expected
-failure happened:
+A compile-fail fixture must exit with code 255 and leave no generated files.
+Include the diagnostic that proves the expected failure happened:
 
 ```ts
 export default defineCompileTest(import.meta.url, {
