@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,26 +13,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+import type { Contract, PureCircuits } from './.build/contract/index.js';
+import { defineRuntimeTest } from '@test/compact-test';
 
-export ledger round: Counter;
-
-export circuit increment(): [] {
-  round.increment(1);
-}
-
-// test1: return ledger value - bytes
-ledger val1: Bytes<10>;
-
-export circuit test1(param1: Vector<10, Uint<8>>): Bytes<10> {
-   val1 = disclose(param1) as Bytes<10>;
-   return val1;
-}
-
-// test2: use conversion in circuit call
-export circuit test2(param1: Vector<1, Uint<8>>): [] {
-  round.increment(disclose(param1[0]));
-
-  const p = param1 as Bytes<1>;
-  round.increment((disclose(p) as Vector<1, Uint<8>>)[0]);
-}
+// Color's positions are 0 to 2, so 3 is out of range.
+export default defineRuntimeTest<typeof Contract, PureCircuits>(
+    import.meta.url,
+    (_Contract, pure) => {
+        pure.uint_casts_to_enum_out_of_range(3n);
+    },
+    {
+        expectedError:
+            /cast from Field or Uint value to enum Color failed: 3 is greater than maximum enum value 2/,
+    },
+);
