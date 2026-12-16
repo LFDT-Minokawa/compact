@@ -19,8 +19,6 @@ import path from 'node:path';
 import { logger } from './logger-utils';
 import * as acorn from 'acorn';
 import { expect } from 'vitest';
-import { ESLint } from 'eslint';
-import js from '@eslint/js';
 import { CompilationPaths } from './types';
 
 export const tsFiles = [`contract/index.js`, `contract/index.js.map`, `contract/index.d.ts`];
@@ -106,44 +104,6 @@ export class AssertGeneratedFiles {
             logger.error(`${error instanceof SyntaxError ? 'Syntax' : 'Unknown'} error: ${message}`);
             return message;
         }
-    }
-
-    // eslint
-    async thatGeneratedJSCodeIsLinted(): Promise<void> {
-        const actualContractInfo = getFileContent(this.folderPath + '/contract/index.js');
-        const lintResult = await this.lintGeneratedJSCode(actualContractInfo);
-
-        expect(lintResult[0]).toBeDefined();
-    }
-
-    private async lintGeneratedJSCode(code: string): Promise<ESLint.LintResult[]> {
-        // Full list: https://eslint.org/docs/latest/rules
-        // using the recommended list of rules instead of disabling
-        // lots of them based on the result of testing artifacts upon a release
-        const rules = js.configs.recommended.rules;
-        const eslint = new ESLint({
-            overrideConfigFile: true,
-            overrideConfig: {
-                languageOptions: {
-                    ecmaVersion: 'latest',
-                    sourceType: 'module',
-                },
-                rules: {
-                    ...rules,
-                    'no-unused-vars': 'warn',
-                    eqeqeq: 'warn',
-                    'no-var': 'warn',
-                    'no-constant-condition': 'warn',
-                },
-            },
-        });
-
-        const results = await eslint.lintText(code);
-        const formatter = await eslint.loadFormatter('stylish');
-        const resultText = await formatter.format(results);
-
-        logger.info(resultText);
-        return results;
     }
 }
 
