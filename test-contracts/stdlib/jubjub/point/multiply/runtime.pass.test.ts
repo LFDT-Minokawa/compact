@@ -13,15 +13,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+import { ecMulGenerator } from '@midnightntwrk/compact-runtime-v1';
+import { expect } from 'vitest';
 
-// This should fail because JubjubPoint is opaque and not a struct type.
-export circuit test(): [] {
-  const a = default<JubjubPoint>;
-  const b = default<JubjubPoint>;
+import type { Contract } from './.build/contract/index.js';
+import { createTestContract, defineRuntimeTest } from '@test/compact-test';
 
-  const c = a.x + a.y + b.x + b.y;
+export default defineRuntimeTest<typeof Contract>(
+    import.meta.url,
+    async (Contract) => {
+        const { contract, ctx } = await createTestContract(Contract);
+        const g = ecMulGenerator(1n);
+        const { result } = await contract.circuits.jubjub_point_multiply(
+            ctx,
+            g,
+            3n,
+        );
 
-  const d = ecAdd(a, b);
-  const e = d.x + d.y;
-}
+        expect(result).toEqual(ecMulGenerator(3n));
+    },
+);
