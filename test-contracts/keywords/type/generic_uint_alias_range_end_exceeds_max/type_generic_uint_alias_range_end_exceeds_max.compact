@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,8 +13,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export type UY<#n> = Uint<0..n>;
+type Bounded<#n> = Uint<0..n>;
 
-export circuit test(): [] {
-  const a: UY<999999999999999999999999999999999999999999999999999999999999999999999999999> = 0;
+// A generic alias over Uint<0..n> is checked when it is instantiated: the range end
+// can be at most 2^248.
+export circuit type_generic_uint_alias_range_end_exceeds_max(): [] {
+  const a: Bounded<999999999999999999999999999999999999999999999999999999999999999999999999999> = 0;
 }

@@ -1,11 +1,11 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-// 	http://www.apache.org/licenses/LICENSE-2.0
+//  	http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -15,12 +15,17 @@
 
 import CompactStandardLibrary;
 
-new type MyCounter = Counter;
+type QualifiedCoin = QualifiedShieldedCoinInfo;
 
-export ledger c: MyCounter;
+export ledger coins: Set<QualifiedCoin>;
 
-// A ledger field whose type is a new type over an ADT keeps the ADT's operations.
-export circuit type_new_type_of_adt(): Uint<64> {
-  c.increment(5);
-  return c.read();
+// A Set whose element type is an alias of QualifiedShieldedCoinInfo still has
+// insertCoin.
+export circuit type_alias_of_qualified_coin_info(
+                 c: ShieldedCoinInfo,
+                 recipient: Either<ZswapCoinPublicKey, ContractAddress>
+                 ): Uint<64> {
+  receiveShielded(disclose(c));
+  coins.insertCoin(disclose(c), disclose(recipient));
+  return coins.size();
 }

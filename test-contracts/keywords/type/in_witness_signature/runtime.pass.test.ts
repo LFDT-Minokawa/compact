@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -21,10 +21,14 @@ import { createTestContract, defineRuntimeTest } from '@test/compact-test';
 export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
     async (Contract) => {
-        const { contract, ctx } = await createTestContract(Contract);
-        const result = (await contract.circuits.type_new_type_of_adt(ctx))
-            .result;
+        const { contract, ctx } = await createTestContract(Contract, {
+            choose: ({ privateState }, flag) => [privateState, flag ? 7n : 3n],
+        });
+        const call = async (flag: boolean) =>
+            (await contract.circuits.type_in_witness_signature(ctx, flag))
+                .result;
 
-        expect(result).toEqual(5n);
+        expect(await call(true)).toBe(7n);
+        expect(await call(false)).toBe(3n);
     },
 );

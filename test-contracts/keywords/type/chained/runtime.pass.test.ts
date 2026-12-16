@@ -22,9 +22,9 @@ export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
     async (Contract) => {
         const { contract, ctx } = await createTestContract(Contract);
-        const result = (await contract.circuits.type_chained(ctx, 1n, 2n))
+        const result = (await contract.circuits.type_chained(ctx, 1n, 2n, 3n))
             .result;
 
-        expect(result).toEqual([1n, 2n]);
+        expect(result).toEqual([1n, 2n, 3n]);
     },
 );

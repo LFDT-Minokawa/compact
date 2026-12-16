@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,8 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export struct SX<#n, T> { curidx: Uint<n> }
+import { defineCompileTest } from '@test/compact-test';
 
-export circuit test(): [] {
-  const p: SX<249, Field> = default<SX<249,Field>>;
-}
+export default defineCompileTest(import.meta.url, {
+    expectedError:
+        /line 16 char 20:\s+range end\s+9{75}\s+for Uint type exceeds the limit of\s+\d+ \(2\^248\)/,
+});
