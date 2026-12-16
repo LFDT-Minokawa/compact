@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,9 +13,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export ledger d: Field;
+import { expect } from 'vitest';
 
-export circuit alfa(a: Field): Field {
-  d = disclose(a);
-  return d;
-}
+import type { Contract } from './.build/contract/index.js';
+import { createTestContract, defineRuntimeTest } from '@test/compact-test';
+
+export default defineRuntimeTest<typeof Contract>(
+    import.meta.url,
+    async (Contract) => {
+        const { contract, ctx } = await createTestContract(Contract);
+
+        // 10 only if the write runs first and the last operand gives the value.
+        expect(
+            (await contract.circuits.return_comma_expression(ctx, 5n)).result,
+        ).toBe(10n);
+    },
+);

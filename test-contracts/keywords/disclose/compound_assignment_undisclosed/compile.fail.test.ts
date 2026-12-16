@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,29 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+import { defineCompileTest } from '@test/compact-test';
 
-export ledger counter: Counter;
-export ledger brad: Map<Field, Field>;
-
-export circuit damian(b: Uint<16>): [] {
-  counter += b;
-}
-
-export circuit gary(a: Uint<16>): [] {
-  counter -= a;
-}
-
-export circuit edmund(a: Uint<16>): [] {
-  brad.lookup(a as Field);
-}
-
-export circuit barbara(a: Field): Field {
-  brad.insert(a, a);
-  return 1 as Field;
-}
-
-export circuit katie(a: Field): Field {
-  brad.remove(a);
-  return 1 as Field;
-}
+export default defineCompileTest(import.meta.url, {
+    expectedError:
+        /line 22 char 11:\s+potential witness-value disclosure must be declared but is not:[\s\S]*the value of parameter b[\s\S]*ledger operation might disclose the witness value[\s\S]*the right-hand side of \+= at/,
+});

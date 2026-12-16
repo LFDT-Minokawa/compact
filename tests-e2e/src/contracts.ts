@@ -21,7 +21,7 @@ import { createTempFolder } from './file-utils';
  * Writes a contract into a new temporary folder under the given file name and
  * returns its path, so tests do not depend on examples/.
  */
-function writeContract(fileName: string, content: string): string {
+export function writeContract(fileName: string, content: string): string {
     const filePath = path.join(createTempFolder(), fileName);
     fs.writeFileSync(filePath, content, 'utf8');
     return filePath;
