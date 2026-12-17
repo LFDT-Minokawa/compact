@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,21 +13,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// E -> D -> C
-// E -> B -> A
-
 import CompactStandardLibrary;
 
-export ledger c: Counter;
+contract Link { circuit contract_graph_linear(): [];}
 
-constructor() {
-    c.increment(1);
+ledger terminal: Boolean;
+
+ledger next: Link;
+
+export ledger visits: Counter;
+
+constructor(last: Boolean, peer: Link) {
+  terminal = disclose(last);
+  next = disclose(peer);
 }
 
-export circuit up(i: Uint<16>): [] {
-    return c.increment(disclose(i));
-}
-
-export circuit down(i: Uint<16>): [] {
-    return c.decrement(disclose(i));
+export circuit contract_graph_linear(): [] {
+  visits.increment(1);
+  if (!terminal) {
+    next.contract_graph_linear();
+  }
 }

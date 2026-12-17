@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,28 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+import { defineCompileTest } from '@test/compact-test';
 
-contract A {
-    circuit up(x: Uint<16>): [];
-    circuit down(x: Uint<16>): [];
-}
-
-contract C {
-    circuit up(x: Uint<16>): [];
-    circuit down(x: Uint<16>): [];
-}
-
-export ledger c: Counter;
-
-constructor() {
-    c.increment(1);
-}
-
-export circuit up(i: Uint<16>): [] {
-    return c.increment(disclose(i));
-}
-
-export circuit down(i: Uint<16>): [] {
-    return c.decrement(disclose(i));
-}
+export default defineCompileTest(import.meta.url);
