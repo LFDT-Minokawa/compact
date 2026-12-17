@@ -117,6 +117,17 @@ export const hasProofCheckInputs = (proofData: PartialProofData): boolean =>
   // ledger 9's proof data has no innerProofs
   ((proofData as { innerProofs?: Uint8Array[] }).innerProofs?.length ?? 0) > 0;
 
+/**
+ * The operations of a circuit's ZKIR, in order. For a test of which instructions the compiler
+ * emits for a circuit, where a test of the circuit's results cannot tell them apart.
+ */
+export const zkirOperations = (module: { contractDir: string }, circuitId: string): string[] => {
+  const zkir: { instructions: { op: string }[] } = JSON.parse(
+    fs.readFileSync(`${module.contractDir}/zkir/${circuitId}.zkir`, 'utf8'),
+  );
+  return zkir.instructions.map((instruction) => instruction.op);
+};
+
 export const startContract = async <
   PS,
   W extends Witnesses<PS>,

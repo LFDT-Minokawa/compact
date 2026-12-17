@@ -21,6 +21,11 @@
     ;; Mapping IR circuit names to their export name(s).
     (define export-ht (make-eq-hashtable))
 
+    ;; Mapping each foreign field variable that holds a constant to `(ftype . value)`.  A
+    ;; variable is unique in the program, therefore the table is never cleared.
+    ;; This is used to eliminate `ec_mul_generator(1)`.
+    (define constant-ht (make-eq-hashtable))
+
     (define (exported-circuit? pelt)
       (nanopass-case (Lflattened Program-Element) pelt
         [(circuit ,src ,function-name (,arg* ...) ,type ,stmt* ... (,triv* ...))
@@ -43,71 +48,54 @@
               (values (reverse new-alignment*) (reverse new-triv*) instr*))
             (let ([atom (car alignment*)])
               (nanopass-case (Lflattened Alignment) atom
-                [(anative ,zkir-type) (guard (string=? zkir-type "JubjubScalar"))
-                 (let ([fld (make-temp-id src 'fld)])
-                   (loop (cdr alignment*) (cdr triv*)
-                     (with-output-language (Lzkir Instruction)
-                       (cons `(encode (,fld) ,(car triv*)) instr*))
-                     (with-output-language (Lflattened Alignment)
-                       (cons `(afield) new-alignment*))
-                     (cons fld new-triv*)))]
-                [(anative ,zkir-type)
-                 (guard (member zkir-type
-                          '("Secp256k1Base" "Secp256k1Scalar" "Secp256r1Base" "Secp256r1Scalar"
-                            "Curve25519Base")))
-                 (let* ([fld0 (make-temp-id src 'fld)] [fld1 (make-temp-id src 'fld)])
-                   (loop (cdr alignment*) (cdr triv*)
-                     (with-output-language (Lzkir Instruction)
-                       (cons `(encode (,fld0 ,fld1) ,(car triv*)) instr*))
-                     (with-output-language (Lflattened Alignment)
-                       ;; Reversed:
-                       (cons* `(abytes 8) `(abytes 24) new-alignment*))
-                     (cons* fld1 fld0 new-triv*)))]
-                [(anative ,zkir-type) (guard (string=? zkir-type "Curve25519Scalar"))
-                 ;; Scalar<Curve25519> has 5 51-bit limbs, encoded in fields as low 4 limbs
-                 ;; (204 bits) and high limb (51 bits).
-                 (let* ([fld0 (make-temp-id src 'fld)] [fld1 (make-temp-id src 'fld)])
-                   (loop (cdr alignment*) (cdr triv*)
-                     (with-output-language (Lzkir Instruction)
-                       (cons `(encode (,fld0 ,fld1) ,(car triv*)) instr*))
-                     (with-output-language (Lflattened Alignment)
-                       ;; Reversed:
-                       (cons* `(abytes 7) `(abytes 26) new-alignment*))
-                     (cons* fld1 fld0 new-triv*)))]
-                [(anative ,zkir-type) (guard (string=? zkir-type "JubjubPoint"))
-                 (let* ([pt0 (make-temp-id src 'pt)] [pt1 (make-temp-id src 'pt)])
-                   (loop (cdr alignment*) (cdr triv*)
-                     (with-output-language (Lzkir Instruction)
-                       (cons `(encode (,pt0 ,pt1) ,(car triv*)) instr*))
-                     (with-output-language (Lflattened Alignment)
-                       (cons* `(afield) `(afield) new-alignment*))
-                     (cons* pt1 pt0 new-triv*)))]
-                [(anative ,zkir-type) (guard (or (string=? zkir-type "Secp256k1Point")
-                                                 (string=? zkir-type "Secp256r1Point")))
-                 (let ([fld* (maplr (lambda (ignore) (make-temp-id src 'fld)) (make-list 5))])
-                   (loop (cdr alignment*) (cdr triv*)
-                     (with-output-language (Lzkir Instruction)
-                       (cons `(encode (,fld* ...) ,(car triv*)) instr*))
-                     (with-output-language (Lflattened Alignment)
-                       ;; Reversed:
-                       (cons* `(afield) `(abytes 8) `(abytes 24) `(abytes 8) `(abytes 24)
-                         new-alignment*))
-                     (append (reverse fld*) new-triv*)))]
-                [(anative ,zkir-type) (guard (string=? zkir-type "Curve25519Point"))
-                 (let ([fld* (maplr (lambda (ignore) (make-temp-id src 'fld)) (make-list 4))])
-                   (loop (cdr alignment*) (cdr triv*)
-                     (with-output-language (Lzkir Instruction)
-                       (cons `(encode (,fld* ...) ,(car triv*)) instr*))
-                     (with-output-language (Lflattened Alignment)
-                       ;; Reversed:
-                       (cons* `(abytes 8) `(abytes 24) `(abytes 8) `(abytes 24)
-                         new-alignment*))
-                     (append (reverse fld*) new-triv*)))]
                 [(abytes ,nat)
                  (let ([n (ceiling (/ nat (field-bytes)))])
                    (loop (cdr alignment*) (list-tail triv* n) instr*
                      (cons atom new-alignment*)
                      (append (reverse (list-head triv* n)) new-triv*)))]
+                [(anative ,zkir-type)
+                 (cond
+                   [(string=? zkir-type "JubjubScalar")
+                    (let ([fld (make-temp-id src 'fld)])
+                      (loop (cdr alignment*) (cdr triv*)
+                        (with-output-language (Lzkir Instruction)
+                          (cons `(encode (,fld) ,(car triv*)) instr*))
+                        (with-output-language (Lflattened Alignment)
+                          (cons `(afield) new-alignment*))
+                        (cons fld new-triv*)))]
+                   [(string=? zkir-type "JubjubPoint")
+                    (let* ([pt0 (make-temp-id src 'pt)] [pt1 (make-temp-id src 'pt)])
+                      (loop (cdr alignment*) (cdr triv*)
+                        (with-output-language (Lzkir Instruction)
+                          (cons `(encode (,pt0 ,pt1) ,(car triv*)) instr*))
+                        (with-output-language (Lflattened Alignment)
+                          (cons* `(afield) `(afield) new-alignment*))
+                        (cons* pt1 pt0 new-triv*)))]
+                   [(assoc zkir-type foreign-field-alist) =>
+                    (lambda (entry)
+                      (let* ([field (cdr entry)]
+                             [fld0 (make-temp-id src 'fld)]
+                             [fld1 (make-temp-id src 'fld)])
+                        (loop (cdr alignment*) (cdr triv*)
+                          (with-output-language (Lzkir Instruction)
+                            (cons `(encode (,fld0 ,fld1) ,(car triv*)) instr*))
+                          (append (reverse (foreign-field-alignment field))
+                            new-alignment*)
+                          (cons* fld1 fld0 new-triv*))))]
+                   [(assoc zkir-type foreign-curve-alist) =>
+                    (lambda (entry)
+                      (let* ([curve (cdr entry)]
+                             [point-alignment* (foreign-curve-alignment curve)]
+                             [fld* (maplr (lambda (ignore) (make-temp-id src 'fld)) point-alignment*)])
+                        (loop (cdr alignment*) (cdr triv*)
+                          (with-output-language (Lzkir Instruction)
+                            (cons `(encode (,fld* ...) ,(car triv*)) instr*))
+                          (append (reverse point-alignment*) new-alignment*)
+                          (append (reverse fld*) new-triv*))))]
+                   [else
+                     ;; Other ZKIR native types (e.g. Accumulator) can't reach here because they
+                     ;; aren't hashed, stored in the ledger, or emitted.
+                     (assertf cannot-happen "unexpected ZKIR native type ~s" zkir-type)])]
                 [else (loop (cdr alignment*) (cdr triv*) instr*
                         (cons atom new-alignment*)
                         (cons (car triv*) new-triv*))])))))
@@ -232,7 +220,18 @@
              (cons `(ec_mul ,(car var-name*) ,(car triv*) ,(cadr triv*)) instr*)]
             [(ecMulGenerator)
              (assert (= (length var-name*) 1))
-             (cons `(ec_mul_generator ,(car var-name*) ,(car triv*)) instr*)]
+             ;; The generator multiplied by a constant 0 or 1 is itself a constant.
+             (let ([constant (hashtable-ref constant-ht (car triv*) #f)])
+               (if (and constant (memv (cdr constant) '(0 1)))
+                   ;; The hashtable has the scalar field record.  Each record is created once so we
+                   ;; can `eq?` to find the curve whose field it is.
+                   (let ([curve
+                           (cdr (assert (find
+                                          (lambda (entry)
+                                            (eq? (foreign-curve-scalar-field (cdr entry)) (car constant)))
+                                          foreign-curve-alist)))])
+                     (load-foreign-curve-point curve (car var-name*) (eqv? (cdr constant) 0) instr*))
+                   (cons `(ec_mul_generator ,(car var-name*) ,(car triv*)) instr*)))]
             [(hashToCurve)
              (assert (= (length var-name*) 1))
              ;; The hash_to_curve gate takes no alignment but its inputs must be field values,
@@ -738,6 +737,143 @@
                 (zkir-instr*)
                 op**))))))
 
+    ;; ==== The foreign fields and curves ====
+    (define-record-type foreign-field
+      (nongenerative)
+      ;; `kind` is the string "Base" or "Scalar".
+      (fields curve-name kind modulus low-limb-bits high-limb-bits))
+
+    (define (foreign-field->compact-type-name f)
+      (format "~a~a" (foreign-field-curve-name f) (foreign-field-kind f)))
+    (define (foreign-field->zkir-type-name f)
+      (format "~a<~a>" (foreign-field-kind f) (foreign-field-curve-name f)))
+
+    (define-record-type foreign-curve
+      (nongenerative)
+      ;; `generator` is the pair `(x . y)` of affine coordinates.
+      (fields name base-field scalar-field edwards? generator))
+
+    (define (foreign-curve->compact-type-name c)
+      (format "~aPoint" (foreign-curve-name c)))
+    (define (foreign-curve->zkir-type-name c)
+      (format "Point<~a>" (foreign-curve-name c)))
+
+    (module (foreign-field-alist foreign-curve-alist)
+      (define foreign-curves
+        (let ([make-curve
+                (lambda (name base-max scalar-max scalar-low-limb-bits scalar-high-limb-bits
+                          edwards?
+                          generator)
+                  (let ([base (make-foreign-field name "Base" (1+ (base-max)) 192 64)]
+                        [scalar (make-foreign-field name "Scalar" (1+ (scalar-max))
+                                  scalar-low-limb-bits scalar-high-limb-bits)])
+                    (make-foreign-curve name base scalar edwards? generator)))])
+          (list
+            (make-curve "Secp256k1" max-secp256k1-base max-secp256k1-scalar 192 64 #f
+              (cons
+                #x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
+                #x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8))
+            (make-curve "Secp256r1" max-secp256r1-base max-secp256r1-scalar 192 64 #f
+              (cons
+                #x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296
+                #x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5))
+            (make-curve "Curve25519" max-curve25519-base max-curve25519-scalar 204 51 #t
+              (cons
+                #x216936d3cd6e53fec0a4e231fdd6dc5c692cc7609525a7b2c9562d608f25d51a
+                #x6666666666666666666666666666666666666666666666666666666666666658)))))
+
+      (define foreign-field-alist
+        (fold-right (lambda (c alist)
+                      (let ([base (foreign-curve-base-field c)]
+                            [scalar (foreign-curve-scalar-field c)])
+                        (cons*
+                          (cons (foreign-field->compact-type-name base) base)
+                          (cons (foreign-field->compact-type-name scalar) scalar)
+                          alist)))
+          '() foreign-curves))
+
+      (define foreign-curve-alist
+        (map (lambda (c) (cons (foreign-curve->compact-type-name c) c)) foreign-curves)))
+
+    (define field-type->foreign-field
+      (let ([lookup (lambda (name) (cdr (assert (assoc name foreign-field-alist))))])
+        (lambda (ftype)
+          (strict-nanopass-case (Lflattened Field-Type) ftype
+            [(field-native) #f]
+            [(field-base ,ctype)
+             (strict-nanopass-case (Lflattened Curve-Type) ctype
+               [(curve-curve25519) (lookup "Curve25519Base")]
+               [(curve-jubjub) (assert cannot-happen)]
+               [(curve-secp256k1) (lookup "Secp256k1Base")]
+               [(curve-secp256r1) (lookup "Secp256r1Base")])]
+            [(field-scalar ,ctype)
+             (strict-nanopass-case (Lflattened Curve-Type) ctype
+               [(curve-curve25519) (lookup "Curve25519Scalar")]
+               [(curve-jubjub) #f]
+               [(curve-secp256k1) (lookup "Secp256k1Scalar")]
+               [(curve-secp256r1) (lookup "Secp256r1Scalar")])]))))
+
+    ;; The ledger alignment of a foreign field value's encoding, low limb first.
+    (define foreign-field-alignment
+      (let ([bytes (lambda (bits) (quotient (+ bits 7) 8))])
+        (lambda (field)
+          (with-output-language (Lflattened Alignment)
+            (list
+              `(abytes ,(bytes (foreign-field-low-limb-bits field)))
+              `(abytes ,(bytes (foreign-field-high-limb-bits field))))))))
+
+    ;; The ledger alignment of a foreign curve point's encoding.  A Weierstrass point is encoded
+    ;; as its coordinates and an identity flag, but an Edwards point as its coordinates alone.
+    (define (foreign-curve-alignment curve)
+      (let ([coordinate (foreign-field-alignment (foreign-curve-base-field curve))])
+        (append
+          coordinate
+          coordinate
+          (if (foreign-curve-edwards? curve)
+              '()
+              (with-output-language (Lflattened Alignment) (list `(afield)))))))
+
+    ;; ==== Constants of the foreign fields and curves ====
+    ;; A ZKIR immediate is a native field value, therefore a constant of a foreign field or curve
+    ;; is loaded with `load_constant`, which takes the encoding of the value.
+
+    ;; ZKIR encodes a foreign field value `x` as the low and high limbs of `x - 1`.
+    (define (encode-foreign-field field x)
+      (let-values ([(high low)
+                    (div-and-mod (modulo (1- x) (foreign-field-modulus field))
+                                 (expt 2 (foreign-field-low-limb-bits field)))])
+        (list low high)))
+
+    ;; Accumulate an instruction that loads the foreign field constant `x` reduced modulo the field
+    ;; order.
+    (define (load-foreign-field field var-name x instr*)
+      (let ([x (modulo x (foreign-field-modulus field))])
+        ;; Put the canonical (reduced) value in the hashtable.
+        (hashtable-set! constant-ht var-name (cons field x))
+        (with-output-language (Lzkir Instruction)
+          (cons `(load_constant ,(foreign-field->zkir-type-name field) ,var-name
+                   ,(encode-foreign-field field x) ...)
+            instr*))))
+
+    ;; Accumulate an instruction that loads the identity of a foreign curve, or its generator.
+    ;; The identity of a Weierstrass curve is encoded at (0, 0) with its flag set, but the
+    ;; identity of an Edwards curve is the point (0, 1).
+    (define (load-foreign-curve-point curve var-name identity? instr*)
+      (let* ([edwards? (foreign-curve-edwards? curve)]
+             [coordinates (if identity?
+                              (cons 0 (if edwards? 1 0))
+                              (foreign-curve-generator curve))]
+             [base (foreign-curve-base-field curve)])
+        (with-output-language (Lzkir Instruction)
+          (cons `(load_constant ,(foreign-curve->zkir-type-name curve) ,var-name
+                   ,(append (encode-foreign-field base (car coordinates))
+                            (encode-foreign-field base (cdr coordinates))
+                            (if edwards?
+                                '()
+                                (list (if identity? 1 0))))
+                   ...)
+            instr*))))
+
     ;; ==== Per-circuit state ====
     (define default-src)
 
@@ -1091,38 +1227,12 @@
        (assemble test '() '() '() '() src '() env vm-code instr*))]
     [(= ,test (,var-name) (default ,zkir-type))
      (with-output-language (Lzkir Instruction)
-       ;; Emit instructions for a default value for a 32-byte field, by casting
-       ;; a literal (Scalar<BLS12-381>) field 0 to Bytes<32> and then casting
-       ;; that to the target field type.
-       (define (emit-field-default zkir-type var instr*)
-         (let* ([tmp (make-temp-id default-src 'tmp)])
-           (cons*
-               `(from_bytes ,zkir-type ,var ,tmp)
-               `(to_bytes ,tmp 0)
-               instr*)))
-       (case zkir-type
-         [("JubjubPoint") (cons `(from_coordinates ,var-name 0 1) instr*)]
-
-         [("Curve25519Base") (emit-field-default "Base<Curve25519>" var-name instr*)]
-         [("Curve25519Scalar") (emit-field-default "Scalar<Curve25519>" var-name instr*)]
-         [("Curve25519Point")
-          (let ([tmp (make-temp-id default-src 'tmp)])
-            (cons `(ec_mul_generator ,var-name ,tmp)
-              (emit-field-default "Scalar<Curve25519>" tmp instr*)))]
-
-         [("Secp256k1Base") (emit-field-default "Base<Secp256k1>" var-name instr*)]
-         [("Secp256k1Scalar") (emit-field-default "Scalar<Secp256k1>" var-name instr*)]
-         [("Secp256k1Point")
-          (let ([tmp (make-temp-id default-src 'tmp)])
-            (cons `(ec_mul_generator ,var-name ,tmp)
-              (emit-field-default "Scalar<Secp256k1>" tmp instr*)))]
-
-         [("Secp256r1Base") (emit-field-default "Base<Secp256r1>" var-name instr*)]
-         [("Secp256r1Scalar") (emit-field-default "Scalar<Secp256r1>" var-name instr*)]
-         [("Secp256r1Point")
-          (let ([tmp (make-temp-id default-src 'tmp)])
-            (cons `(ec_mul_generator ,var-name ,tmp)
-              (emit-field-default "Scalar<Secp256r1>" tmp instr*)))]
+       (cond
+         [(string=? zkir-type "JubjubPoint") (cons `(from_coordinates ,var-name 0 1) instr*)]
+         [(assoc zkir-type foreign-field-alist) =>
+          (lambda (entry) (load-foreign-field (cdr entry) var-name 0 instr*))]
+         [(assoc zkir-type foreign-curve-alist) =>
+          (lambda (entry) (load-foreign-curve-point (cdr entry) var-name #t instr*))]
          [else (assert cannot-happen)]))]
     [(= ,test (,var-name0 ,var-name1) (field->bytes ,src ,len ,ftype ,triv))
      (with-output-language (Lzkir Instruction)
@@ -1284,14 +1394,22 @@
            instr*)))]
     [(bytes->field ,src ,ftype ,len ,triv* ...)
      (with-output-language (Lzkir Instruction)
-       ;; Handle a Bytes<32> field.
+       ;; Handle a Bytes<32> field.  The bytes are little-endian in two chunks, the high one
+       ;; first, and `from_bytes` reduces them modulo the field order.
        (define (handle-bytes32-field)
          (assert (= (length triv*) 2))
-         (let ([tmp (make-temp-id src 'tmp)])
-           (cons*
-             `(from_bytes ,(field-type->string ftype) ,var-name ,tmp)
-             `(bytes_from_natives ,tmp 32 ,(cadr triv*) ,(car triv*))
-             instr*)))
+         (cond
+           [(and (andmap field? triv*) (field-type->foreign-field ftype)) =>
+            (lambda (field)
+              (load-foreign-field field var-name
+                (+ (cadr triv*) (* (car triv*) (expt 256 (field-bytes))))
+                instr*))]
+           [else
+             (let ([tmp (make-temp-id src 'tmp)])
+               (cons*
+                 `(from_bytes ,(field-type->string ftype) ,var-name ,tmp)
+                 `(bytes_from_natives ,tmp 32 ,(cadr triv*) ,(car triv*))
+                 instr*))]))
        (strict-nanopass-case (Lflattened Field-Type) ftype
          [(field-native)
           ;; TODO(kmillikin): This should respect test and be conditional in the ZKIR output.
