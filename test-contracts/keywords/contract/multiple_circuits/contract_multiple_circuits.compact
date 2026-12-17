@@ -13,29 +13,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import CompactStandardLibrary;
+contract Calculator { circuit get_square(x: Field): Field; circuit get_cube(x: Field): Field;}
 
-contract Leaf { circuit up(i: Uint<16>): [];}
+export ledger lastResult: Field;
 
-contract Branch { circuit visit(i: Uint<16>): [];}
-
-export ledger count: Counter;
-
-ledger leaf: Leaf;
-
-constructor(child: Leaf) {
-  leaf = disclose(child);
+export circuit get_square(i: Field): Field {
+  lastResult = disclose(i * i);
+  return lastResult;
 }
 
-export circuit up(i: Uint<16>): [] {
-  count.increment(disclose(i));
+export circuit get_cube(i: Field): Field {
+  lastResult = disclose(i * i * i);
+  return lastResult;
 }
 
-export circuit visit(i: Uint<16>): [] {
-  leaf.up(disclose(i));
-}
-
-export circuit contract_graph_disjoint_leaves(b: Branch, d: Branch): [] {
-  disclose(b).visit(1);
-  disclose(d).visit(2);
+export circuit contract_multiple_circuits(calc: Calculator, i: Field): [Field, Field] {
+  const target = disclose(calc);
+  const x = disclose(i);
+  return [target.get_square(x), target.get_cube(x)];
 }

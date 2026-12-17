@@ -29,43 +29,29 @@ export default defineRuntimeTest<typeof Contract>(
         const generated = await import('./.build/contract/index.js');
         const contract = new Contract({});
         const init = () => createConstructorContext(undefined, '0'.repeat(64));
-        const ref = (address: string) => ({
-            bytes: encodeContractAddress(address),
-        });
-        const A = 'aa'.repeat(32);
-        const B = 'bb'.repeat(32);
-        const C = 'cc'.repeat(32);
+        const address = 'aa'.repeat(32);
+        const peer = { bytes: encodeContractAddress(address) };
 
-        const unused = { bytes: new Uint8Array(32) };
-
-        // The caller knows B and C. Only C needs the address of A.
-        const caller = await contract.initialState(init(), unused);
-        const stateA = await contract.initialState(init(), unused);
-        const stateB = await contract.initialState(init(), unused);
-        const stateC = await contract.initialState(init(), ref(A));
+        const caller = await contract.initialState(init());
+        const calculator = await contract.initialState(init());
         const ctx = await createCrossContractContext(
             import.meta.url,
             generated,
-            'contract_graph_transitive',
+            'contract_multiple_circuits',
             caller,
-            {
-                [A]: stateA.currentContractState,
-                [B]: stateB.currentContractState,
-                [C]: stateC.currentContractState,
-            },
+            { [address]: calculator.currentContractState },
         );
-        const { context } = await contract.circuits.contract_graph_transitive(
-            ctx,
-            ref(B),
-            ref(C),
-        );
+        const { result, context } =
+            await contract.circuits.contract_multiple_circuits(ctx, peer, 7n);
 
-        // A nested call completes before its parent.
+        expect(result).toEqual([49n, 343n]);
         expect(
-            context.callProofDataTrace.map((call) => call.contractAddress),
-        ).toEqual([B, A, C, ctx.callContext.contractAddress]);
-        expect(generated.ledger(context.queryContexts[B].state).count).toBe(0n);
-        expect(generated.ledger(context.queryContexts[C].state).count).toBe(1n);
-        expect(generated.ledger(context.queryContexts[A].state).count).toBe(3n);
+            context.callProofDataTrace
+                .filter((call) => call.contractAddress === address)
+                .map((call) => call.circuitId),
+        ).toEqual(['get_square', 'get_cube']);
+        expect(
+            generated.ledger(context.queryContexts[address].state).lastResult,
+        ).toBe(343n);
     },
 );
