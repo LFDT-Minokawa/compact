@@ -1,5 +1,5 @@
 // This file is part of Compact.
-// Copyright (C) 2025 Midnight Foundation
+// Copyright (C) 2026 Midnight Foundation
 // SPDX-License-Identifier: Apache-2.0
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,16 +15,24 @@
 
 import CompactStandardLibrary;
 
-export ledger c: Counter;
+contract Calculator { circuit get_square(x: Field): Field; circuit get_cube(x: Field): Field;}
+
+ledger square: Map<Field, Field>;
 
 constructor() {
-    c.increment(1);
+  for (const i of 0..101) square.insert(i as Field, (i * i) as Field);
 }
 
-export circuit up(i: Uint<16>): [] {
-    return c.increment(disclose(i));
+export circuit get_square(i: Field): Field {
+  return square.lookup(disclose(i));
 }
 
-export circuit down(i: Uint<16>): [] {
-    return c.decrement(disclose(i));
+export circuit get_cube(i: Field): Field {
+  return square.lookup(disclose(i)) * i;
+}
+
+export circuit contract_direct(calc: Calculator, i: Field): [Field, Field] {
+  const target = disclose(calc);
+  const x = disclose(i);
+  return [target.get_square(x), target.get_cube(x)];
 }

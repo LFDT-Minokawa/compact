@@ -18,8 +18,6 @@ import fs from 'fs';
 import path from 'path';
 import { isRelease } from './test-utils';
 import { execa, Result } from 'execa';
-import { expectCompilerResult } from './result-assertions';
-import { expectFiles } from './files-assertions';
 import { Compilation, CompilationPaths } from './types';
 
 export enum Arguments {
@@ -92,10 +90,6 @@ export async function getLanguageVersion(): Promise<string> {
     return result.stdout.trim();
 }
 
-export function withContractPath(compilation: Compilation, contractPath: string): Compilation {
-    return { ...compilation, contractPath };
-}
-
 function compiledPaths(args: string[], cwd: string | undefined): CompilationPaths {
     // filter out flags
     const values = args.filter((argument) => !argument.startsWith('-'));
@@ -119,23 +113,6 @@ export async function compile(args: string[], folderPath?: string): Promise<Comp
     });
 
     return { ...result, ...compiledPaths(args, cwd) };
-}
-
-export function compileWithContractName(contractName: string, contractsDir: string): Promise<Compilation> {
-    return compile([Arguments.SKIP_ZK, `${contractsDir}${contractName}.compact`, `${contractsDir}${contractName}`]);
-}
-
-export function compileWithContractPath(path: string, outputDirName: string, contractsDir: string): Promise<Compilation> {
-    return compile([Arguments.VSCODE, Arguments.SKIP_ZK, `${path}`, `${contractsDir}${outputDirName}`]);
-}
-
-export async function compileQueue(contractsDir: string, contractNames: string[]): Promise<void> {
-    for (const contractName of contractNames) {
-        const compilation = await compileWithContractName(contractName, contractsDir);
-
-        expectCompilerResult(compilation).toCompileWithoutErrors();
-        expectFiles(compilation).thatGeneratedJSCodeIsValid();
-    }
 }
 
 export function format(args: string[]): Promise<Result> {
