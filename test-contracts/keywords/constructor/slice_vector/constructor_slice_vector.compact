@@ -1,0 +1,30 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger rows: Vector<2, Vector<4, Field>>;
+
+export ledger cells: Vector<2, Field>;
+
+export ledger ending: Vector<3, Field>;
+
+// In-bounds slices of vector parameters work in a constructor: of a nested vector,
+// of one of its elements, and up to the last element (PM-20295).
+constructor(vara: Vector<10, Field>, v: Vector<4, Vector<4, Field>>) {
+  rows = disclose(slice<2>(v, 1));
+  cells = disclose(slice<2>(v[0], 1));
+  ending = disclose(slice<3>(vara, 7));
+}

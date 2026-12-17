@@ -21,7 +21,9 @@ new type N1 = Field;
 
 new type N2 = N1;
 
+type A1 = N1;
+
 // Aliases and new types can be defined in terms of other aliases and new types.
-export circuit type_chained(a: F2, b: N2): [F1, Field] {
-  return [a, b as N1 as Field];
+export circuit type_chained(a: F2, b: N2, c: A1): [F1, Field, N1] {
+  return [a, b as N1 as Field, c];
 }
