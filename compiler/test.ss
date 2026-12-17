@@ -19343,7 +19343,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 10" "no compatible function named ~a is in scope at this call~@[~a~]~@[~a~]~@[~a~]" (jubjubSchnorrVerify #f "\n    one function is incompatible with the supplied argument types\n      supplied argument types:\n        (Vector<2, Field>, struct JubjubSchnorrSignature<announcement: JubjubPoint, response: Field>, Bytes<32>)\n      declared argument types for function at <standard library>:\n        (Vector<2, Field>, struct JubjubSchnorrSignature<announcement: JubjubPoint, response: Field>, JubjubPoint)" #f)))
+      irritants: '("testfile.compact line 3 char 10" "no compatible function named ~a is in scope at this call~@[~a~]~@[~a~]~@[~a~]" (jubjubSchnorrVerify #f "\n    one function is incompatible with the supplied argument types\n      supplied argument types:\n        (Vector<2, Field>, struct JubjubSchnorrSignature<announcement: JubjubPoint, response: JubjubScalar>, Bytes<32>)\n      declared argument types for function at <standard library>:\n        (Vector<2, Field>, struct JubjubSchnorrSignature<announcement: JubjubPoint, response: JubjubScalar>, JubjubPoint)" #f)))
     )
 
   (test
@@ -90056,9 +90056,9 @@ groups than for single tests.
       "  c5s = default<Curve25519Scalar>; c5b = default<Curve25519Base>; c5p = default<Curve25519Point>;"
       "}"
       "export circuit ones(): [] {"
-      "  k1s = (1 as Field as Bytes<32>) as Secp256k1Scalar; k1b = (1 as Field as Bytes<32>) as Secp256k1Base;"
-      "  r1s = (1 as Field as Bytes<32>) as Secp256r1Scalar; r1b = (1 as Field as Bytes<32>) as Secp256r1Base;"
-      "  c5s = (1 as Field as Bytes<32>) as Curve25519Scalar; c5b = (1 as Field as Bytes<32>) as Curve25519Base;"
+      "  k1s = 1 as Bytes<32> as Secp256k1Scalar; k1b = 1 as Bytes<32> as Secp256k1Base;"
+      "  r1s = 1 as Bytes<32> as Secp256r1Scalar; r1b = 1 as Bytes<32> as Secp256r1Base;"
+      "  c5s = 1 as Bytes<32> as Curve25519Scalar; c5b = 1 as Bytes<32> as Curve25519Base;"
       "}"
       "// 2^256 - 1 exceeds every one of these field orders, therefore each cast reduces it."
       "circuit ones32(): Bytes<32> {"
@@ -90075,13 +90075,13 @@ groups than for single tests.
       "  c5p = ecMulGenerator(default<Curve25519Scalar>);"
       "}"
       "export circuit generators(): [] {"
-      "  k1p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256k1Scalar);"
-      "  r1p = ecMulGenerator((1 as Field as Bytes<32>) as Secp256r1Scalar);"
-      "  c5p = ecMulGenerator((1 as Field as Bytes<32>) as Curve25519Scalar);"
+      "  k1p = ecMulGenerator(1 as Bytes<32> as Secp256k1Scalar);"
+      "  r1p = ecMulGenerator(1 as Bytes<32> as Secp256r1Scalar);"
+      "  c5p = ecMulGenerator(1 as Bytes<32> as Curve25519Scalar);"
       "}"
       "// A sum of constants is not itself a constant that the compiler loads."
       "export circuit doubled(): [] {"
-      "  const one = (1 as Field as Bytes<32>) as Secp256k1Scalar;"
+      "  const one = (1 as Bytes<32>) as Secp256k1Scalar;"
       "  k1p = ecMulGenerator(one + one);"
       "}"
       )
