@@ -32,6 +32,9 @@ export default defineConfig({
             '@test/serialization': fileURLToPath(
                 new URL('./support/serialization/index.ts', import.meta.url),
             ),
+            '@test/zkir': fileURLToPath(
+                new URL('./support/zkir.ts', import.meta.url),
+            ),
         },
     },
     test: {
