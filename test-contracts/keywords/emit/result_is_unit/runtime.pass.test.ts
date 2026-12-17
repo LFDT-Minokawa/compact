@@ -23,13 +23,14 @@ export default defineRuntimeTest<typeof Contract>(
     async (Contract) => {
         const { contract, ctx } = await createTestContract(Contract);
 
-        const returned = await contract.circuits.returned(ctx);
+        const returned = await contract.circuits.emit_result_is_unit(ctx);
         expect(returned.result).toEqual([]);
         expect(returned.context.events.map((e) => e.eventType)).toEqual([
             'paused',
         ]);
 
-        const inTuple = await contract.circuits.in_tuple(ctx);
+        const inTuple =
+            await contract.circuits.emit_result_is_unit_in_tuple(ctx);
         expect(inTuple.result).toEqual([[], 1n]);
         expect(inTuple.context.events.map((e) => e.eventType)).toEqual([
             'paused',

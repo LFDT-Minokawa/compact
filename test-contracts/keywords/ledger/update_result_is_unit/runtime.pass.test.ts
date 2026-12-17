@@ -35,51 +35,73 @@ export default defineRuntimeTest<typeof Contract>(
             expect(state.field).toBe(field);
         };
 
-        const returned = await circuits.returned(ctx);
+        const returned = await circuits.ledger_update_result_is_unit(ctx);
         expect(returned.result).toEqual([]);
         expectLedger(returned.context, 1n);
 
-        const bound = await circuits.bound(ctx);
+        const bound = await circuits.ledger_update_result_is_unit_bound(ctx);
         expect(bound.result).toEqual([]);
         expectLedger(bound.context, 0n, 5n);
 
-        const compound = await circuits.compound(ctx);
+        const compound =
+            await circuits.ledger_update_result_is_unit_compound(ctx);
         expect(compound.result).toEqual([]);
         expectLedger(compound.context, 1n);
 
-        const removed = await circuits.removed(ctx);
+        const removed =
+            await circuits.ledger_update_result_is_unit_removed(ctx);
         expect(removed.result).toEqual([]);
         expectLedger(removed.context, 0n);
 
-        const inTuple = await circuits.in_tuple(ctx);
+        const inTuple =
+            await circuits.ledger_update_result_is_unit_in_tuple(ctx);
         expect(inTuple.result).toEqual([[], 1n]);
         expectLedger(inTuple.context, 1n);
 
-        const taken = await circuits.in_conditional(ctx, true);
+        const taken =
+            await circuits.ledger_update_result_is_unit_in_conditional(
+                ctx,
+                true,
+            );
         expect(taken.result).toEqual([]);
         expectLedger(taken.context, 1n);
 
-        const notTaken = await circuits.in_conditional(ctx, false);
+        const notTaken =
+            await circuits.ledger_update_result_is_unit_in_conditional(
+                ctx,
+                false,
+            );
         expect(notTaken.result).toEqual([]);
         expectLedger(notTaken.context, 0n);
 
-        const ifTaken = await circuits.in_if_statement(ctx, true);
+        const ifTaken =
+            await circuits.ledger_update_result_is_unit_in_if_statement(
+                ctx,
+                true,
+            );
         expect(ifTaken.result).toEqual([]);
         expectLedger(ifTaken.context, 1n);
 
-        const ifNotTaken = await circuits.in_if_statement(ctx, false);
+        const ifNotTaken =
+            await circuits.ledger_update_result_is_unit_in_if_statement(
+                ctx,
+                false,
+            );
         expect(ifNotTaken.result).toEqual([]);
         expectLedger(ifNotTaken.context, 0n);
 
-        const inComma = await circuits.in_comma(ctx);
+        const inComma =
+            await circuits.ledger_update_result_is_unit_in_comma(ctx);
         expect(inComma.result).toEqual([[], 1n]);
         expectLedger(inComma.context, 2n);
 
-        const inLambda = await circuits.in_lambda(ctx);
+        const inLambda =
+            await circuits.ledger_update_result_is_unit_in_lambda(ctx);
         expect(inLambda.result).toEqual([[], []]);
         expectLedger(inLambda.context, 3n);
 
-        const statement = await circuits.statement(ctx);
+        const statement =
+            await circuits.ledger_update_result_is_unit_statement(ctx);
         expect(statement.result).toEqual([]);
         expectLedger(statement.context, 1n);
     },

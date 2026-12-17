@@ -15,10 +15,10 @@
 
 import CompactStandardLibrary;
 
-export circuit returned(): [] {
+export circuit emit_result_is_unit(): [] {
   return emit(Paused {});
 }
 
-export circuit in_tuple(): [[], Field] {
+export circuit emit_result_is_unit_in_tuple(): [[], Field] {
   return [emit(Paused {}), 1 as Field];
 }
