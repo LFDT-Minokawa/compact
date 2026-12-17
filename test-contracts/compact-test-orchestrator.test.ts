@@ -414,7 +414,6 @@ async function compileFixtureUncached(
             fixture.contractPath,
             fixture.outputDir,
             fixture.compileDefinition.options.compilerArgs ?? [],
-            fixture.compileDefinition.options.precompile,
         );
 
         return {

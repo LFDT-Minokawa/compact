@@ -58,7 +58,6 @@ export type ExpectedCompileError =
 
 export type CompileTestOptions = {
     compilerArgs?: string[];
-    precompile?: Record<string, URL>;
     expectedError?: ExpectedCompileError;
 };
 

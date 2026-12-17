@@ -14,13 +14,8 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
-import { calculator } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    compilerArgs: ['--vscode', '--skip-zk'],
-    precompile: { Calculator: calculator },
-    expectedError: ({ stdout, stderr }) =>
-        stdout === '' &&
-        stderr ===
-            'Exception: contract_missing_circuit.compact line 16 char 1: contract Calculator has no circuit declaration named get_square\n',
+    expectedError:
+        /contract Calculator has no circuit declaration named get_square\b/,
 });

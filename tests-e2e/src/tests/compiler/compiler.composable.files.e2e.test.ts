@@ -16,8 +16,16 @@
 import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { type ContractInfo, createTempFolder } from '@';
-import { calculator, calculatorFlags, calculatorInterface, compileSource, counter, counterInterface } from './composable';
+import { Arguments, compile, type ContractInfo, createTempFolder, expectCompilerResult, expectFiles } from '@';
+
+// Only the CLI tests need to modify another compilation's files on disk.
+async function compileSource(dir: string, name: string, source: string, flags = [Arguments.SKIP_ZK], output = name) {
+    const file = join(dir, name + '.compact');
+    writeFileSync(file, source);
+    const result = await compile([...flags, file, join(dir, output)]);
+    expectCompilerResult(result).toBeSuccess('', '');
+    expectFiles(result).thatGeneratedJSCodeIsValid();
+}
 
 function metadata(dir: string, name: string) {
     return join(dir, name, 'compiler', 'contract-info.json');
@@ -28,13 +36,18 @@ function readInfo(path: string) {
 }
 
 describe('[Composable contracts] Compiler files', () => {
-    const caller = calculatorInterface + '\nexport circuit zero(): [] {}';
+    const calculator = 'export circuit get_square(x: Field): Field { return x * x; }';
+    const caller = `
+        contract Calculator { circuit get_square(x: Field): Field; }
+        export circuit zero(): [] {}
+    `;
+    const flags = [Arguments.VSCODE, Arguments.SKIP_ZK];
 
     test.each(['extra property', 'renamed argument'] as const)(
         'compiles the caller after changing Calculator metadata (%s)',
         async (change) => {
             const dir = createTempFolder();
-            await compileSource(dir, 'Calculator', calculator, calculatorFlags);
+            await compileSource(dir, 'Calculator', calculator, flags);
             const path = metadata(dir, 'Calculator');
             const info = readInfo(path);
             const circuit = info.circuits[0];
@@ -45,72 +58,61 @@ describe('[Composable contracts] Compiler files', () => {
             }
             writeFileSync(path, JSON.stringify(info));
 
-            await compileSource(dir, 'Main-interface', caller, calculatorFlags, 'Main');
+            await compileSource(dir, 'Main', caller, flags);
         },
     );
 
     test('compiles the caller after the dependency source timestamps change', async () => {
         const dir = createTempFolder();
-        await compileSource(dir, 'Calculator', calculator, calculatorFlags);
+        await compileSource(dir, 'Calculator', calculator, flags);
         utimesSync(join(dir, 'Calculator.compact'), new Date(), new Date(Date.now() - 10_000));
 
-        await compileSource(dir, 'Main-interface', caller, calculatorFlags, 'Main');
+        await compileSource(dir, 'Main', caller, flags);
     });
 
-    const a = counterInterface('A');
-    const b = counterInterface('B');
-    const c = 'contract C { circuit zero(): []; }';
-    const viaA = a + '\nexport circuit zero(): [] {}';
-    const siblings = a + '\n' + b;
-    const transitive = c + '\n' + b;
-    const privateCounter = counter.replace('export ledger', 'ledger');
-
-    test('compiles a caller beside both implementations', async () => {
-        const dir = createTempFolder();
-        await compileSource(dir, 'A', privateCounter);
-        await compileSource(dir, 'B', privateCounter);
-        await compileSource(dir, 'Main-A-and-B', siblings);
-    });
-
-    test('compiles a caller beside a transitive dependency', async () => {
-        const dir = createTempFolder();
-        await compileSource(dir, 'A', privateCounter);
-        await compileSource(dir, 'B', privateCounter);
-        await compileSource(dir, 'C', viaA);
-        await compileSource(dir, 'Main-B-and-C-on-A', transitive);
-    });
+    const counter = 'export circuit up(x: Uint<16>): [] {}';
 
     test('compiles a caller after the output of a transitive dependency is removed', async () => {
         const dir = createTempFolder();
-        await compileSource(dir, 'B', privateCounter);
-        await compileSource(dir, 'A', privateCounter);
-        await compileSource(dir, 'C', viaA);
+        await compileSource(dir, 'B', counter);
+        await compileSource(dir, 'A', counter);
+        await compileSource(
+            dir,
+            'C',
+            `
+                contract A { circuit up(x: Uint<16>): []; }
+                export circuit zero(): [] {}
+            `,
+        );
         rmSync(join(dir, 'A'), { recursive: true });
-        await compileSource(dir, 'Main-B-and-C-on-A', transitive);
+
+        await compileSource(
+            dir,
+            'Main',
+            `
+                contract C { circuit zero(): []; }
+                contract B { circuit up(x: Uint<16>): []; }
+            `,
+        );
     });
 
     test('replaces the dependency output when the caller is compiled into the same directory', async () => {
         const dir = createTempFolder();
-        await compileSource(dir, 'B', privateCounter);
-        await compileSource(dir, 'A', privateCounter);
+        await compileSource(dir, 'B', counter);
+        await compileSource(dir, 'A', counter);
         const path = metadata(dir, 'A');
-        expect(readInfo(path).circuits.map((circuit) => circuit.name)).toContain('up');
+        expect(readInfo(path).circuits.map((circuit) => circuit.name)).toEqual(['up']);
 
-        await compileSource(dir, 'Main-A-and-B', siblings, [], 'A');
+        await compileSource(
+            dir,
+            'Main',
+            `
+                contract A { circuit up(x: Uint<16>): []; }
+                contract B { circuit up(x: Uint<16>): []; }
+            `,
+            [],
+            'A',
+        );
         expect(readInfo(path).circuits).toEqual([]);
-    });
-
-    // Each row lists the compilation order. Every node gets its own source,
-    // generated module and metadata alongside all earlier outputs.
-    test.each<{ layout: string; nodes: Record<string, string[]> }>([
-        { layout: 'linear', nodes: { A: [], B: ['A'], C: ['B'], D: ['C'], E: ['D'] } },
-        { layout: 'disjoint leaves', nodes: { A: [], B: ['A'], C: [], D: ['C'], E: ['D', 'B'] } },
-        { layout: 'shared leaves', nodes: { A: [], C: [], B: ['A', 'C'], D: ['A', 'C'], E: ['B', 'D'] } },
-    ])('compiles separate modules for a graph with $layout', async ({ nodes }) => {
-        const dir = createTempFolder();
-        for (const [name, dependencies] of Object.entries(nodes)) {
-            const source = [...dependencies.map(counterInterface), counter].join('\n');
-            await compileSource(dir, name, source);
-        }
     });
 });

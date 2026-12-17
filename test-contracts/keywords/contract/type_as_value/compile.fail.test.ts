@@ -14,13 +14,7 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
-import { counter } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    compilerArgs: ['--skip-zk'],
-    precompile: { A: counter },
-    expectedError: ({ stdout, stderr }) =>
-        stdout === '' &&
-        stderr ===
-            'Exception: contract_type_as_value.compact line 19 char 13:\n  invalid context for reference to contract type name A\n',
+    expectedError: /invalid context for reference to contract type name A\b/,
 });

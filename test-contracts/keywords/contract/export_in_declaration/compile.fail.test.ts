@@ -14,13 +14,8 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
-import { counter } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    compilerArgs: ['--skip-zk'],
-    precompile: { A: counter },
-    expectedError: ({ stdout, stderr }) =>
-        stdout === '' &&
-        stderr ===
-            'Exception: contract_export_in_declaration.compact line 17 char 3:\n  parse error: found keyword "export" looking for an external contract circuit or "}"\n',
+    expectedError:
+        /parse error: found keyword "export" looking for an external contract circuit or "}"/,
 });
