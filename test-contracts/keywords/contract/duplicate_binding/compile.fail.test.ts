@@ -13,9 +13,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { defineCompileTest } from '@test/compact-test';
+import {
+    defineCompileTest,
+    matchesExpectedDiagnostic,
+} from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError:
-        /line 20 char 1:\s+another binding found for AB in the same scope at line 16 char 1/,
+    expectedError: matchesExpectedDiagnostic,
 });

@@ -13,8 +13,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-constructor() {
-  contract AB {
-    circuit up(x: Uint<16>): [];
+// Create module with contract type declarations and export it as ledger variable
+
+import CompactStandardLibrary;
+
+module Gregory {
+
+  contract A {
+      circuit up(x: Uint<16>): [];
+      circuit down(x: Uint<16>): [];
   }
 }
+
+import Gregory prefix $;
+export ledger contractA: $A;

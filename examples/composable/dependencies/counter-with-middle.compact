@@ -13,4 +13,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-export ledger counter: A;
+// Contract A implementation - with three simple circuits
+
+import CompactStandardLibrary;
+
+export ledger c: Counter;
+
+constructor() {
+    c.increment(1);
+}
+
+export circuit up(i: Uint<16>): [] {
+    return c.increment(disclose(i));
+}
+
+export circuit down(i: Uint<16>): [] {
+    return c.decrement(disclose(i));
+}
+
+export circuit middle(i: Uint<16>): [] {
+    return c.increment(disclose(i));
+}

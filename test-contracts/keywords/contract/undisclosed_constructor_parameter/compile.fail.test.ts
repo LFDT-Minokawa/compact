@@ -13,10 +13,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { defineCompileTest } from '@test/compact-test';
+import {
+    defineCompileTest,
+    matchesExpectedDiagnostic,
+} from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
     compilerArgs: ['--vscode'],
-    expectedError:
-        /line 24 char 8: potential witness-value disclosure must be declared but is not: .*the value of parameter c of the constructor at line 23 char 13; nature of the disclosure: ledger operation might disclose the witness value/,
+    expectedError: matchesExpectedDiagnostic,
 });

@@ -13,13 +13,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-contract Calculator {
-  circuit get_square(x: Field): Field;
-  circuit get_cube(x: Field): Field;
+// Call contract A circuits from within Vector in constructor
+
+import CompactStandardLibrary;
+
+contract A {
+  circuit up(x: Uint<16>): [];
+  circuit down(x: Uint<16>): [];
 }
 
-export ledger calc: Calculator;
-
-circuit calculate_square(i: Field): Field {
-  return calc.get_square(i);
+constructor() {
+  const a: Vector<5, A> = default<Vector<5, A>>;
+  a[1].up(1);
 }

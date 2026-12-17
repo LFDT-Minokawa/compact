@@ -13,10 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-contract Calculator {
-  circuit get_cube(x: Field): Field;
-}
+// Use contract A, without contract A type declarations
 
-circuit calculate_square(calc: Calculator, i: Field): Field {
-  return calc.get_square(i);
-}
+import CompactStandardLibrary;
+
+export ledger contractA: A;

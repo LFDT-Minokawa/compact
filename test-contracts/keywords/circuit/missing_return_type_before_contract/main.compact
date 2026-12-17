@@ -13,12 +13,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-module Counters {
-  contract A {
-    circuit up(x: Uint<16>): [];
+// The parser must first diagnose the missing circuit return type.
+
+import CompactStandardLibrary;
+
+export circuit alejandro() {
+
+  contract AB {
+      circuit up(x: Uint<16>): [];
+      circuit down(x: Uint<16>): [];
   }
 }
-
-import Counters prefix $;
-
-export ledger counter: $A;

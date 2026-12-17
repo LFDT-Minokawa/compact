@@ -13,9 +13,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { defineCompileTest } from '@test/compact-test';
+import {
+    defineCompileTest,
+    matchesExpectedDiagnostic,
+} from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError:
-        /line 17 char 3:\s+parse error: found keyword "contract" looking for a statement or "}"/,
+    expectedError: matchesExpectedDiagnostic,
 });

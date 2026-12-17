@@ -13,11 +13,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-contract Calculator {
-  circuit get_square(x: Field): Field;
-  circuit get_cube(x: Field): Field;
+// Assign contract A to variable in constructor
+
+import CompactStandardLibrary;
+
+contract A {
+  circuit up(x: Uint<16>): [];
+  circuit down(x: Uint<16>): [];
 }
 
-circuit calculate_square(calc: Calculator, i: Field): Field {
-  return calc.get_square(disclose(i));
+constructor() {
+  const a = A;
 }

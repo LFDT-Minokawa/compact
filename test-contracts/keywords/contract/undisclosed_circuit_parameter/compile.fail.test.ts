@@ -13,10 +13,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { defineCompileTest } from '@test/compact-test';
+import {
+    defineCompileTest,
+    matchesExpectedDiagnostic,
+} from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
     compilerArgs: ['--vscode'],
-    expectedError:
-        /line 22 char 14: potential witness-value disclosure must be declared but is not: witness value potentially disclosed: the value of parameter calc of exported circuit calculate_square at line 21 char 33; nature of the disclosure: contract call contract reference might disclose the witness value/,
+    expectedError: matchesExpectedDiagnostic,
 });

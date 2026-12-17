@@ -13,10 +13,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Use contract A as return value from witness
+
+import CompactStandardLibrary;
+
 contract A {
   circuit up(x: Uint<16>): [];
+  circuit down(x: Uint<16>): [];
 }
 
-constructor() {
-  const a = A;
-}
+witness bob(): A;

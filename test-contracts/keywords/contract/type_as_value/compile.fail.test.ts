@@ -13,9 +13,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { defineCompileTest } from '@test/compact-test';
+import {
+    defineCompileTest,
+    matchesExpectedDiagnostic,
+} from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError:
-        /line 21 char 13:\s+invalid context for reference to contract type name A/,
+    expectedError: matchesExpectedDiagnostic,
 });

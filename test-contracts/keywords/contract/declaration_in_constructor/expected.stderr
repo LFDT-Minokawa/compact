@@ -1,0 +1,2 @@
+Exception: main.compact line 22 char 3:
+  parse error: found keyword "contract" looking for a statement or "}"

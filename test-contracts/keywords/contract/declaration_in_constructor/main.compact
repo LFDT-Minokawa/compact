@@ -13,6 +13,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-contract A {
-  export ledger a: A;
+// Define contract AB in constructor
+
+import CompactStandardLibrary;
+
+constructor() {
+
+  contract AB {
+      circuit up(x: Uint<16>): [];
+      circuit down(x: Uint<16>): [];
+  }
 }
