@@ -1,2 +1,0 @@
-Exception: main.compact line 25 char 1:
-  constructor cannot call circuit up from external contract A but does so at line 27 char 7

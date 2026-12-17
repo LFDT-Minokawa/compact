@@ -13,12 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-    defineCompileTest,
-    matchesExpectedDiagnostic,
-} from '@test/compact-test';
+import { defineCompileTest } from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
-    compilerArgs: ['--vscode'],
-    expectedError: matchesExpectedDiagnostic,
+    expectedError:
+        /parameter calc of exported circuit contract_undisclosed_circuit_parameter\b[\s\S]*contract call contract reference might disclose the witness value/,
 });

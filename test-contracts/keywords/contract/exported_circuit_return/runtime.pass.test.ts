@@ -31,8 +31,9 @@ export default defineRuntimeTest<typeof Contract>(
             [calculator],
         );
 
-        expect((await contract.circuits.get_calc(ctx)).result).toEqual(
-            calculator,
-        );
+        expect(
+            (await contract.circuits.contract_exported_circuit_return(ctx))
+                .result,
+        ).toEqual(calculator);
     },
 );

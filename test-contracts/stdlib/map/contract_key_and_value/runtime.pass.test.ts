@@ -29,8 +29,12 @@ export default defineRuntimeTest<typeof Contract>(
         second.bytes[31] = 2;
         const peer = { bytes: new Uint8Array(32).fill(3) };
 
-        const write = await contract.circuits.setPeer(ctx, first, peer);
-        const { context } = await contract.circuits.setPeer(
+        const write = await contract.circuits.map_contract_key_and_value(
+            ctx,
+            first,
+            peer,
+        );
+        const { context } = await contract.circuits.map_contract_key_and_value(
             write.context,
             second,
             first,
@@ -41,7 +45,7 @@ export default defineRuntimeTest<typeof Contract>(
         expect(peers.lookup(second)).toEqual(first);
 
         const sameKey = { bytes: first.bytes.slice() };
-        const read = await contract.circuits.getPeer(context, sameKey);
+        const read = await contract.circuits.lookup(context, sameKey);
         expect(read.result).toEqual(peer);
     },
 );

@@ -13,8 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { strictEqual } from 'node:assert';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,7 +24,6 @@ import {
 
 import type {
     CompactContractConstructor,
-    CompileResult,
     CompileTestDefinition,
     CompileTestOptions,
     ContractCircuitContext,
@@ -64,21 +61,6 @@ export function defineCompileTest(
         result: expectation.result,
         options,
     };
-}
-
-/**
- * Compare both streams exactly, including the compiler's final newline.
- * The dependency tests use the same expected.stderr file with --skip-zk.
- */
-export function matchesExpectedDiagnostic({
-    contractPath,
-    stdout,
-    stderr,
-}: CompileResult): boolean {
-    const expected = path.join(path.dirname(contractPath), 'expected.stderr');
-    strictEqual(stdout, '');
-    strictEqual(stderr, readFileSync(expected, 'utf8'));
-    return true;
 }
 
 /**

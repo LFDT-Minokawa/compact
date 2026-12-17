@@ -1,2 +1,0 @@
-Exception: declaration_in_circuit.compact line 17 char 3:
-  parse error: found keyword "contract" looking for a statement or "}"

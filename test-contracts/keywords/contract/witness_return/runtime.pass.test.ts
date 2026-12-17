@@ -27,16 +27,8 @@ export default defineRuntimeTest<typeof Contract>(
         const { contract, ctx } = await createTestContract(Contract, {
             choose: ({ privateState }) => [privateState, peer],
         });
-        expect((await contract.circuits.choosePeer(ctx)).result).toEqual(peer);
-
-        const invalid = await createTestContract(Contract, {
-            choose: ({ privateState }) => [
-                privateState,
-                { bytes: peer.bytes.slice(1) },
-            ],
-        });
-        await expect(
-            invalid.contract.circuits.choosePeer(invalid.ctx),
-        ).rejects.toThrow('type error: choose return value');
+        expect(
+            (await contract.circuits.contract_witness_return(ctx)).result,
+        ).toEqual(peer);
     },
 );

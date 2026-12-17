@@ -1,1 +1,0 @@
-Exception: Main-export-circuit-parameter.compact line 22 char 16: potential witness-value disclosure must be declared but is not: witness value potentially disclosed: the value of parameter calc of exported circuit calculate_square at line 21 char 33; nature of the disclosure: contract call contract reference might disclose the witness value

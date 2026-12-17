@@ -81,12 +81,6 @@ export default defineCompileTest(import.meta.url, {
 });
 ```
 
-For an exact diagnostic, put the complete compiler message, including the
-final newline, in `expected.stderr` beside the source. Set `expectedError` to
-`matchesExpectedDiagnostic` from `@test/compact-test` to check stderr against
-that file and require empty stdout. The composable dependency tests reuse
-these sources and diagnostics with precompiled dependencies and `--skip-zk`.
-
 ## Runtime Tests
 
 Runtime tests statically import the generated contract path for their fixture

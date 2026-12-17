@@ -1,2 +1,0 @@
-Exception: main.compact line 21 char 3:
-  parse error: found keyword "export" looking for an external contract circuit or "}"

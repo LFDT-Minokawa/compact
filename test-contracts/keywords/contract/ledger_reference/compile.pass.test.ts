@@ -15,6 +15,4 @@
 
 import { defineCompileTest } from '@test/compact-test';
 
-export default defineCompileTest(import.meta.url, {
-    compilerArgs: ['--vscode'],
-});
+export default defineCompileTest(import.meta.url);

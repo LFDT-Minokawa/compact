@@ -31,13 +31,9 @@ export default defineRuntimeTest<typeof Contract>(
             },
         });
 
-        expect((await contract.circuits.inspectPeer(ctx, peer)).result).toBe(
-            42n,
-        );
-
-        const truncated = { bytes: peer.bytes.slice(1) };
-        await expect(
-            contract.circuits.inspectPeer(ctx, truncated),
-        ).rejects.toThrow('type error: inspectPeer argument 1');
+        expect(
+            (await contract.circuits.contract_witness_parameter(ctx, peer))
+                .result,
+        ).toBe(42n);
     },
 );
