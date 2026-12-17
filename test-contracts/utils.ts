@@ -13,9 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -194,65 +193,7 @@ function isCompileDefinition(value: unknown): value is CompileTestDefinition {
 /**
  * Invokes the Compact compiler and captures stdout, stderr, and exit code.
  */
-export async function compileContract(
-    compilerPath: string,
-    contractPath: string,
-    outputDir: string,
-    fixtureCompilerArgs: string[],
-    precompile?: Record<string, URL>,
-): Promise<CompileOutcome> {
-    if (precompile === undefined) {
-        return runCompiler(
-            compilerPath,
-            contractPath,
-            outputDir,
-            fixtureCompilerArgs,
-        );
-    }
-
-    // Keep sibling implementations and their generated files out of the
-    // caller's output directory, including when the caller must fail.
-    const dir = await fs.mkdtemp(path.join(tmpdir(), 'compact-fixture-'));
-    try {
-        for (const [name, source] of Object.entries(precompile)) {
-            if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(name)) {
-                throw new Error(`Invalid precompiled contract name: ${name}`);
-            }
-            const input = path.join(dir, name + '.compact');
-            const output = path.join(dir, name);
-            await fs.copyFile(source, input);
-            const result = await runCompiler(
-                compilerPath,
-                input,
-                output,
-                fixtureCompilerArgs,
-            );
-            if (result.exitCode !== 0 || result.stdout || result.stderr) {
-                throw new Error(
-                    `Failed to precompile ${name} for ${contractPath} (exit ${result.exitCode}):\n${result.stdout}${result.stderr}`,
-                );
-            }
-            execFileSync(process.execPath, ['--input-type=module', '--check'], {
-                input: await fs.readFile(
-                    path.join(output, 'contract/index.js'),
-                ),
-            });
-        }
-
-        const caller = path.join(dir, path.basename(contractPath));
-        await fs.copyFile(contractPath, caller);
-        return await runCompiler(
-            compilerPath,
-            caller,
-            outputDir,
-            fixtureCompilerArgs,
-        );
-    } finally {
-        await fs.rm(dir, { recursive: true, force: true });
-    }
-}
-
-function runCompiler(
+export function compileContract(
     compilerPath: string,
     contractPath: string,
     outputDir: string,

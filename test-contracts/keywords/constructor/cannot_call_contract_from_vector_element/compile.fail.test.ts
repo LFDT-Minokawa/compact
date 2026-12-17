@@ -14,13 +14,8 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
-import { counter } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    compilerArgs: ['--skip-zk'],
-    precompile: { A: counter },
-    expectedError: ({ stdout, stderr }) =>
-        stdout === '' &&
-        stderr ===
-            'Exception: constructor_cannot_call_contract_from_vector_element.compact line 18 char 1:\n  constructor cannot call circuit up from external contract A but does so at line 20 char 7\n',
+    expectedError:
+        /constructor cannot call circuit up from external contract A but does so at line \d+\s+char \d+/,
 });

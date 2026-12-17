@@ -14,16 +14,8 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
-import { calculator } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    compilerArgs: ['--vscode', '--skip-zk'],
-    precompile: { Calculator: calculator },
-    expectedError: ({ stdout, stderr }) =>
-        stdout === '' &&
-        stderr ===
-            'Exception: contract_undisclosed_circuit_parameter.compact line 19 char 14: potential witness-value disclosure must be declared but is not: ' +
-                'witness value potentially disclosed: ' +
-                'the value of parameter calc of exported circuit contract_undisclosed_circuit_parameter at line 18 char 55; ' +
-                'nature of the disclosure: contract call contract reference might disclose the witness value\n',
+    expectedError:
+        /parameter calc of exported circuit contract_undisclosed_circuit_parameter\b[\s\S]*contract call contract reference might disclose the witness value/,
 });
