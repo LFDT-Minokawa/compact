@@ -91164,6 +91164,65 @@ groups than for single tests.
         ))
     )
 
+  ; the value of a coin insertion is []
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger cell: QualifiedShieldedCoinInfo;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export ledger numbered: NumberedSet<QualifiedShieldedCoinInfo>;"
+      "export ledger keyed: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export ledger listed: List<QualifiedShieldedCoinInfo>;"
+      "export circuit in_cell(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return cell.writeCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_set(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return coins.insertCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_numbered_set(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return numbered.insertCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_map(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return keyed.insertCoin(1 as Field, disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_list(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return listed.pushFrontCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_tuple(c: ShieldedCoinInfo): [[], Field] {"
+      "  receiveShielded(disclose(c));"
+      "  return [coins.insertCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self())), 1 as Field];"
+      "}"
+      "export circuit not_received(c: ShieldedCoinInfo): [] {"
+      "  return coins.insertCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, undefined);"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  const q = { ...c, mt_index: 0n };"
+        "  const check = async (name: string, result: any, inserted: (L: any) => any, expected: any) => {"
+        "    const r = await C.circuits[name](Ctxt, c);"
+        "    expect(r.result).toEqual(result);"
+        "    expect(inserted(contractCode.ledger(r.context.callContext.currentQueryContext.state))).toEqual(expected);"
+        "  };"
+        "  await check('in_cell', [], (L) => L.cell, q);"
+        "  await check('in_set', [], (L) => L.coins.member(q), true);"
+        "  await check('in_numbered_set', [], (L) => L.numbered.member(q), true);"
+        "  await check('in_map', [], (L) => L.keyed.lookup(1n), q);"
+        "  await check('in_list', [], (L) => L.listed.head().value, q);"
+        "  await check('in_tuple', [[], 1n], (L) => L.coins.member(q), true);"
+        "  await expect(C.circuits.not_received(Ctxt, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
