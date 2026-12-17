@@ -48,7 +48,10 @@ Helpers that several fixtures share live under `support/`, outside the fixture
 tree, and are imported through a path alias. The crypto fixtures use
 `@test/crypto` (`support/crypto/`) for hex conversion, the known-answer test
 driver, the `Bytes<N>` width sweep, and the vendored Wycheproof and
-ethereum/tests vectors; see `support/crypto/README.md`. A new alias needs an
+ethereum/tests vectors; see `support/crypto/README.md`. The serialization
+fixture uses `@test/serialization` (`support/serialization/`) to read the
+conformance cases and turn their types and values into Compact source and JS
+values. A new alias needs an
 entry in both `vitest.config.ts` and the `paths` block of `tsconfig.json`.
 
 ## Compile Tests
