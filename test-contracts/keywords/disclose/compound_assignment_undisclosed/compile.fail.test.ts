@@ -17,5 +17,5 @@ import { defineCompileTest } from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
     expectedError:
-        /line 22 char 11:\s+potential witness-value disclosure must be declared but is not:[\s\S]*the value of parameter b[\s\S]*ledger operation might disclose the witness value[\s\S]*the right-hand side of \+= at/,
+        /line 22 char 11:\s+potential witness-value disclosure must be declared but is not:[\s\S]*the value of parameter b[\s\S]*ledger operation might disclose the witness value[\s\S]*the right-hand side of \+= at[\s\S]*line 23 char 11:\s+potential witness-value disclosure must be declared but is not:[\s\S]*the value of parameter b[\s\S]*ledger operation might disclose the witness value[\s\S]*the right-hand side of -= at/,
 });

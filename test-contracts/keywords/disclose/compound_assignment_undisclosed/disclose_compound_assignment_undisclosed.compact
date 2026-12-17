@@ -20,4 +20,5 @@ export ledger counter: Counter;
 // The right-hand side of a compound assignment to a ledger field must be disclosed.
 export circuit disclose_compound_assignment_undisclosed(b: Uint<16>): [] {
   counter += b;
+  counter -= b;
 }

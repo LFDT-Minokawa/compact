@@ -26,6 +26,14 @@ export default defineRuntimeTest<typeof Contract>(
         const { contract, ctx } = await createTestContract(Contract);
         const m = SECP256K1_BASE_MODULUS;
 
+        expect(
+            (await contract.circuits.secp256k1_base_add(ctx, 1n, 2n)).result,
+        ).toBe(3n);
+        // A sum of exactly m is 0.
+        expect(
+            (await contract.circuits.secp256k1_base_add(ctx, m - 1n, 1n))
+                .result,
+        ).toBe(0n);
         // Modulo m, (m - 1) + 2 is 1; modulo the BLS12-381 field it would not be.
         expect(
             (await contract.circuits.secp256k1_base_add(ctx, m - 1n, 2n))
