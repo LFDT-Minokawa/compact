@@ -14,7 +14,13 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
+import { counter } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError: /parse error: found "{" looking for ":"/,
+    compilerArgs: ['--skip-zk'],
+    precompile: { AB: counter },
+    expectedError: ({ stdout, stderr }) =>
+        stdout === '' &&
+        stderr ===
+            'Exception: circuit_missing_return_type.compact line 16 char 46:\n  parse error: found "{" looking for ":"\n',
 });

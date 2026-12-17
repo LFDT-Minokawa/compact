@@ -14,7 +14,13 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
+import { counter } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError: /another binding found for AB in the same scope/,
+    compilerArgs: ['--skip-zk'],
+    precompile: { AB: counter },
+    expectedError: ({ stdout, stderr }) =>
+        stdout === '' &&
+        stderr ===
+            'Exception: contract_duplicate_binding.compact line 18 char 1:\n  another binding found for AB in the same scope at line 16 char 1\n',
 });

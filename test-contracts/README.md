@@ -72,6 +72,12 @@ export default defineCompileTest(import.meta.url, {
 });
 ```
 
+To check how a caller compiles alongside an existing implementation, set
+`precompile` to a mapping from contract names to source URLs. For example,
+`precompile: { A: counter }` compiles the counter as `A.compact` in a fresh
+directory before compiling the caller there. Its output stays separate from
+the caller's. These checks use `--skip-zk` so both compilations should be silent.
+
 For compile-fail fixtures, include the diagnostic that proves the expected
 failure happened:
 

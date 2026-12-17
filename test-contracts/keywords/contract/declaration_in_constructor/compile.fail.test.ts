@@ -14,8 +14,13 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
+import { counter } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError:
-        /parse error: found keyword "contract" looking for a statement or "}"/,
+    compilerArgs: ['--skip-zk'],
+    precompile: { AB: counter },
+    expectedError: ({ stdout, stderr }) =>
+        stdout === '' &&
+        stderr ===
+            'Exception: contract_declaration_in_constructor.compact line 17 char 3:\n  parse error: found keyword "contract" looking for a statement or "}"\n',
 });

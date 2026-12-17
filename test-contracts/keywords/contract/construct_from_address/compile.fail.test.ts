@@ -14,8 +14,13 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
+import { calculator } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError:
-        /invalid context for reference to contract type name Calculator\b/,
+    compilerArgs: ['--vscode', '--skip-zk'],
+    precompile: { Calculator: calculator },
+    expectedError: ({ stdout, stderr }) =>
+        stdout === '' &&
+        stderr ===
+            'Exception: contract_construct_from_address.compact line 23 char 10: invalid context for reference to contract type name Calculator\n',
 });
