@@ -37,13 +37,6 @@ export enum Arguments {
     LINES_LENGTH = '--line-length',
 }
 
-type FailedContract = {
-    stderr: string;
-    stdout: string;
-    exitCode: number;
-    contract: string;
-};
-
 function getBinary(local: string, system: string): string {
     if (isRelease()) {
         logger.info(`Using system compiler: ${system}`);
@@ -128,17 +121,8 @@ export async function compile(args: string[], folderPath?: string): Promise<Comp
     return { ...result, ...compiledPaths(args, cwd) };
 }
 
-export function compileWithContractName(
-    contractName: string,
-    contractsDir: string,
-    formatErrors: boolean = false,
-): Promise<Compilation> {
-    const args = [Arguments.SKIP_ZK, contractsDir + `${contractName}.compact`, contractsDir + `${contractName}`];
-
-    if (formatErrors) {
-        args.unshift(Arguments.VSCODE);
-    }
-    return compile(args);
+export function compileWithContractName(contractName: string, contractsDir: string): Promise<Compilation> {
+    return compile([Arguments.SKIP_ZK, `${contractsDir}${contractName}.compact`, `${contractsDir}${contractName}`]);
 }
 
 export function compileWithContractPath(path: string, outputDirName: string, contractsDir: string): Promise<Compilation> {
@@ -151,30 +135,6 @@ export async function compileQueue(contractsDir: string, contractNames: string[]
 
         expectCompilerResult(compilation).toCompileWithoutErrors();
         expectFiles(compilation).thatGeneratedJSCodeIsValid();
-    }
-}
-
-export async function compileQueueWithFailures(
-    contractsDir: string,
-    contractNames: string[],
-    failed: FailedContract[],
-    formatErrors: boolean = false,
-): Promise<void> {
-    for (const contractName of contractNames) {
-        const match = failed.find((item) => item.contract === contractName);
-        if (match !== undefined) {
-            logger.info(`found failed contract: ${contractName}`);
-            const compilation = await compileWithContractName(contractName, contractsDir, formatErrors);
-
-            expectCompilerResult(compilation).toReturn(match.stderr, match.stdout, match.exitCode);
-            expectFiles(compilation).thatNoFilesAreGenerated();
-        } else {
-            logger.info(`performing default check: ${contractName}`);
-            const compilation = await compileWithContractName(contractName, contractsDir);
-
-            expectCompilerResult(compilation).toCompileWithoutErrors();
-            expectFiles(compilation).thatGeneratedJSCodeIsValid();
-        }
     }
 }
 
