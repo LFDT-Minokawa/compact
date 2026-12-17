@@ -16,12 +16,12 @@
         "@midnightntwrk/compact-runtime-v1": "link:./.compact-runtime"
     },
     "devDependencies": {
-        "@noble/curves": "^2.2.0",
-        "@noble/hashes": "^2.0.1",
-        "@types/node": "^25.5.0",
-        "prettier": "^3.8.2",
+        "@noble/curves": "^2.5.0",
+        "@noble/hashes": "^2.5.0",
+        "@types/node": "^26.6.12",
+        "prettier": "^3.10.2",
         "typescript": "^6.0.3",
-        "vitest": "^4.1.11"
+        "vitest": "^5.1.2"
     },
     "packageManager": "yarn@4.16.0+sha512.5374c94eb4ef6aa8188fb112f20c1aa6569f248d676c5e576e1fd2a1a4d8d87a96df65d9dfe1c2a0252cbe38bda46cf18d955005b81b43cc7607a5c9d56fd2b6"
 }
