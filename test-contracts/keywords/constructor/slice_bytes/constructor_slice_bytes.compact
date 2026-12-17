@@ -1,0 +1,33 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger empty: Bytes<0>;
+
+export ledger letters: Bytes<24>;
+
+export ledger spread: Vector<1, Uint<8>>;
+
+export ledger ending: Bytes<2>;
+
+// In-bounds slices of Bytes work in a constructor: an empty slice at the end, a
+// slice of a string, a spread slice and a slice of a parameter (PM-20295).
+constructor(vara: Bytes<1024>) {
+  empty = slice<0>(default<Bytes<2>>, 2);
+  letters = slice<24>("abcdefghijklmnouprstvwxyz", 1);
+  spread = [...slice<0x01>(Bytes[7], 0)];
+  ending = disclose(slice<2>(vara, 1022));
+}

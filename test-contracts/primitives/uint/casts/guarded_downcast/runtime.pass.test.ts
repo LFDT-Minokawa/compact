@@ -18,6 +18,7 @@ import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
 import { createTestContract, defineRuntimeTest } from '@test/compact-test';
+import { readZkir } from '@test/zkir';
 
 export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
@@ -51,11 +52,9 @@ export default defineRuntimeTest<typeof Contract>(
         expect(binary.size).toBeGreaterThan(0);
 
         // #226: JavaScript can return zero even when ZKIR rejects the fallback input.
-        const { instructions } = JSON.parse(
-            await readFile(
-                new URL('zkir/guarded_downcast.zkir', build),
-                'utf8',
-            ),
+        const { instructions } = await readZkir(
+            import.meta.url,
+            'guarded_downcast',
         );
         expect(instructions).toContainEqual(
             expect.objectContaining({ op: 'less_than', bits: 32 }),

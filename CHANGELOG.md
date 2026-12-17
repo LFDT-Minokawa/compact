@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.100, language 0.30.100, runtime-v1 0.23.0, runtime-v2 0.23.0]
+
+### Fixed
+
+- The standard library circuits `secp256k1EcdsaVerify` and
+  `secp256r1EcdsaVerify` now return false wherever the verification algorithm
+  of FIPS 186-5 section 6.4.2 outputs "reject", where they used to fail in two
+  of those cases. A zero `s` failed on its inverse, and a signature
+  whose verification point `u1*G + u2*pk` is the identity, which the holder of
+  the private key can construct, failed on that point's x-coordinate. A
+  contract that branches on the result therefore could not reach its
+  invalid-signature branch. A circuit computes a verification even on a branch
+  that is not taken, where a signature read from a witness is all zeros, so a
+  circuit that verified a witness signature on only one branch could not be
+  proved when it took the other.
+
+### Changed
+
+- `secp256k1EcdsaVerify` and `secp256r1EcdsaVerify` reject a signature whose
+  `r` is zero, as step 1 of FIPS 186-5 section 6.4.2 requires.
+
+- A circuit that uses a constant of a secp256k1, secp256r1 or Curve25519 type,
+  which includes every call of `secp256k1EcdsaVerify` and
+  `secp256r1EcdsaVerify`, has different ZKIR and different prover and verifier
+  keys when it is recompiled.
+
+### Internal notes
+
+- The compiler loads a constant of a foreign field or curve with the ZKIR
+  `load_constant` instruction, where it used to compute the constant in the
+  circuit. This covers a default value, a cast of constant bytes, and
+  `ecMulGenerator` of a constant 0 or 1. ZKIR has had `load_constant` since
+  3.2, which these types already required.
+
 ## [Toolchain 0.38.0, language 0.30.0, runtime-v1 0.23.0, runtime-v2 0.23.0]
 
 This release includes all changes for compiler versions in the range between

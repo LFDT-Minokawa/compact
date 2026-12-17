@@ -1,0 +1,23 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// PM-16040: a range lower bound above the Field range is rejected with an
+// ordinary error, not an internal error. PM-16059 (for range bound) and
+// PM-16447 (range bound in a ledger type) hit the same lexer check for a
+// number followed by "..". PM-15826 (vector length) is covered by
+// primitives/field/literal/out_of_range.
+constructor() {
+  const bob: Uint<15125442685102050137300359908385509090776288195056543590798777853620826139411544521244637460141441024..168891327912723648> = 28;
+}

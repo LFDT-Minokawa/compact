@@ -20,7 +20,7 @@ test-contracts/
 Test expectations are intentionally visible from file names:
 
 - Compile pass: `compile.pass.test.ts` expects the colocated `.compact` file to compile.
-- Compile fail: `compile.fail.test.ts` expects the colocated `.compact` file to fail compilation.
+- Compile fail: `compile.fail.test.ts` expects the colocated `.compact` file to fail compilation: the compiler must exit with 255 (a compile error, not an internal error) and generate no files.
 - Runtime pass: `runtime.pass.test.ts` expects the generated contract to execute successfully.
 - Runtime fail: `runtime.fail.test.ts` expects runtime execution to throw.
 
@@ -72,8 +72,8 @@ export default defineCompileTest(import.meta.url, {
 });
 ```
 
-A compile-fail fixture must exit with code 255 and leave no generated files.
-Include the diagnostic that proves the expected failure happened:
+For compile-fail fixtures, include the diagnostic that proves the expected
+failure happened:
 
 ```ts
 export default defineCompileTest(import.meta.url, {

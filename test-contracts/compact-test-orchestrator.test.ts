@@ -253,21 +253,10 @@ async function runCompileTest(fixture: SelectedFixture) {
     try {
         const result = await compileFixture(fixture);
 
-        assertExpectedCompileResult(fixture.compileDefinition, result);
+        await assertExpectedCompileResult(fixture.compileDefinition, result);
 
         if (result.exitCode === 0) {
             await assertGeneratedKeys(fixture);
-        } else {
-            const files = await fs.readdir(result.outputDir, {
-                recursive: true,
-                withFileTypes: true,
-            });
-            const generated = files.filter((file) => !file.isDirectory());
-            if (generated.length > 0) {
-                throw new Error(
-                    `${result.contractPath} generated files after a failed compile: ${generated.map((file) => file.name).join(', ')}`,
-                );
-            }
         }
     } catch (error) {
         markFixtureFailed(fixture);
@@ -514,7 +503,7 @@ function releaseCompileSlot(exclusive: boolean) {
 /**
  * Checks whether the compiler result matches the compile fixture expectation.
  */
-function assertExpectedCompileResult(
+async function assertExpectedCompileResult(
     expectation: CompileTestDefinition,
     result: CompileResult,
 ) {
@@ -526,11 +515,14 @@ function assertExpectedCompileResult(
         );
     }
 
-    // An internal compiler error (254) can follow an otherwise matching diagnostic.
-    if (expectation.result === 'fail' && result.exitCode !== 255) {
+    if (expectation.result === 'fail' && compiled) {
         throw new Error(
-            `${result.contractPath} expected compiler exit code 255, got ${result.exitCode}:\n${compilerOutput(result)}`,
+            `${result.contractPath} compiled successfully but was expected to fail`,
         );
+    }
+
+    if (expectation.result === 'fail') {
+        await assertCleanCompileFailure(result);
     }
 
     if (
@@ -538,6 +530,40 @@ function assertExpectedCompileResult(
         expectation.options.expectedError !== undefined
     ) {
         assertExpectedCompileError(result, expectation.options.expectedError);
+    }
+}
+
+/**
+ * Checks that a compile-fail fixture failed with a compile error, not an
+ * internal error, and generated no files.
+ */
+async function assertCleanCompileFailure(result: CompileResult) {
+    // The compiler exits with 255 for a compile error and 254 for an internal
+    // error, which can follow the expected diagnostic.
+    if (result.exitCode !== 255) {
+        throw new Error(
+            `${result.contractPath} exited with ${result.exitCode}, expected 255 (a compile error):\n${compilerOutput(result)}`,
+        );
+    }
+
+    const files = (
+        await fs.readdir(result.outputDir, {
+            recursive: true,
+            withFileTypes: true,
+        })
+    ).filter((entry) => entry.isFile());
+
+    if (files.length > 0) {
+        throw new Error(
+            `${result.contractPath} failed to compile but generated files: ${files
+                .map((entry) =>
+                    path.relative(
+                        result.outputDir,
+                        path.join(entry.parentPath, entry.name),
+                    ),
+                )
+                .join(', ')}`,
+        );
     }
 }
 
