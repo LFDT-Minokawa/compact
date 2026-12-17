@@ -11,7 +11,7 @@ The Compact project has several components with different tooling requirements:
 | Compiler (`compiler/`) | [Nix](https://nixos.org) >= 2.7 with [flakes enabled](https://nixos.wiki/wiki/Flakes) |
 | CLI tool (`tools/compact/`) | [Rust](https://rustup.rs) >= 1.88.0 |
 | VS Code extension (`editor-support/vsc/`) | Node.js, Yarn |
-| Runtime (`runtime/`) | Nix |
+| Runtime (`runtime/compact-runtime-v1/`, `runtime/compact-runtime-v2/`) | Nix |
 
 Nix is the primary build system for the compiler and runtime. It manages all dependencies (Chez Scheme, Node.js, TypeScript, etc.) automatically via development shells, so you don't need to install them separately.
 
@@ -34,6 +34,8 @@ cd compact
 ## Compiler
 
 The Compact compiler is written in [Chez Scheme](https://cisco.github.io/ChezScheme/) and built with Nix. For detailed notes on compiler architecture, intermediate languages, and pass structure, see [`compiler.md`](./compiler.md). Please keep `compiler.md` up to date when making changes to the compiler's architecture or pass structure.
+
+The standard library, the ledger ADT definitions, the native declarations and the old-name aliases are in `compiler/ledger-9/` and `compiler/ledger-10/`, one copy for each ledger. A change that is not specific to one ledger goes in both.
 
 ### Building
 
@@ -182,7 +184,7 @@ yarn format     # Prettier
 
 ## Runtime
 
-The TypeScript runtime libraries are in `runtime/` and use Nix for development.
+The TypeScript runtime libraries are in `runtime/compact-runtime-v1/` (for ledger 9) and `runtime/compact-runtime-v2/` (for ledger 10) and use Nix for development. A change that is not specific to one ledger goes in both.
 
 ### Development Shell
 
@@ -192,10 +194,10 @@ nix develop .#runtime
 
 ### Running Tests
 
-Tests live in `runtime/test/` (e.g., `stdlib.test.ts`) and use [Vitest](https://vitest.dev/). When contributing to the runtime, add tests covering your changes and **run the test suite before committing**:
+Tests live in `runtime/compact-runtime-v1/test/` and `runtime/compact-runtime-v2/test/` (e.g., `stdlib.test.ts`) and use [Vitest](https://vitest.dev/). When contributing to the runtime, add tests covering your changes and **run the test suite before committing**:
 
 ```sh
-cd runtime
+cd runtime/compact-runtime-v1   # or runtime/compact-runtime-v2
 npm test
 ```
 

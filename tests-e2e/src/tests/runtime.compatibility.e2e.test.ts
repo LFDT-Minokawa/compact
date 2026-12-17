@@ -30,7 +30,7 @@ import {
 import { execa } from 'execa';
 import fs from 'fs';
 
-const RUNTIME_ROOT = buildPathTo('/', 'runtime');
+const RUNTIME_ROOT = buildPathTo('/', 'runtime/compact-runtime-v1');
 
 function saveFile(contractDir: string, fileName: string, fileContent: string): void {
     fs.writeFile(`${contractDir}/${fileName}`, fileContent, 'utf8', (err) => {
@@ -49,18 +49,18 @@ describe('[Runtime] Dry running contract', () => {
     const packageJSON = {
         type: 'module',
         devDependencies: {
-            '@midnight-ntwrk/compact-runtime': packageVersion?.[1],
+            '@midnightntwrk/compact-runtime-v1': packageVersion?.[1],
         },
     };
     const packageJSONAsString = JSON.stringify(packageJSON);
 
     const npmrcFile =
-        '@midnight-ntwrk:registry=https://npm.pkg.github.com\n' +
+        '@midnightntwrk:registry=https://npm.pkg.github.com\n' +
         `//npm.pkg.github.com/:_authToken=${process.env['GITHUB_TOKEN']}\n` +
-        '@midnight-ntwrk:always-auth=true';
+        '@midnightntwrk:always-auth=true';
 
     beforeAll(async () => {
-        const nixBuilt = await execa('nix', ['build', '.#compactc', '.#runtime.forPublish'], {
+        const nixBuilt = await execa('nix', ['build', '.#compactc', '.#runtime-v1.forPublish'], {
             cwd: '..',
             reject: false,
         });

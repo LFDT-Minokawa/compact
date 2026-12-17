@@ -12,6 +12,7 @@ concurrency:
 jobs:
   verify:
     name: Verify Agda Specifications
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -31,7 +32,7 @@ jobs:
           key: ${{ runner.os }}-cabal-packages
 
       - name: Set up Haskell (GHC and Cabal)
-        uses: haskell-actions/setup@6037f33647c3f17758a2356c80fc4a53d7e0685d # v2.12.0
+        uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
         with:
           ghc-version: "9.4.8"
           cabal-version: "3.10.3.0"
@@ -47,10 +48,14 @@ jobs:
           cabal run
 
       - name: Set up Agda
+        working-directory: ${{ runner.temp }}
         run: |
-          cabal update
-          test -e ~/.cabal/bin/agda || cabal install Agda
-
+          curl --fail --location --silent --show-error --output agda.tar.xz \
+            https://github.com/agda/agda/releases/download/v2.8.0/Agda-v2.8.0-linux.tar.xz
+          echo '824081b8dcbe431289a50ac6bd83e451f390c51c3884ac7a8c4a5c0df2632faf  agda.tar.xz' | sha256sum --check
+          mkdir agda-bin
+          tar -xJf agda.tar.xz -C agda-bin agda
+          echo "$RUNNER_TEMP/agda-bin" >> "$GITHUB_PATH"
 
       - name: Check Agda Version
         run: agda --version
@@ -59,6 +64,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: agda/agda-stdlib-meta
+          ref: v2.3
           path: agda-stdlib-meta
           
       - name: Checkout agda-stdlib repo
@@ -72,12 +78,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: agda/agda-stdlib-classes
+          ref: v2.3
           path: agda-stdlib-classes
 
       - name: Checkout iog-agda-prelude repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: input-output-hk/iog-agda-prelude
+          ref: ea68a1155976dd0ae9423632e108836e8956ebe6 # Compatible with standard-library 2.3
           path: iog-agda-prelude
 
       - name: Set agda configuration

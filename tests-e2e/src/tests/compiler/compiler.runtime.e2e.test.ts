@@ -26,7 +26,7 @@ import {
 } from '@';
 
 const CONTRACTS_ROOT = buildPathTo('/');
-const RUNTIME_ROOT = buildPathTo('', 'runtime');
+const RUNTIME_ROOT = buildPathTo('', 'runtime/compact-runtime-v1');
 
 describe('[Runtime] Compiler', () => {
     test(`generated contract should use latest version of runtime`, async () => {

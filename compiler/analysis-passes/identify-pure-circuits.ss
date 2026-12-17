@@ -17,9 +17,10 @@
 
 (define-pass identify-pure-circuits : Lnodca (ir) -> Lnodca ()
   ; impure circuits are those that might touch public state, emit an event,
-  ; call any witnesses, or call any other impure circuits (including via
-  ; cross-contract calls).  pure circuits are those that are not impure.  we
-  ; presently assume that all native circuits are pure.
+  ; call any witnesses, verify a proof, or call any other impure circuits
+  ; (including via cross-contract calls).  pure circuits are those that are not
+  ; impure.  we presently assume that all native circuits are pure, including
+  ; accumulate and verifyAccumulator, which need no proof data.
   (definitions
     (define-condition-type &impure-condition &condition
       make-impure-condition impure-condition?
@@ -112,12 +113,15 @@
     [(public-ledger ,src ,ledger-field-name ,sugar? ,accessor* ...)
      (raise (make-impure-condition function-name src
               (format "accesses ledger field ~s" (id-sym ledger-field-name))))]
-    [(emit ,src ,type ,[expr])
+    [(emit ,src ,type ,len ,[expr])
      (nanopass-case (Lnodca Type) (de-alias type)
        [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
         (raise (make-impure-condition function-name src
                  (format "emits an event of type ~s" struct-name)))]
        [else (assert cannot-happen)])]
+    [(prepare-verification ,src ,vk (,pubin* ...) ,expr)
+     (raise (make-impure-condition function-name src
+              (format "verifies a proof against ~s" (verifying-key-pathname vk))))]
     [(call ,src ,function-name^ ,[expr*] ...)
      (process-function-name! function-name src function-name^)
      ir]

@@ -18,7 +18,7 @@ import { Arguments, buildPathTo, compile, createTempFolder, expectCompilerResult
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import * as runtime from '@midnight-ntwrk/compact-runtime';
+import * as runtime from '@midnightntwrk/compact-runtime-v1';
 
 // TypeScript shapes of the runtime representations used by the generated circuits.
 type Signature = { r: bigint; s: bigint };

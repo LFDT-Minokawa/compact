@@ -96,3 +96,24 @@ export circuit sendImmediateShieldedToContractTest(input: ShieldedCoinInfo, addr
 export circuit sendImmediateShieldedToUserTest(input: ShieldedCoinInfo, publicKey: ZswapCoinPublicKey, value: Uint<128>): ShieldedSendResult {
   return sendImmediateShielded(disclose(input), left<ZswapCoinPublicKey, ContractAddress>(disclose(publicKey)), disclose(value));
 }
+
+// Repeated coin claim test circuits
+
+export circuit receiveShieldedTwiceTest(a: ShieldedCoinInfo, b: ShieldedCoinInfo): [] {
+  receiveShielded(disclose(a));
+  receiveShielded(disclose(b));
+}
+
+export circuit mergeCoinTest(a: QualifiedShieldedCoinInfo, b: QualifiedShieldedCoinInfo): ShieldedCoinInfo {
+  return mergeCoin(disclose(a), disclose(b));
+}
+
+export circuit claimZswapCoinSpendTwiceTest(a: Bytes<32>, b: Bytes<32>): [] {
+  kernel.claimZswapCoinSpend(disclose(a));
+  kernel.claimZswapCoinSpend(disclose(b));
+}
+
+export circuit sendShieldedToSelfThenReceiveTest(input: QualifiedShieldedCoinInfo, value: Uint<128>): [] {
+  const result = sendShielded(disclose(input), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()), disclose(value));
+  receiveShielded(result.sent);
+}

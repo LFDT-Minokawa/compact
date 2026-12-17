@@ -32,6 +32,7 @@ export enum Arguments {
     LANGUAGE_VERSION = '--language-version',
     LEDGER_VERSION = '--ledger-version',
     RUNTIME_VERSION = '--runtime-version',
+    FEATURE_LEDGER_10 = '--feature-ledger-10',
     VSCODE = '--vscode',
     LINES_LENGTH = '--line-length',
 }

@@ -22,7 +22,8 @@
           (field)
           (datatype)
           (nanopass)
-          (langs))
+          (langs)
+          (target))
 
   (define (native-declarations)
     (define ndecl*)
@@ -41,7 +42,7 @@
 
     (define-syntax declare-native-entry
       (lambda (q)
-        (define (f class name type-param* function argument-name* argument-type* disclosure* result-type)
+        (define (f class name type-param* function argument-name* argument-type* disclosure* result-type constructor-ok?)
           (define (convert-outer-type type)
             (define (convert-native-type type)
               (define (convert-native-targ targ)
@@ -78,26 +79,32 @@
           #`(set! ndecl*
               (cons
                 (with-output-language (Lpreexpand Native-Declaration)
-                  `(native ,native-src #t #,name
+                  ;; a private-circuit is a circuit visible only inside the standard
+                  ;; library, e.g. to the expansion of a native keyword
+                  `(native ,native-src #,(not (eq? (syntax->datum class) 'private-circuit)) #,name
                      ,(make-native-entry
                         #,function
                         '#,(case (syntax->datum class)
-                             [(circuit) class]
+                             [(circuit private-circuit) (datum->syntax class 'circuit)]
                              [(witness) class]
                              [else (syntax-error class "invalid class")])
                         '#,(map parse-disclosure disclosure*)
-                        '#,(map maybe-type-param (append argument-type* (list result-type))))
+                        '#,(map maybe-type-param (append argument-type* (list result-type)))
+                        #,constructor-ok?)
                      (#,@(map convert-type-param type-param*))
                      (#,@(map convert-native-argument argument-name* argument-type*))
                      #,(convert-outer-type result-type)))
                 ndecl*)))
-        (syntax-case q ()
-          [(_ class name [type-param ...] function ([argument-name argument-type disclosure] ...) result-type)
-           (f #'class #'name #'(type-param ...) #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type)]
-          [(_ class name function ([argument-name argument-type disclosure] ...) result-type)
-           (f #'class #'name '() #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type)])))
+        (define (check-boolean x) (unless (boolean? (syntax->datum x)) (syntax-error x "not a boolean")))
+        (syntax-case q (allowed-in-constructor)
+          [(_ class name [type-param ...] function (allowed-in-constructor constructor-ok?) ([argument-name argument-type disclosure] ...) result-type)
+           (f #'class #'name #'(type-param ...) #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type #'constructor-ok?)]
+          [(_ class name function (allowed-in-constructor constructor-ok?) ([argument-name argument-type disclosure] ...) result-type)
+           (f #'class #'name '() #'function #'(argument-name ...) #'(argument-type ...) #'(disclosure ...) #'result-type #'constructor-ok?)])))
     (values
       (fluid-let ([ndecl* '()])
-        (include "midnight-natives.ss")
+        (target-case
+          [ledger-9 (include "ledger-9/midnight-natives.ss")]
+          [ledger-10 (include "ledger-10/midnight-natives.ss")])
         (reverse ndecl*))))
 )

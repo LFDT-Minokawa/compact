@@ -29,6 +29,7 @@ import {
     getAllFilesRecursively,
     getCompactcBinary,
     getCrLfFileCopy,
+    getFileContent,
     buildPathTo,
     HELP_REGEX,
     isRelease,
@@ -90,6 +91,24 @@ describe('[Smoke] Compiler', () => {
         const result = await compile([Arguments.LEDGER_VERSION]);
 
         expectCompilerResult(result).toBeSuccess('', LEDGER_VERSION_REGEX);
+    });
+
+    // --feature-ledger-10 selects the ledger 10 version whichever side of the version
+    // flag it is on, and ledger 10 has a different zkir from ledger 9.
+    test('should get the ledger 10 ledger version with --feature-ledger-10', async () => {
+        const ledger9 = await compile([Arguments.LEDGER_VERSION]);
+        const before = await compile([Arguments.FEATURE_LEDGER_10, Arguments.LEDGER_VERSION]);
+        const after = await compile([Arguments.LEDGER_VERSION, Arguments.FEATURE_LEDGER_10]);
+
+        expectCompilerResult(before).toBeSuccess('', LEDGER_VERSION_REGEX);
+        expect(before.stdout).not.toBe(ledger9.stdout);
+        expect(after.stdout).toBe(before.stdout);
+    });
+
+    test('should get runtime version with --feature-ledger-10', async () => {
+        const result = await compile([Arguments.FEATURE_LEDGER_10, Arguments.RUNTIME_VERSION]);
+
+        expectCompilerResult(result).toBeSuccess('', VERSION_REGEX);
     });
 
     // The first version flag on the command line is the one that acts, so adding
@@ -159,6 +178,18 @@ describe('[Smoke] Compiler', () => {
 
         expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
         expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, [], contractInfoFiles);
+        expect(JSON.parse(getFileContent(`${outputDir}/zkir/bar.zkir`)).version).toEqual({ major: 3, minor: 1 });
+        expect(getFileContent(`${outputDir}/contract/index.js`)).toContain("from '@midnightntwrk/compact-runtime-v1';");
+    });
+
+    test('should transpile for ledger 10 with --skip-zk and --feature-ledger-10', async () => {
+        const outputDir = createTempFolder();
+        const result = await compile([Arguments.FEATURE_LEDGER_10, Arguments.SKIP_ZK, CONTRACT_FILE_PATH, outputDir]);
+
+        expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
+        expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, [], contractInfoFiles);
+        expect(JSON.parse(getFileContent(`${outputDir}/zkir/bar.zkir`)).version).toEqual({ major: 4, minor: 0 });
+        expect(getFileContent(`${outputDir}/contract/index.js`)).toContain("from '@midnightntwrk/compact-runtime-v2';");
     });
 
     test('should transpile with --trace-passes', async () => {
@@ -194,6 +225,15 @@ describe('[Smoke] Compiler', () => {
     test('should transpile', async () => {
         const outputDir = createTempFolder();
         const result = await compile([CONTRACT_FILE_PATH, outputDir]);
+
+        expectCompilerResult(result).toBeSuccess('Compiling 1 circuits:', compilerDefaultOutput());
+        expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, keysFiles, contractInfoFiles);
+    });
+
+    // Generates keys with zkir-v4, so this also checks that the release ships it.
+    test('should transpile for ledger 10 with --feature-ledger-10', async () => {
+        const outputDir = createTempFolder();
+        const result = await compile([Arguments.FEATURE_LEDGER_10, CONTRACT_FILE_PATH, outputDir]);
 
         expectCompilerResult(result).toBeSuccess('Compiling 1 circuits:', compilerDefaultOutput());
         expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, keysFiles, contractInfoFiles);

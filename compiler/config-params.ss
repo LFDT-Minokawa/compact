@@ -38,4 +38,7 @@
   (export-parameter trace-passes #f)
 
   (export-parameter trace-search #f)
+
+  ; feature flags
+  (export-parameter feature-ledger-10 #f)
 )

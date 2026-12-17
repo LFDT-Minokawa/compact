@@ -1,0 +1,90 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+new type MyCounter = Counter;
+
+new type Element = Field;
+
+new type MySet = Set<Element>;
+
+new type Item = Bytes<16>;
+
+new type MyList = List<Item>;
+
+new type Key = Field;
+
+new type Value = Bytes<32>;
+
+new type MyMap = Map<Key, Value>;
+
+new type Leaf = Field;
+
+new type MyTree = MerkleTree<8, Leaf>;
+
+new type MyHistoricTree = HistoricMerkleTree<8, Leaf>;
+
+new type MyKernel = Kernel;
+
+export ledger counter: MyCounter;
+
+export ledger elements: MySet;
+
+export ledger items: MyList;
+
+export ledger entries: MyMap;
+
+export ledger tree: MyTree;
+
+export ledger historic_tree: MyHistoricTree;
+
+export ledger my_kernel: MyKernel;
+
+// A ledger field whose type is a new type over a ledger ADT keeps that ADT's
+// operations, for each kind of ADT.
+export circuit counter_increment(): Uint<64> {
+  counter.increment(5);
+  return counter.read();
+}
+
+export circuit set_insert(v: Element): Boolean {
+  elements.insert(disclose(v));
+  return elements.member(disclose(v));
+}
+
+export circuit list_push_front(v: Item): Maybe<Item> {
+  items.pushFront(disclose(v));
+  return items.head();
+}
+
+export circuit map_insert(k: Key, v: Value): Boolean {
+  entries.insert(disclose(k), disclose(v));
+  return entries.member(disclose(k));
+}
+
+export circuit tree_insert(v: Leaf): Boolean {
+  tree.insert(disclose(v));
+  return tree.isFull();
+}
+
+export circuit historic_tree_insert(v: Leaf): Boolean {
+  historic_tree.insert(disclose(v));
+  return historic_tree.isFull();
+}
+
+export circuit kernel_mint(amount: Uint<64>): [] {
+  my_kernel.mintUnshielded(pad(32, "token"), disclose(amount));
+}

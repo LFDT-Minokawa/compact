@@ -17,7 +17,7 @@ use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use crate::formatter::diff_file;
+use crate::formatter::{FileToProcess, diff_file};
 
 #[derive(Debug)]
 pub enum FixupStatus {
@@ -30,16 +30,24 @@ pub enum FixupStatus {
 pub async fn fixup_file(
     bin: &Path,
     check: bool,
-    source: PathBuf,
+    file: FileToProcess,
+    feature_ledger_10: bool,
     update_uint_ranges: bool,
     vscode: bool,
 ) -> Result<(PathBuf, &'static str, FixupStatus)> {
+    let FileToProcess {
+        path: source,
+        destination,
+    } = file;
     let original_content = tokio::fs::read_to_string(&source)
         .await
         .context("reading source file")?;
 
     let mut command = tokio::process::Command::new(bin);
 
+    if feature_ledger_10 {
+        command.arg("--feature-ledger-10");
+    }
     if update_uint_ranges {
         command.arg("--update-Uint-ranges");
     }
@@ -50,7 +58,7 @@ pub async fn fixup_file(
     let args = if check {
         vec![&source]
     } else {
-        vec![&source, &source]
+        vec![&source, &destination]
     };
     command.args(args);
 
@@ -72,7 +80,7 @@ pub async fn fixup_file(
     let fixed_output = if check {
         String::from_utf8(output.stdout).context("reading fixup output")?
     } else {
-        tokio::fs::read_to_string(&source)
+        tokio::fs::read_to_string(&destination)
             .await
             .context("reading file after fixup")?
     };
@@ -89,4 +97,4 @@ pub async fn fixup_file(
     }
 }
 
-pub use crate::formatter::compact_files_excluding_gitignore;
+pub use crate::formatter::{compact_files_excluding_gitignore, files_to_process};

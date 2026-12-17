@@ -35,7 +35,7 @@ jobs:
       # this should not have any impact on tests, as they are run in temp directories
       - name: Setup .npmrc
         run: |
-          cd ./runtime
+          cd ./runtime/compact-runtime-v1
           echo "
           //npm.pkg.github.com/:_authToken=${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
           @midnight-ntwrk:registry=https://npm.pkg.github.com/
@@ -43,7 +43,7 @@ jobs:
 
       - name: Configure yarn
         run: |
-          cd ./runtime
+          cd ./runtime/compact-runtime-v1
           yarn config set 'npmScopes.midnight-ntwrk.npmAuthToken' "${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}"
           echo 'checksumBehavior: update' >> ./.yarnrc.yml
 
@@ -57,14 +57,14 @@ jobs:
           nix develop .#compiler --command yarn test:compatibility
 
       - name: Upload Junit test results
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: test-results-junit-summary
           path: tests-e2e/reports/test-report.xml
 
       - name: Upload event file
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: event-file

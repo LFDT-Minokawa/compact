@@ -52,7 +52,7 @@
             [(Map)
              (list (cons "key" (adt-arg->json (car adt-arg*)))
                    (cons "value" (adt-arg->json (cadr adt-arg*))))]
-            [(Set List)
+            [(Set NumberedSet List)
              (list (cons "type" (adt-arg->json (car adt-arg*))))]
             [(MerkleTree HistoricMerkleTree)
              (list (cons "depth" (adt-arg->json (car adt-arg*)))
@@ -99,7 +99,7 @@
          language-version-string)
        (cons
          "runtime-version"
-         runtime-version-string)
+         (target-runtime-version (current-target)))
        (cons
          "circuits"
          (list->vector
@@ -230,6 +230,9 @@
      (list
        (cons "type-name" "Uint")
        (cons "maxval" nat))]
+    ;; a witness may return an Accumulator
+    [(taccumulator ,src)
+     (list (cons "type-name" "Accumulator"))]
     [(tpoint ,src ,ctype)
      (list (cons "type-name"
              (strict-nanopass-case (Lloweredemit Curve-Type) ctype

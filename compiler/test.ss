@@ -100,6 +100,7 @@ groups than for single tests.
         (utils)
         (field)
         (json)
+        (target)
         (runtime-version)
         (language-version)
         (compiler-version))
@@ -705,6 +706,86 @@ groups than for single tests.
            #t)]))
     (indirect-export >output-file condition!)
 
+    ;; Expected output is written as the default target produces it.  For another target
+    ;; the same test produces the same output except for the ZKIR version, the runtime
+    ;; package and the standard library's path, so (retarget from to line) rewrites those
+    ;; three in line.  Generated JavaScript differs in one more way: for ledger 10 a
+    ;; circuit's partialProofData ends with an innerProofs field, a line that ledger 9's
+    ;; lacks, so (retarget-lines from to line*) retargets each line and adds or removes
+    ;; that one.  Expected lines are retargeted to the current target before the
+    ;; comparison, and actual lines back to the default before they are printed, so what
+    ;; is printed can replace the expected output.
+    (module (default-target retarget-lines)
+      (define default-target (parameterize ([feature-ledger-10 #f]) (current-target)))
+      (define (zkir-version target)
+        (format "\"version\": { \"major\": ~d, \"minor\": ~d }"
+          (target-zkir-ir-major target)
+          (target-zkir-ir-minor target)))
+      (define (runtime-import target)
+        (format "from '~a';" (target-runtime-package target)))
+      (define (standard-library target)
+        (format "\"compiler/~a/standard-library.compact\"" (target-name target)))
+      (define (replace-substring str old new)
+        (let ([n (string-length str)] [m (string-length old)])
+          (define (match? i)
+            (let loop ([j 0])
+              (or (fx= j m)
+                  (and (char=? (string-ref str (fx+ i j)) (string-ref old j))
+                       (loop (fx+ j 1))))))
+          (let loop ([i 0])
+            (cond
+              [(fx> (fx+ i m) n) str]
+              [(match? i) (string-append (substring str 0 i) new (substring str (fx+ i m) n))]
+              [else (loop (fx+ i 1))]))))
+      (define (retarget from to line)
+        (if (eq? from to)
+            line
+            (replace-substring
+              (replace-substring
+                (replace-substring line (zkir-version from) (zkir-version to))
+                (runtime-import from)
+                (runtime-import to))
+              (standard-library from)
+              (standard-library to))))
+      (define (inner-proofs? target) (string=? (target-name target) "ledger-10"))
+      ;; "<indent>privateTranscriptOutputs: []" -> indent, and #f for any other line
+      (define (last-field-indent line suffix)
+        (let* ([field (string-append "privateTranscriptOutputs: []" suffix)]
+               [k (fx- (string-length line) (string-length field))])
+          (and (fx>= k 0)
+               (string=? (substring line k (string-length line)) field)
+               (let ([indent (substring line 0 k)])
+                 (and (andmap (lambda (c) (char=? c #\space)) (string->list indent))
+                      indent)))))
+      (define (add-inner-proofs line*)
+        (fold-right
+          (lambda (line line*)
+            (cond
+              [(last-field-indent line "") =>
+               (lambda (indent)
+                 (cons* (string-append line ",") (string-append indent "innerProofs: []") line*))]
+              [else (cons line line*)]))
+          '()
+          line*))
+      (define (remove-inner-proofs line*)
+        (let loop ([line* line*])
+          (cond
+            [(null? line*) '()]
+            [(and (pair? (cdr line*))
+                  (let ([indent (last-field-indent (car line*) ",")])
+                    (and indent
+                         (string=? (cadr line*) (string-append indent "innerProofs: []"))
+                         indent))) =>
+             (lambda (indent)
+               (cons (string-append indent "privateTranscriptOutputs: []") (loop (cddr line*))))]
+            [else (cons (car line*) (loop (cdr line*)))])))
+      (define (retarget-lines from to line*)
+        (let ([line* (map (lambda (line) (retarget from to line)) line*)])
+          (cond
+            [(eq? (inner-proofs? from) (inner-proofs? to)) line*]
+            [(inner-proofs? to) (add-inner-proofs line*)]
+            [else (remove-inner-proofs line*)]))))
+
     (define ($output-file bfp efp path k)
       (lambda (pass-name pretty-formats x)
         (if (condition? x)
@@ -717,17 +798,20 @@ groups than for single tests.
                                   (newline)))])
                          (set! negative-feedback* (cons feedback negative-feedback*))
                          #f)])
-              (let ([line* (and k (if (and (string? k) (file-exists? k))
-                                      (file->lines k)
-                                      k))]
-                    [line^* (and (file-exists? path) (file->lines path))])
+              (let ([line* (and k (retarget-lines default-target (current-target)
+                                    (if (and (string? k) (file-exists? k))
+                                        (file->lines k)
+                                        k)))]
+                    [line^* (and (file-exists? path) (file->lines path))]
+                    [target (current-target)])
                 (let ([feedback
                        (make-feedback bfp efp
                          (lambda ()
                            (if line^*
                                (if (null? line^*)
                                    (printf "(output-file ~s '())\n" path)
-                                   (printf "(output-file ~s\n  '(~{\n    ~s~}))\n" path line^*))
+                                   (printf "(output-file ~s\n  '(~{\n    ~s~}))\n" path
+                                     (retarget-lines target default-target line^*)))
                                (printf "(output-file ~s #f)\n" path))))])
                   (if (equal? line^* line*)
                       (begin
@@ -793,12 +877,14 @@ groups than for single tests.
                   (for-each
                     (lambda (s) (put-string javascript-op s))
                     '(
-                      "import * as runtime from '@midnight-ntwrk/compact-runtime';\n"
+                      "import * as runtime from '@midnightntwrk/compact-runtime-v1';\n"
                       "import { secp256k1 } from '@noble/curves/secp256k1.js';\n"
                       "import { p256 } from '@noble/curves/nist.js';\n"
                       "import { ed25519 } from '@noble/curves/ed25519.js';\n"
-                      "import { startContract, flushProofChecks } from './util.js';\n"
+                      "import { startContract, flushProofChecks, zkirOperations } from './util.js';\n"
+                      "import { checkProofData } from './key-provider.js';\n"
                       "import { TestChain } from './ccc-util.js';\n"
+                      "import { useRealInnerProofs } from './inner-proofs.js';\n"
                       "import { describe, expect, test, afterEach } from 'vitest';\n"
                       "\n"
                       "afterEach(async () => {\n"
@@ -858,13 +944,13 @@ groups than for single tests.
           (close-output-port javascript-op)
           (let ([t (current-time)])
             (printf "\\\\\\\\ Starting ~s.\n" 'run-javascript)
-            (let-values ([(stdout stderr) (shell (format "exec test-center/run-test ~a" javascript-fn))])
+            (let-values ([(stdout stderr) (shell (format "exec test-center/run-test ~a ~a" javascript-fn (target-name (current-target))))])
               (let ([t (time-difference (current-time) t)])
                 (let ([success? (and (equal? stdout "success\n") (equal? stderr ""))])
                   (unless success?
                     (let () (import (go)) (failed #t))
-                    (printf "test 1 failed: 'run-test ~a' produced:\n~a~a"
-                            javascript-fn stderr stdout))
+                    (printf "test 1 failed: 'run-test ~a ~a' produced:\n~a~a"
+                            javascript-fn (target-name (current-target)) stderr stdout))
                   (printf "//// Completed ~s with ~s/~s passing in ~,2fs.\n"
                           'run-javascript
                           (if success? 1 0)
@@ -910,6 +996,32 @@ groups than for single tests.
     '(empty abc multi-block multiline-lf multiline-crlf random-binary))
 )
 
+(module ()
+  ;; The ECDSA verifiers are one definition written out in each standard library, therefore
+  ;; a change made to one library alone is caught here.
+  (define (definition pathname name)
+    (let* ([text (call-with-port (open-input-file pathname) get-string-all)]
+           [start (string-search (format "export circuit ~a(" name) text)]
+           [end (and start (string-search "\n}\n" text start))])
+      (unless end (error 'standard-library "no definition" pathname name))
+      (substring text start end)))
+
+  (define (string-search pattern text . maybe-start)
+    (let ([n (string-length pattern)] [m (string-length text)])
+      (let loop ([i (if (null? maybe-start) 0 (car maybe-start))])
+        (cond
+          [(> (+ i n) m) #f]
+          [(string=? (substring text i (+ i n)) pattern) i]
+          [else (loop (+ i 1))]))))
+
+  (for-each
+    (lambda (name)
+      (unless (string=? (definition "compiler/ledger-9/standard-library.compact" name)
+                        (definition "compiler/ledger-10/standard-library.compact" name))
+        (error 'standard-library "the ledger-9 and ledger-10 definitions differ" name)))
+    '("secp256k1EcdsaVerify" "secp256r1EcdsaVerify"))
+)
+
 (run-tests parse-file/format/reparse
   (test
     '(
@@ -923,7 +1035,12 @@ groups than for single tests.
     )
 
   (test
-    "compiler/standard-library.compact"
+    "compiler/ledger-9/standard-library.compact"
+    (succeeds)
+    )
+
+  (test
+    "compiler/ledger-10/standard-library.compact"
     (succeeds)
     )
 
@@ -1664,7 +1781,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -4635,7 +4752,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -9108,7 +9225,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -9309,7 +9426,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 1 char 1" "duplicate ~a ~s" ("parameter name" x))))
+      irritants: '("testfile.compact line 1 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (x)))))
 
   (test
     '(
@@ -9325,7 +9442,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 1 char 1" "duplicate ~a ~s" ("parameter name" x))))
+      irritants: '("testfile.compact line 1 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (x)))))
 
   (test
     '(
@@ -9345,7 +9462,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 7" "duplicate ~a ~s" ("parameter name" x))))
+      irritants: '("testfile.compact line 2 char 7" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (x)))))
 
   (test
     '(
@@ -9380,6 +9497,346 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 1 char 1" "duplicate ~a ~s" ("element name" bill)))
   )
+
+  (test
+    '(
+      "circuit checkPermission(allowed: Boolean, [allowed]: [Boolean]): Boolean {"
+      "  return allowed;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 1 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (allowed)))))
+
+  (test
+    '(
+      "circuit checkPermission([allowed]: [Boolean], allowed: Boolean): Boolean {"
+      "  return allowed;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 1 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (allowed)))))
+
+  (test
+    '(
+      "struct S { a: Field, b: Field }"
+      "export circuit C(a: Field, {a, b}: S): Field {"
+      "  return a + b;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (a)))))
+
+  (test
+    '(
+      "struct S { a: Field, b: Field }"
+      "circuit C(x: Field, [{a: y, b: x}, z]: [S, Field]): Field {"
+      "  return x;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (x)))))
+
+  (test
+    '(
+      "circuit C([p, q]: [Field, Field], [r, p]: [Field, Field]): Field {"
+      "  return p;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 1 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (p)))))
+
+  (test
+    '(
+      "circuit foo(): [] {"
+      "  map((x: Field, [x]: [Boolean]): Field => x,"
+      "  [1, 2, 3],"
+      "  [[true], [false], [true]]);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 7" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (x)))))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger v: Field;"
+      "constructor(x: Field, [x]: [Field]) {"
+      "  v = disclose(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (x)))))
+
+  (test
+    '(
+      "circuit C(x: Field, [a, [b, a]]: [Field, [Field, Field]]): Field {"
+      "  return a;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 1 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (a)))))
+
+  (test
+    '(
+      "circuit C(b: Field, [b]: [Field], a: Field, [a, a]: [Field, Field], z: Field): Field {"
+      "  return a;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 1 char 1" "duplicate parameter name~p~?" (2 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (a b)))))
+
+  (test
+    '(
+      "struct S { a: Field, b: Field }"
+      "circuit C(c: Field, [b, a]: [Field, Field], {a, b}: S, [c]: [Field]): Field {"
+      "  return a;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "duplicate parameter name~p~?" (3 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (a b c)))))
+
+  (test
+    '(
+      "struct S { a: Field, b: Field }"
+      "circuit C(allowed: Boolean, [clientAllowed]: [Boolean], {a, b}: S): Boolean {"
+      "  return allowed;"
+      "}"
+      )
+    (succeeds))
+
+  (test
+    '(
+      "circuit C(a: Field, [b]: [Field]): Field {"
+      "  { const a = b; return a; }"
+      "}"
+      )
+    (succeeds))
+)
+
+(run-tests rename-block-locals
+  ; Every block local gets a fresh name: the block's cap becomes cap.1, and the
+  ; reference to the ledger field cap after the block keeps the name cap.
+  (test
+    '(
+      "export ledger cap: Uint<64>;"
+      "export circuit deposit(amt: Uint<64>, vip: Boolean): [] {"
+      "  if (vip) {"
+      "    const cap = 4000000000;"
+      "    if (amt == 0) return;"
+      "  }"
+      "  assert(amt <= cap, \"above the ledger cap\");"
+      "}"
+      )
+    (returns
+      (program
+        (public-ledger-declaration #t #f cap (tunsigned 64))
+        (circuit #t #f deposit () ([amt (tunsigned 64)]
+                                   [vip (tboolean)])
+             (ttuple)
+          (block ()
+            (if vip
+                (block (cap.1)
+                  (= cap.1
+                     (tundeclared)
+                     4000000000)
+                  (if (== amt 0) (return (tuple)) (tuple)))
+                (tuple))
+            (assert (<= amt cap) "above the ledger cap")))))
+    )
+
+  ; Likewise when the reference after the block is to an outer local.
+  (test
+    '(
+      "export circuit foo(early: Boolean): Field {"
+      "  const answer = 42;"
+      "  {"
+      "    const answer = 12;"
+      "    assert(answer != 42, \"shadowing did not work!\");"
+      "    if (early) return 0;"
+      "  }"
+      "  return answer;"
+      "}"
+      )
+    (returns
+      (program
+        (circuit #t #f foo () ([early (tboolean)])
+             (tfield (field-native))
+          (block (answer)
+            (= answer (tundeclared) 42)
+            (block (answer.1)
+              (= answer.1 (tundeclared) 12)
+              (assert
+                (!= answer.1 42)
+                "shadowing did not work!")
+              (if early (return 0) (tuple)))
+            (return answer)))))
+    )
+
+  ; Likewise for a circuit parameter, and when the reference precedes the binding.
+  (test
+    '(
+      "export circuit foo(x: Field, y: Field): Field {"
+      "  {"
+      "    if (x == 0) return 0;"
+      "    const y = 2;"
+      "  }"
+      "  return y;"
+      "}"
+      )
+    (returns
+      (program
+        (circuit #t #f foo () ([x (tfield (field-native))]
+                               [y (tfield (field-native))])
+             (tfield (field-native))
+          (block ()
+            (block (y.1)
+              (if (== x 0) (return 0) (tuple))
+              (= y.1 (tundeclared) 2))
+            (return y)))))
+    )
+
+  ; Nested blocks binding the same name: each binding gets its own name.
+  (test
+    '(
+      "export circuit foo(n: Field, a: Boolean, c: Boolean): Field {"
+      "  if (a) {"
+      "    const n = 1;"
+      "    if (c) { const n = 2; if (n == 3) return 0; }"
+      "    if (n == 4) return 0;"
+      "  }"
+      "  return n;"
+      "}"
+      )
+    (returns
+      (program
+        (circuit #t #f foo () ([n (tfield (field-native))]
+                               [a (tboolean)]
+                               [c (tboolean)])
+             (tfield (field-native))
+          (block ()
+            (if a
+                (block (n.1)
+                  (= n.1 (tundeclared) 1)
+                  (if c
+                      (block (n.2)
+                        (= n.2 (tundeclared) 2)
+                        (if (== n.2 3)
+                            (return 0)
+                            (tuple)))
+                      (tuple))
+                  (if (== n.1 4)
+                      (return 0)
+                      (tuple)))
+                (tuple))
+            (return n)))))
+    )
+
+  ; A for variable or circuit parameter of the same name inside the block keeps its
+  ; own binding, and references to it are not renamed.
+  (test
+    '(
+      "export circuit foo(x: Field, v: Vector<3, Field>, b: Boolean): Field {"
+      "  if (b) {"
+      "    const x = 1;"
+      "    for (const x of v) { assert(x != 7, \"seven\"); }"
+      "    const s = fold((acc: Field, x: Field): Field => acc + x, x, v);"
+      "    if (s == 0) return 0;"
+      "  }"
+      "  return x;"
+      "}"
+      )
+    (returns
+      (program
+        (circuit #t #f foo () ([x (tfield (field-native))]
+                               [v (tvector 3 (tfield (field-native)))]
+                               [b (tboolean)])
+             (tfield (field-native))
+          (block ()
+            (if b
+                (block (s x.1)
+                  (= x.1 (tundeclared) 1)
+                  (for x v (block () (assert (!= x 7) "seven")))
+                  (= s
+                     (tundeclared)
+                     (fold (circuit ([acc (tfield (field-native))]
+                                     [x (tfield (field-native))])
+                                (tfield (field-native))
+                             (block () (return (+ acc x))))
+                       x.1
+                       v))
+                  (if (== s 0) (return 0) (tuple)))
+                (tuple))
+            (return x)))))
+    )
+
+  ; Every kind of reference to a local is renamed, so using a local as a function
+  ; or a type is still reported as an error.
+  (test
+    '(
+      "witness C(): [];"
+      "export circuit D(q: Field): [] {"
+      "  {"
+      "    C();"
+      "    const C = 5;"
+      "  }"
+      "  C();"
+      "}"
+      )
+    (returns
+      (program
+        (witness #f C () () (ttuple))
+        (circuit #t #f D () ([q (tfield (field-native))])
+             (ttuple)
+          (block ()
+            (block (C.1)
+              (call C.1)
+              (= C.1 (tundeclared) 5))
+            (call C)))))
+    )
+
+  ; Inside an anonymous circuit.
+  (test
+    '(
+      "export circuit foo(v: Vector<2, Field>, b: Boolean): Vector<2, Field> {"
+      "  const k = 1;"
+      "  return map((e: Field) => { if (b) { const k = 5; if (e == 0) return k; } return e + k; }, v);"
+      "}"
+      )
+    (returns
+      (program
+        (circuit #t #f foo () ([v (tvector
+                                    2
+                                    (tfield (field-native)))]
+                               [b (tboolean)])
+             (tvector 2 (tfield (field-native)))
+          (block (k)
+            (= k (tundeclared) 1)
+            (return
+              (map (circuit ([e (tfield (field-native))])
+                        (tundeclared)
+                     (block ()
+                       (if b
+                           (block (k.1)
+                             (= k.1
+                                (tundeclared)
+                                5)
+                             (if (== e 0)
+                                 (return k.1)
+                                 (tuple)))
+                           (tuple))
+                       (return (+ e k))))
+                v))))))
+    )
 )
 
 (run-tests eliminate-statements
@@ -9641,9 +10098,9 @@ groups than for single tests.
                           (tuple))
                       (if a
                           (if b (assert a "a should be true") (tuple))
-                          (block (v)
-                            (let* ([[v (tundeclared)] a])
-                              (if b (assert v "a should be false") (tuple)))))
+                          (block (v.1)
+                            (let* ([[v.1 (tundeclared)] a])
+                              (if b (assert v.1 "a should be false") (tuple)))))
                       (fold (circuit ([b (tboolean)]
                                       [c (tboolean)]
                                       [d (tfield (field-native))])
@@ -9705,7 +10162,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -9933,9 +10390,9 @@ groups than for single tests.
                           (tuple))
                       (if a
                           (if b (assert a "a should be true") (tuple))
-                          (block (v)
-                            (let* ([[v (tundeclared)] a])
-                              (if b (assert v "a should be false") (tuple)))))
+                          (block (v.1)
+                            (let* ([[v.1 (tundeclared)] a])
+                              (if b (assert v.1 "a should be false") (tuple)))))
                       (fold (circuit ([b (tboolean)]
                                       [c (tboolean)]
                                       [d (tfield (field-native))])
@@ -9997,7 +10454,7 @@ groups than for single tests.
           (type-ref MerkleTreeDigest))
         (public-ledger-declaration #f #f
           x11
-          (type-ref QualifiedShieldedCoinInfo))
+          (type-ref ShieldedCoinInfo))
         (public-ledger-declaration #f #f
           x13
           (type-ref ContractAddress))
@@ -10440,11 +10897,10 @@ groups than for single tests.
         (public-ledger-declaration
           %x11.28
           (__compact_Cell
-            (tstruct QualifiedShieldedCoinInfo
+            (tstruct ShieldedCoinInfo
               (nonce (tbytes 32))
               (color (tbytes 32))
-              (value (tunsigned 340282366920938463463374607431768211455))
-              (mt_index (tunsigned 18446744073709551615)))))
+              (value (tunsigned 340282366920938463463374607431768211455)))))
         (public-ledger-declaration
           %x13.29
           (__compact_Cell
@@ -14961,7 +15417,217 @@ groups than for single tests.
              (tpoint (curve-jubjub))
           %x.2)))
     )
+
+  ; The inner y is renamed by rename-block-locals; the message gives its source name.
+  (test
+    '(
+      "export circuit f(x: Uint<8>): Uint<8> {"
+      "  const y = 1;"
+      "  {"
+      "    if (x == 0) return 0;"
+      "    const y = y + 1;"
+      "  }"
+      "  return y;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 15" "identifier ~s might be referenced before it is assigned" (y)))
+    )
+
+  ;; ledger 9's standard library has no proof verification
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit foo(a: Accumulator): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 23" "unbound identifier ~s" (Accumulator)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness proof(): Opaque<'Uint8Array'>;"
+      "export circuit foo(): [] {"
+      "  verifyProof(\"testfile.verifier\", [1 as Field], disclose(proof()));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 3" "unbound identifier ~s" (verifyProof)))
+    )
 )
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests expand-modules-and-types
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"testfile.verifier\", p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 58" "~a expects three arguments, received ~d" (prepareVerification 2)))
+    ))
+
+ ;; verifyProof takes prepareVerification's arguments, and its errors name it
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] { verifyProof(\"testfile.verifier\", disclose(p)); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 52" "~a expects three arguments, received ~d" (verifyProof 2)))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>, a: Accumulator): Accumulator { return prepareVerification(\"testfile.verifier\", [1 as Field], p, a); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 74" "~a expects three arguments, received ~d" (prepareVerification 4)))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification<2>(\"testfile.verifier\", [1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 58" "~a expects no generic arguments, received ~d" (prepareVerification 1)))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(k: Bytes<17>, p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(k, [1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 72" "~a expects its first argument to be a string literal naming a verifying key file" (prepareVerification)))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"no-such.verifier\", [1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 58" "failed to locate verifying key file ~s" ("no-such.verifier")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"empty.verifier\", [1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 58" "verifying key file ~s is empty" ("empty.verifier")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"testfile.txt\", [1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 58" "expected the verifying key file name ~s to end in .verifier" ("testfile.txt")))
+    ))
+
+  (test-group
+    ((create-file "keydir.verifier/placeholder"
+       '(
+         "not a key"
+         )))
+    ((create-file "testfile.compact"
+       '(
+         "import CompactStandardLibrary;"
+         "circuit f(p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"keydir.verifier\", [1 as Field], p); }"
+         "export circuit main(): [] { }"
+         ))
+     (oops
+       message: "~a:\n  ~?"
+       irritants: '("testfile.compact line 2 char 58" "verifying key file ~s must be a regular file, not a directory or symbolic link" ("keydir.verifier")))
+     ))
+
+  ;; a key file must not be a symbolic link
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"symlink.verifier\", [1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 58" "verifying key file ~s must be a regular file, not a directory or symbolic link" ("symlink.verifier")))
+    ))
+
+  ;; a key path is resolved relative to the file holding the call: the empty
+  ;; libkey.verifier beside testfile.compact must not be the one lib/L uses
+  (test-group
+    ((create-file "lib/libkey.verifier"
+       '(
+         "library key"
+         )))
+    ((create-file "libkey.verifier"
+       '()))
+    ((create-file "lib/L.compact"
+       '(
+         "module L {"
+         "  import CompactStandardLibrary;"
+         "  export circuit check(p: Opaque<'Uint8Array'>): Accumulator {"
+         "    return prepareVerification(\"libkey.verifier\", [1 as Field], p);"
+         "  }"
+         "}"
+         )))
+    ((create-file "testfile.compact"
+       '(
+         "import CompactStandardLibrary;"
+         "import \"lib/L\";"
+         "witness p(): Opaque<'Uint8Array'>;"
+         "export circuit main(): [] { verifyAccumulator(check(p())); }"
+         ))
+     (succeeds))
+     )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator): [] { verifyAccumulator(accumulate(a)); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 51" "accumulate expects at least two arguments, received ~d" (1)))
+    )
+))
 
 (run-tests infer-types
   (test
@@ -18525,6 +19191,149 @@ groups than for single tests.
     (succeeds)
     )
 
+  (test ; a Boolean value is converted to JubjubScalar with cast-to-field, not safe-cast
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit foo(b: Boolean): JubjubScalar { return b as JubjubScalar; }"
+      )
+    (returns
+      (program
+        (public-ledger-declaration %kernel.0 (Kernel))
+        (circuit %foo.1 ([%b.2 (tboolean)])
+             (tfield (field-scalar (curve-jubjub)))
+          (if %b.2
+              (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 1)
+                1)
+              (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 0)
+                0)))))
+    )
+
+  (test ; a Boolean value cannot be cast to Secp256k1Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Secp256k1Scalar { return b as Secp256k1Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 63" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256k1Scalar")))
+    )
+
+  (test ; a Boolean value cannot be cast to Secp256k1Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Secp256k1Base { return b as Secp256k1Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 61" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256k1Base")))
+    )
+
+  (test ; a Boolean value cannot be cast to Secp256r1Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Secp256r1Scalar { return b as Secp256r1Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 63" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256r1Scalar")))
+    )
+
+  (test ; a Boolean value cannot be cast to Secp256r1Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Secp256r1Base { return b as Secp256r1Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 61" "cannot cast from type ~a to type ~a" ("Boolean" "Secp256r1Base")))
+    )
+
+  (test ; a Boolean value cannot be cast to Curve25519Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Curve25519Scalar { return b as Curve25519Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 64" "cannot cast from type ~a to type ~a" ("Boolean" "Curve25519Scalar")))
+    )
+
+  (test ; a Boolean value cannot be cast to Curve25519Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "export pure circuit foo(b: Boolean): Curve25519Base { return b as Curve25519Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 62" "cannot cast from type ~a to type ~a" ("Boolean" "Curve25519Base")))
+    )
+
+  (test ; a enum value cannot be cast to Secp256k1Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Secp256k1Scalar { return b as Secp256k1Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 57" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256k1Scalar")))
+    )
+
+  (test ; a enum value cannot be cast to Secp256k1Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Secp256k1Base { return b as Secp256k1Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 55" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256k1Base")))
+    )
+
+  (test ; a enum value cannot be cast to Secp256r1Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Secp256r1Scalar { return b as Secp256r1Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 57" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256r1Scalar")))
+    )
+
+  (test ; a enum value cannot be cast to Secp256r1Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Secp256r1Base { return b as Secp256r1Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 55" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Secp256r1Base")))
+    )
+
+  (test ; a enum value cannot be cast to Curve25519Scalar, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Curve25519Scalar { return b as Curve25519Scalar; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 58" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Curve25519Scalar")))
+    )
+
+  (test ; a enum value cannot be cast to Curve25519Base, even in a pure circuit
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export pure circuit foo(b: E): Curve25519Base { return b as Curve25519Base; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 56" "cannot cast from type ~a to type ~a" ("Enum<E, a, b, c>" "Curve25519Base")))
+    )
+
   (test ; jubjubSchnorrVerify with wrong argument type should fail
     '(
       "import CompactStandardLibrary;"
@@ -19545,17 +20354,18 @@ groups than for single tests.
                (a (tunsigned 4294967295))
                (b (tboolean))
                (c (tbytes 8)))
-          (new (tstruct S
-                 (a (tunsigned 4294967295))
-                 (b (tboolean))
-                 (c (tbytes 8)))
-            (safe-cast (tunsigned 4294967295)
-                       (tunsigned 65536)
-              (+ (tunsigned 65536)
-                 (safe-cast (tunsigned 65536) (tunsigned 65535) %a.1)
-                 (safe-cast (tunsigned 65536) (tunsigned 1) 1)))
-            (if %b.2 #f #t)
-            %c.3))))
+          (let* ([[%t.4 (tunsigned 65536)]
+                  (+ (tunsigned 65536)
+                     (safe-cast (tunsigned 65536) (tunsigned 65535) %a.1)
+                     (safe-cast (tunsigned 65536) (tunsigned 1) 1))])
+            (let* ([[%t.5 (tboolean)] (if %b.2 #f #t)])
+              (new (tstruct S
+                     (a (tunsigned 4294967295))
+                     (b (tboolean))
+                     (c (tbytes 8)))
+                (safe-cast (tunsigned 4294967295) (tunsigned 65536) %t.4)
+                %t.5
+                %c.3))))))
     )
 
   (test
@@ -23138,7 +23948,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 21" "found multiple bindings for ~s in the same block" (b)))
+      irritants: '("testfile.compact line 2 char 1" "duplicate parameter name~p~?" (1 "~#[~; ~a~; ~a and ~a~:;~@{~#[~; and~] ~a~^,~}~]" (b))))
     )
 
   (test
@@ -25107,6 +25917,55 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
+      "export ledger F: NumberedSet<Field>;"
+      "export circuit foo(x: ShieldedCoinInfo): [] {"
+      "  F.insertCoin(disclose(x), default<Either<ZswapCoinPublicKey, ContractAddress>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 4" "operation ~a undefined for ledger field type ~a" (insertCoin "NumberedSet<Field>")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger F: NumberedSet<Field>;"
+      "export circuit foo(): [] {"
+      "  F.insert(true);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 4" "expected ~:r argument of ~s to have type ~a but received ~a" (1 insert "Field" "Boolean")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger F: NumberedSet<Field>;"
+      "export circuit foo(): Field {"
+      "  return F.lookup(true);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 11" "expected ~:r argument of ~s to have type ~a but received ~a" (1 lookup "Field" "Boolean")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger F: NumberedSet;"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 18" "mismatch between actual number ~s and declared number ~s of ADT parameters for ~s" (0 1 NumberedSet)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
       "type Ctr = Counter;"
       "export ledger C: Ctr;"
       "export circuit foo(): [] {"
@@ -25984,7 +26843,841 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 3 char 3" "mismatch between actual return type ~a and declared return type ~a of ~a" ("[]" "struct ShieldedSpend<nullifier: Bytes<32>>" "circuit foo")))
     )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit serialize_opaque (x: Opaque<'string'>) : Bytes<32> {"
+      "  return serialize<Opaque<'string'>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit deserialize_opaque (x: Bytes<32>) : Opaque<'string'> {"
+      "  return deserialize<Opaque<'string'>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export circuit f(x: S): Bytes<32> {"
+      "  return serialize<S, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("S" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export circuit f(x: Bytes<32>): S {"
+      "  return deserialize<S, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("S" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit f(x: [Field, Opaque<'Uint8Array'>]): Bytes<32> {"
+      "  return serialize<[Field, Opaque<'Uint8Array'>], 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a"
+                   ("[Field, Opaque<\"Uint8Array\">]" "Opaque<\"Uint8Array\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit f(x: Vector<2, Opaque<'string'>>): Bytes<32> {"
+      "  return serialize<Vector<2, Opaque<'string'>>, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a"
+                   ("Vector<2, Opaque<\"string\">>" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct S { a: Field, b: Opaque<'string'> }"
+      "export struct T { s: S }"
+      "export circuit f(x: T): Bytes<32> {"
+      "  return serialize<T, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("T" "Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type Secret = Opaque<'string'>;"
+      "export circuit f(x: Secret): Bytes<32> {"
+      "  return serialize<Secret, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Secret")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type Secret = Opaque<'string'>;"
+      "export struct U { x: Secret }"
+      "export circuit f(x: U): Bytes<32> {"
+      "  return serialize<U, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("U" "Secret")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "type Plain = Opaque<'string'>;"
+      "export circuit f(x: Plain): Bytes<32> {"
+      "  return serialize<Plain, 32>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export struct P { a: Field, p: JubjubPoint }"
+      "export circuit f(x: P): Bytes<96> {"
+      "  return serialize<P, 96>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type because it contains ~a" ("P" "JubjubPoint")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit deserialize_ShieldedSpend (x: Bytes<30>) : ShieldedSpend {"
+      "  return deserialize<ShieldedSpend, 30>(x);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "actual serialized size ~d exceeds specified length ~d for type ~a" (34 30 "ShieldedSpend")))
+    )
 )
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests infer-types
+  (test
+    '(
+      "circuit foo(a: Accumulator): [] { }"
+      "export circuit bar(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 1 char 16" "unbound identifier ~s" (Accumulator)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit foo(a: Accumulator): Field { return a; }"
+      "export circuit bar(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 38" "mismatch between actual return type ~a and declared return type ~a of ~a" ("Accumulator" "Field" "circuit foo")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit foo(a: Accumulator): Accumulator {"
+      "  const b: Accumulator = a;"
+      "  return b;"
+      "}"
+      "export circuit bar(): [] { }"
+      )
+    (succeeds))
+
+ ;; a later error about a verifyProof call names verifyProof
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(): [] { verifyProof(\"testfile.verifier\", [1 as Field], true); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 29" "expected the proof of ~a to have type Opaque<'Uint8Array'>, received ~a" (verifyProof "Boolean")))
+    ))
+
+  ;; a cast between Accumulator and a new type declared as one passes the type checker
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type N = Accumulator;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] {"
+      "  const n = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)) as N;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 13" "an Accumulator cannot be used as ~a" ("the operand of a cast")))
+    ))
+
+ ;; verifyProof returns nothing
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(verifyProof(\"testfile.verifier\", [1 as Field], disclose(p)));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 3" "no compatible function named ~a is in scope at this call~@[~a~]~@[~a~]~@[~a~]" (verifyAccumulator #f "\n    one function is incompatible with the supplied argument types\n      supplied argument types:\n        ([])\n      declared argument types for function at <standard library>:\n        (Accumulator)" #f)))
+    ))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit g(a: Accumulator): [] { verifyAccumulator(a); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 58" "an Accumulator returned by a witness or passed to an exported circuit can only be used among the public inputs of prepareVerification, not ~a" ("passed to verifyAccumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit g(): Accumulator { return 1; }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "~a cannot be or contain an Accumulator, but has type ~a" ("return value of exported circuit g" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness w(a: Accumulator): Field;"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 11" "~a cannot be or contain an Accumulator, but has type ~a" ("argument 'a' of witness w" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness w(): Accumulator;"
+      "export circuit g(): [] { }"
+      )
+    (succeeds))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger x: Accumulator;"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "~a cannot be or contain an Accumulator, but has type ~a" ("ledger field x" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger m: Map<Field, Accumulator>;"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "~a cannot be or contain an Accumulator, but has type ~a" ("ledger field m" "Map<Field, Accumulator>")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor(a: Accumulator) { }"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 13" "~a cannot be or contain an Accumulator, but has type ~a" ("argument 'a' of the ledger constructor" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "contract C { circuit f(a: Accumulator): []; }"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 24" "~a cannot be or contain an Accumulator, but has type ~a" ("argument 'a' of contract circuit f" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { a: Accumulator; }"
+      "circuit f(s: S): [] { }"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "~a cannot be or contain an Accumulator, but has type ~a" ("struct field 'a'" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(v: Vector<2, Accumulator>): [] { }"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 14" "~a cannot be or contain an Accumulator, but has type ~a" ("vector element" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(t: [Accumulator, Field]): [] { }"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 14" "~a cannot be or contain an Accumulator, but has type ~a" ("tuple element 1" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(): Accumulator { return default<Accumulator>; }"
+      "export circuit g(): [] { f(); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 35" "default is not defined for type ~a" ("Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(m: Maybe<Accumulator>): [] { }"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a cannot be or contain an Accumulator, but has type ~a" ("struct field 'value'" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export type A = Accumulator;"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "~a cannot be or contain an Accumulator, but has type ~a" ("exported type A" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export new type A = Accumulator;"
+      "export circuit g(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "~a cannot be or contain an Accumulator, but has type ~a" ("exported type A" "Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator): Accumulator { const b = a; return id(b); }"
+      "export circuit main(): [] { }"
+      )
+    (succeeds))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(b: Boolean, a: Accumulator): Accumulator { return b ? id(a) : a; }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 68" "Accumulator ~s is bound outside the if at ~a, so neither of its branches can use it" (a "line 3 char 61")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(b: Boolean, a: Accumulator): Accumulator { if (b) { return a; } return id(a); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 70" "Accumulator ~s is bound outside the if at ~a, so neither of its branches can use it" (a "line 3 char 54")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator): [] { }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 11" "Accumulator ~s is never used on the path through the return at ~a" (a "line 3 char 1")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator): Accumulator { const b = a; return a; }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 62" "Accumulator ~s is used more than once" (a)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator): Accumulator { return g(a, a); }"
+      "circuit g(a: Accumulator, c: Accumulator): Accumulator { return a; }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 54" "Accumulator ~s is used more than once" (a)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(b: Boolean, a1: Accumulator, a2: Accumulator): Accumulator { return b ? a1 : a2; }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 83" "Accumulator ~s is bound outside the if at ~a, so neither of its branches can use it" (a1 "line 3 char 79")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(b: Boolean, a: Accumulator, c: Accumulator): Accumulator { if (b) { return a; } return c; }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 86" "Accumulator ~s is bound outside the if at ~a, so neither of its branches can use it" (a "line 3 char 70")))
+    )
+
+  ;; a return inside an anonymous circuit called on the spot returns from it
+  ;; alone, so the checks go on after the call
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness w(): Accumulator;"
+      "circuit f(): [] { ((): [] => { return; })(); verifyAccumulator(disclose(w())); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 73" "an Accumulator returned by a witness or passed to an exported circuit can only be used among the public inputs of prepareVerification, not ~a" ("passed to verifyAccumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator): [] { const b = ((y: Accumulator): Accumulator => { return y; })(a); verifyAccumulator(b); verifyAccumulator(b); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 136" "Accumulator ~s is used more than once" (b)))
+    )
+
+  ;; and an Accumulator bound outside it need not be used before it returns
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator): [] { ((): [] => { return; })(); verifyAccumulator(a); }"
+      "export circuit main(): [] { }"
+      )
+    (succeeds))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator): [] { verifyAccumulator(((x: Accumulator): Accumulator => ((y: Accumulator): Accumulator => { return y; })(x))(a)); }"
+      "export circuit main(): [] { }"
+      )
+    (succeeds))
+
+  ;; a branch cannot use an Accumulator bound outside its if, even in one
+  ;; branch where the use would be sound
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(c: Boolean, a: Accumulator): [] { if (c) { verifyAccumulator(a); } }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 72" "Accumulator ~s is bound outside the if at ~a, so neither of its branches can use it" (a "line 2 char 45")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(c: Boolean, a: Accumulator): Accumulator { return ((x: Accumulator): Accumulator => { if (c) { return x; } return x; })(a); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 113" "Accumulator ~s is bound outside the if at ~a, so neither of its branches can use it" (x "line 2 char 97")))
+    )
+
+  ;; the code after an early return becomes the if's other branch
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(c: Boolean, a: Accumulator): [] { if (c) { return; } verifyAccumulator(a); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 82" "Accumulator ~s is bound before the if at ~a, which can return early, so the code after that if cannot use it" (a "line 2 char 45")))
+    )
+
+  ;; when both branches return, an Accumulator bound before the if must be used
+  ;; before it
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(c: Boolean, a: Accumulator): [] { if (c) { return; } else { return; } }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 23" "Accumulator ~s is never used before the if at ~a, both of whose branches return" (a "line 2 char 45")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator): [] { id(a); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 33" "this Accumulator is never used" ()))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator, c: Accumulator): Boolean { return a == c; }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 61" "an Accumulator cannot be used as ~a" ("an operand of ==")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator): Accumulator { return disclose(a); }"
+      "export circuit main(): [] { }"
+      )
+    (succeeds))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator): [] { const t = [a, 1]; }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 44" "an Accumulator cannot be used as ~a" ("a tuple element")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator): Accumulator { for (const i of 0..2) { id(a); } return a; }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 69" "Accumulator ~s cannot be used inside a for loop, map, or fold" (a)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit id(a: Accumulator): Accumulator { return a; }"
+      "circuit f(a: Accumulator): Field { return transientHash<Accumulator>(a); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 70" "an Accumulator cannot be passed to ~a ~s" (native transientHash)))
+    )
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(x: Field, p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"testfile.verifier\", [x, 1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (succeeds)))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] { prepareVerification(\"testfile.verifier\", [1 as Field], p); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 52" "this Accumulator is never used" ()))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { x: Field, b: Bytes<32> }"
+      "circuit f(s: S, p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"testfile.verifier\", s, p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 64" "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" (prepareVerification "struct S<x: Field, b: Bytes<32>>")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(b: Bytes<32>, p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"testfile.verifier\", [b], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 72" "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" (prepareVerification "Bytes<32>")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"testfile.verifier\", [...(42 as Field)], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 100" "expected tuple/vector spread expression to have a tuple, Vector, or Bytes type but received ~a" ("Field")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Field): Accumulator { return prepareVerification(\"testfile.verifier\", [1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 43" "expected the proof of ~a to have type Opaque<'Uint8Array'>, received ~a" (prepareVerification "Field")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "circuit f(p: Opaque<'Uint8Array'>): [] { prepareVerification(\"testfile.verifier\", [1 as Field], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 1 char 42" "unbound identifier ~s" (prepareVerification)))
+    ))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator, b: Accumulator): [] { verifyAccumulator(accumulate(a, b)); }"
+      "export circuit main(): [] { }"
+      )
+    (succeeds))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator): [] { verifyAccumulator(a); verifyAccumulator(a); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 73" "Accumulator ~s is used more than once" (a)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator): [] { verifyAccumulator(accumulate(a, a)); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 65" "Accumulator ~s is used more than once" (a)))
+    )
+
+  (test
+    '(
+      "import { Accumulator, accumulate, verifyAccumulator } from CompactStandardLibrary;"
+      "circuit f(a: Accumulator, b: Accumulator, c: Accumulator): [] { verifyAccumulator(accumulate(a, b, c)); }"
+      "export circuit main(): [] { }"
+      )
+    (succeeds))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator, x: Field): [] { verifyAccumulator(accumulate(a, x)); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 61" "no compatible function named ~a is in scope at this call~@[~a~]~@[~a~]~@[~a~]" (accumulate #f "\n    one function is incompatible with the supplied argument types\n      supplied argument types:\n        (Accumulator, Field)\n      declared argument types for function at <standard library>:\n        (Accumulator, Accumulator)" #f)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(a: Accumulator, b: Accumulator): [] { verifyAccumulator(accumulate(a, b, a)); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 84" "Accumulator ~s is used more than once" (a)))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary prefix X;"
+      "circuit f(a: XAccumulator, b: XAccumulator): [] { XverifyAccumulator(X__compact_accumulate(a, b)); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 70" "unbound identifier ~s" (X__compact_accumulate)))
+    )
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>, x: JubjubPoint): Accumulator { return prepareVerification(\"testfile.verifier\", [1 as Field, x], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 74" "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" (prepareVerification "JubjubPoint")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>, a: Accumulator): Accumulator { return prepareVerification(\"testfile.verifier\", [1 as Field, [a]], p); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 74" "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a" (prepareVerification "[Accumulator]")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit f(p: Opaque<'Uint8Array'>, a: Accumulator): Accumulator { return accumulate(prepareVerification(\"testfile.verifier\", [1 as Field, a], p), a); }"
+      "export circuit main(): [] { }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 147" "Accumulator ~s is used more than once" (a)))
+    ))
+))
 
 ; tests limits for vectors, bytes, and tuples.
 ; it sets max-bytes/vector-length to 150 for testing to avoid waiting a noticable time
@@ -27415,6 +29108,19 @@ groups than for single tests.
     (oops
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 5" "operation ~a undefined for ledger field type ~a" ("=" "Counter")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger F: NumberedSet<Field>;"
+      "export circuit test(): []  {"
+      "  F = default<NumberedSet<Field>>;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 5" "operation ~a undefined for ledger field type ~a" ("=" "NumberedSet<Field>")))
     )
 
   (test
@@ -29692,7 +31398,11 @@ groups than for single tests.
     (returns
       (program
         (public-ledger-declaration (constructor () (tuple)))
-        (circuit %foo.0 () (tboolean) #f)))
+        (circuit %foo.0 ()
+             (tboolean)
+          (if (== 0 (safe-cast (tunsigned 0) (tunsigned 0) 0))
+              #f
+              #t))))
     )
 
   (test
@@ -31156,7 +32866,27 @@ groups than for single tests.
     )
 )
 
-(run-tests reject-constructor-emit
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests check-sealed-fields
+  ;; the public inputs of prepareVerification are checked too
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "export sealed ledger s: Field;"
+      "circuit bump(): Field { s = 1 as Field; return 1 as Field; }"
+      "export circuit f(): [] { verifyAccumulator(prepareVerification(\"testfile.verifier\", [bump()], p())); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 1" "exported circuits cannot modify sealed ledger fields but ~a calls (directly or indirectly) ~a, which ~a at ~a" (f bump "modifies sealed field s" "line 4 char 25")))
+    ))
+))
+
+(run-tests reject-constructor-forbidden-ops
   (test
     '(
       "import CompactStandardLibrary;"
@@ -31166,14 +32896,14 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 1" "constructor cannot emit an event but ~a at ~a" ("emits event ShieldedSpend" "line 3 char 3")))
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("emit event ShieldedSpend" "line 3 char 3")))
     )
 
   (test
     '(
       "import CompactStandardLibrary;"
       "constructor() {"
-      "  foo ();"
+      "  foo();"
       "  return;"
       "}"
       "export circuit foo (): ShieldedSpend {"
@@ -31184,20 +32914,39 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 2 char 1" "constructor cannot emit an event but calls (directly or indirectly) ~a, which ~a at ~a" (foo "emits event ShieldedSpend" "line 8 char 3")))
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("emit event ShieldedSpend" "line 8 char 3" (constructor foo "emit event ShieldedSpend"))))
     )
 
   (test
     '(
       "import CompactStandardLibrary;"
       "constructor() {"
-      "  bar ();"
+      "  bar();"
+      "  return;"
+      "}"
+      "circuit foo (): ShieldedSpend {"
+      "  const x = ShieldedSpend {pad(32, 'a')};"
+      "  emit(x);"
+      "  return x;"
+      "}"
+      "export circuit bar (): ShieldedSpend { return foo(); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("emit event ShieldedSpend" "line 8 char 3" (constructor bar foo "emit event ShieldedSpend"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  bar();"
       "  return;"
       "}"
       "export circuit bar (): ShieldedSpend { foo (); }"
       "circuit foo (): ShieldedSpend {"
       "  const x = ShieldedSpend {pad(32, 'a')};"
-      "  emit (x);"
+      "  emit(x);"
       "  return x;"
       "}"
       )
@@ -31215,7 +32964,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 1" "constructor cannot emit an event but calls (directly or indirectly) ~a, which ~a at ~a" (e "emits event ShieldedSpend" "line 2 char 22")))
+      irritants: '("testfile.compact line 3 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("emit event ShieldedSpend" "line 2 char 22" (constructor e "emit event ShieldedSpend"))))
     )
 
   (test
@@ -31227,9 +32976,488 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 1" "constructor cannot emit an event but calls (directly or indirectly) ~a, which ~a at ~a" (ev "emits event ShieldedSpend" "line 2 char 34")))
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("emit event ShieldedSpend" "line 2 char 34" (constructor ev "emit event ShieldedSpend"))))
     )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  kernel.claimContractCall(default<Bytes<32>>, default<Bytes<32>>, 0 as Field);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.claimContractCall" "line 3 char 9")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  kernel.claimContractCall(default<Bytes<32>>, default<Bytes<32>>, 0 as Field);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.claimContractCall" "line 6 char 9" (constructor foo kernel.claimContractCall))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  bar();"
+      "}"
+      "circuit bar (): [] {"
+      "  kernel.claimContractCall(default<Bytes<32>>, default<Bytes<32>>, 0 as Field);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.claimContractCall" "line 9 char 9" (constructor foo bar kernel.claimContractCall))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  kernel.checkpoint();"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.checkpoint" "line 3 char 9")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  kernel.checkpoint();"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.checkpoint" "line 6 char 9" (constructor foo kernel.checkpoint))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  const x = mintShieldedToken(default<Bytes<32>>, 1, default<Bytes<32>>, left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.claimZswapCoinSpend" "<standard library>" (constructor mintShieldedToken kernel.claimZswapCoinSpend))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  const x = mintShieldedToken(default<Bytes<32>>, 1, default<Bytes<32>>, left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.claimZswapCoinSpend" "<standard library>" (constructor foo mintShieldedToken kernel.claimZswapCoinSpend))))
+    )
+
+    (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  const x = receiveShielded(default<ShieldedCoinInfo>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.claimZswapCoinReceive" "<standard library>" (constructor receiveShielded kernel.claimZswapCoinReceive))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  createZswapOutput(default<ShieldedCoinInfo>, left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call createZswapOutput" "line 3 char 3")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  createZswapOutput(default<ShieldedCoinInfo>, left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call createZswapOutput" "line 6 char 3" (constructor foo createZswapOutput))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  createZswapInput(default<QualifiedShieldedCoinInfo>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call createZswapInput" "line 3 char 3")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  createZswapInput(default<QualifiedShieldedCoinInfo>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call createZswapInput" "line 6 char 3" (constructor foo createZswapInput))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  receiveUnshielded(default<Bytes<32>>, 1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.incUnshieldedInputs" "<standard library>" (constructor receiveUnshielded kernel.incUnshieldedInputs))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  receiveUnshielded(default<Bytes<32>>, 1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.incUnshieldedInputs" "<standard library>" (constructor foo receiveUnshielded kernel.incUnshieldedInputs))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  kernel.mintUnshielded(default<Bytes<32>>, 1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.mintUnshielded" "line 3 char 9")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  kernel.mintUnshielded(default<Bytes<32>>, 1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.mintUnshielded" "line 6 char 9" (constructor foo kernel.mintUnshielded))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  kernel.mintShielded(default<Bytes<32>>, 1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.mintShielded" "line 3 char 9")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  kernel.mintShielded(default<Bytes<32>>, 1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.mintShielded" "line 6 char 9" (constructor foo kernel.mintShielded))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  const color = tokenType(default<Bytes<32>>, default<ContractAddress>);"
+      "  kernel.incUnshieldedOutputs(left<Bytes<32>, Bytes<32>>(color), default<Uint<64>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.incUnshieldedOutputs" "line 4 char 9")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  const color = tokenType(default<Bytes<32>>, default<ContractAddress>);"
+      "  kernel.incUnshieldedOutputs(left<Bytes<32>, Bytes<32>>(color), default<Uint<64>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.incUnshieldedOutputs" "line 7 char 9" (constructor foo kernel.incUnshieldedOutputs))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  kernel.claimZswapCoinReceive(default<Bytes<32>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.claimZswapCoinReceive" "line 3 char 9")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  kernel.claimZswapCoinReceive(default<Bytes<32>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.claimZswapCoinReceive" "line 6 char 9" (constructor foo kernel.claimZswapCoinReceive))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  kernel.claimZswapNullifier(default<Bytes<32>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.claimZswapNullifier" "line 3 char 9")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  kernel.claimZswapNullifier(default<Bytes<32>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.claimZswapNullifier" "line 6 char 9" (constructor foo kernel.claimZswapNullifier))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  kernel.incUnshieldedOutputs(left<Bytes<32>, Bytes<32>>(default<Bytes<32>>), default<Uint<64>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.incUnshieldedOutputs" "line 3 char 9")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  kernel.claimUnshieldedCoinSpend(left<Bytes<32>, Bytes<32>>(default<Bytes<32>>), left<ContractAddress, UserAddress>(default<ContractAddress>), default<Uint<64>>);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.claimUnshieldedCoinSpend" "line 6 char 9" (constructor foo kernel.claimUnshieldedCoinSpend))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  const a = kernel.self();"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.self" "line 3 char 19")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  foo();"
+      "}"
+      "export circuit foo (): [] {"
+      "  const a = kernel.self();"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.self" "line 6 char 19" (constructor foo kernel.self))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "constructor() {"
+      "  bar();"
+      "}"
+      "export circuit bar (): [] { foo(); }"
+      "circuit foo (): [] {"
+      "  const a = kernel.self();"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call kernel.self" "line 7 char 19" (constructor bar foo kernel.self))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger b: Boolean;"
+      "constructor() { b = kernel.blockTimeLessThan(4102444800); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.blockTimeLessThan" "line 3 char 27")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger b: Boolean;"
+      "constructor() { b = kernel.blockTimeGreaterThan(0); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 1" "constructor cannot ~a but does so at ~a" ("call kernel.blockTimeGreaterThan" "line 3 char 27")))
+    )
+
   )
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests reject-constructor-forbidden-ops
+  ;; the public inputs of prepareVerification are checked too
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "circuit e(): Field { emit (ShieldedSpend { pad(32, 'a') }); return 1 as Field; }"
+      "constructor() { verifyAccumulator(prepareVerification(\"testfile.verifier\", [e()], p())); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("emit event ShieldedSpend" "line 3 char 22" (constructor e "emit event ShieldedSpend"))))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "constructor() { verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], p())); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 1" "constructor cannot ~a but does so at ~a" ("verify a proof against \"testfile.verifier\"" "line 3 char 35")))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "circuit check(): [] { verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], p())); }"
+      "constructor() { check(); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("verify a proof against \"testfile.verifier\"" "line 3 char 41" (constructor check prepareVerification))))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "circuit check(): [] { verifyProof(\"testfile.verifier\", [1 as Field], p()); }"
+      "constructor() { check(); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("verify a proof against \"testfile.verifier\"" "line 3 char 23" (constructor check verifyProof))))
+    ))
+))
 
 (run-tests identify-pure-circuits
   (test
@@ -31311,6 +33539,25 @@ groups than for single tests.
       irritants: '("testfile.compact line 3 char 1" "circuit ~a is marked pure but is actually impure because it ~a at ~a" (foo "calls witness bar" "line 4 char 35")))
     )
 )
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests identify-pure-circuits
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "pure circuit f(p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], p));"
+      "}"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] { f(p); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 1" "circuit ~a is marked pure but is actually impure because it ~a at ~a" (f "verifies a proof against \"testfile.verifier\"" "line 3 char 21")))
+    ))
+))
 
 (run-tests propagate-ledger-paths
   (test
@@ -32992,6 +35239,10 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 4" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter x of exported circuit foo at line 3 char 20" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 4 char 4")))
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 14" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter y of exported circuit foo at line 3 char 30" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 4 char 14")))
+      message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 24" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter z of exported circuit foo at line 3 char 40" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to increment at line 4 char 24"))))
     )
 
@@ -33005,7 +35256,122 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 4" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter x of exported circuit foo at line 3 char 20" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 4 char 4")))
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 14" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter y of exported circuit foo at line 3 char 30" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 4 char 14")))
+      message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 25" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter z of exported circuit foo at line 3 char 40" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the right-hand side of += at line 4 char 25"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger m: Map<Bytes<32>, Counter>;"
+      "witness w(): Bytes<32>;"
+      "export circuit foo(): [] {"
+      "  m.lookup(w()).increment(1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 4" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness w at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 5 char 4"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger m: Map<Bytes<32>, Counter>;"
+      "witness w(): Bytes<32>;"
+      "export circuit foo(): Boolean {"
+      "  return m.lookup(w()).lessThan(3);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 11" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness w at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 5 char 11"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger m: Map<Bytes<32>, Counter>;"
+      "witness w(): Bytes<32>;"
+      "export circuit foo(): [] {"
+      "  m.lookup(w()) += 1;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 4" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness w at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 5 char 4"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger m: Map<Bytes<32>, Counter>;"
+      "witness w(): Bytes<32>;"
+      "export circuit foo(): Uint<64> {"
+      "  return m.lookup(w());"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 11" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness w at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 5 char 11"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger m: Map<Field, Map<Field, Counter>>;"
+      "witness w(): Field;"
+      "export circuit foo(x: Field): [] {"
+      "  m.lookup(disclose(x)).lookup(w() + 1).increment(1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 24" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness w at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the result of an addition involving the witness value\n    via this path through the program:\n      the computation at line 5 char 32\n      the argument to lookup at line 5 char 24"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger m: Map<Bytes<32>, Counter>;"
+      "export circuit foo(k: Bytes<32>): [] {"
+      "  m.lookup(k).increment(1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 4" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter k of exported circuit foo at line 3 char 20" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 4 char 4"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger m: Map<Bytes<32>, Counter>;"
+      "constructor(k: Bytes<32>) {"
+      "  m.insertDefault(disclose(k));"
+      "  m.lookup(k).increment(1);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 4" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter k of the constructor at line 3 char 13" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 5 char 4"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger m: Map<Field, Map<Bytes<32>, Counter>>;"
+      "witness w(): Bytes<32>;"
+      "export circuit foo(x: Field): Boolean {"
+      "  m.lookup(disclose(x)).lookup(disclose(w())).increment(1);"
+      "  m.lookup(disclose(x)).lookup(disclose(w())) += 1;"
+      "  return m.lookup(disclose(x)).lookup(disclose(w())).lessThan(3);"
+      "}"
+      )
+    (succeeds)
     )
 
   ; NB: tests with contract calls are in the save-contract-info group
@@ -34025,8 +36391,8 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
-      "export circuit serialize_ShieldedSpend (x: ShieldedSpend) : Bytes<32> {"
-      "  return serialize<ShieldedSpend, 32>(x);"
+      "export circuit serialize_ShieldedSpend (x: ShieldedSpend) : Bytes<34> {"
+      "  return serialize<ShieldedSpend, 34>(x);"
       "}"
       )
     (returns
@@ -34035,22 +36401,23 @@ groups than for single tests.
         (public-ledger-declaration () (constructor () (tuple)))
         (circuit %serialize.1 ([%value.2 (tstruct ShieldedSpend
                                            (nullifier (tbytes 32)))])
-             (tbytes 32)
+             (tbytes 34)
           (serialize
-            32
+            #vu8(0 0)
+            34
             (tstruct ShieldedSpend (nullifier (tbytes 32)))
             %value.2))
         (circuit %serialize_ShieldedSpend.3 ([%x.4 (tstruct ShieldedSpend
                                                      (nullifier (tbytes 32)))])
-             (tbytes 32)
+             (tbytes 34)
           (call %serialize.1 %x.4))))
     )
 
   (test
     '(
       "import CompactStandardLibrary;"
-      "export circuit serialize_ShieldedSpend (x: ShieldedSpend) : Bytes<32> {"
-      "  return serialize<ShieldedSpend, 32>(x);"
+      "export circuit serialize_ShieldedSpend (x: ShieldedSpend) : Bytes<34> {"
+      "  return serialize<ShieldedSpend, 34>(x);"
       "}"
       )
     (returns
@@ -34059,35 +36426,37 @@ groups than for single tests.
         (public-ledger-declaration () (constructor () (tuple)))
         (circuit %serialize.1 ([%value.2 (tstruct ShieldedSpend
                                            (nullifier (tbytes 32)))])
-             (tbytes 32)
+             (tbytes 34)
           (serialize
-            32
+            #vu8(0 0)
+            34
             (tstruct ShieldedSpend (nullifier (tbytes 32)))
             %value.2))
         (circuit %serialize_ShieldedSpend.3 ([%x.4 (tstruct ShieldedSpend
                                                      (nullifier (tbytes 32)))])
-             (tbytes 32)
+             (tbytes 34)
           (call %serialize.1 %x.4))))
     )
 
   (test
     '(
       "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedSpend (x: Bytes<32>) : ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 32>(x);"
+      "export circuit deserialize_ShieldedSpend (x: Bytes<34>) : ShieldedSpend {"
+      "  return deserialize<ShieldedSpend, 34>(x);"
       "}"
       )
     (returns
       (program
         (kernel-declaration (%kernel.0 () (Kernel)))
         (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %deserialize.1 ([%value.2 (tbytes 32)])
+        (circuit %deserialize.1 ([%bytes.2 (tbytes 34)])
              (tstruct ShieldedSpend (nullifier (tbytes 32)))
           (deserialize
-            32
+            #vu8(0 0)
+            34
             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-            %value.2))
-        (circuit %deserialize_ShieldedSpend.3 ([%x.4 (tbytes 32)])
+            %bytes.2))
+        (circuit %deserialize_ShieldedSpend.3 ([%x.4 (tbytes 34)])
              (tstruct ShieldedSpend (nullifier (tbytes 32)))
           (call %deserialize.1 %x.4))))
     )
@@ -34095,21 +36464,22 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedSpend (x: Bytes<32>) : ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 32>(x);"
+      "export circuit deserialize_ShieldedSpend (x: Bytes<34>) : ShieldedSpend {"
+      "  return deserialize<ShieldedSpend, 34>(x);"
       "}"
       )
     (returns
       (program
         (kernel-declaration (%kernel.0 () (Kernel)))
         (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %deserialize.1 ([%value.2 (tbytes 32)])
+        (circuit %deserialize.1 ([%bytes.2 (tbytes 34)])
              (tstruct ShieldedSpend (nullifier (tbytes 32)))
           (deserialize
-            32
+            #vu8(0 0)
+            34
             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-            %value.2))
-        (circuit %deserialize_ShieldedSpend.3 ([%x.4 (tbytes 32)])
+            %bytes.2))
+        (circuit %deserialize_ShieldedSpend.3 ([%x.4 (tbytes 34)])
              (tstruct ShieldedSpend (nullifier (tbytes 32)))
           (call %deserialize.1 %x.4))))
     )
@@ -34214,7 +36584,151 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 3" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness secret at line 1 char 1" ("\n    nature of the disclosure:\n      the value returned from exported circuit entry might disclose the witness value"))))
     )
+
+  ; A disclosure explanation names a local renamed by rename-block-locals by its
+  ; source name; the out = s after the block reads the ledger field s.
+  (test
+    '(
+      "ledger out: Field;"
+      "ledger s: Field;"
+      "witness w(): Field;"
+      "export circuit leak(a: Boolean): [] {"
+      "  {"
+      "    const s = w();"
+      "    if (disclose(a)) return;"
+      "    out = s;"
+      "  }"
+      "  out = s;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 8 char 9" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness w at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the binding of s at line 6 char 11\n      the right-hand side of = at line 8 char 9"))))
+    )
 )
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests track-witness-data
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness innerProof(): Opaque<'Uint8Array'>;"
+      "witness carried(): Accumulator;"
+      "export circuit main(): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field, disclose(carried())], disclose(innerProof())));"
+      "}"
+      )
+    (succeeds)))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness innerProof(): Opaque<'Uint8Array'>;"
+      "witness carried(): Accumulator;"
+      "export circuit main(): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field, carried()], disclose(innerProof())));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 21" "potential witness-value disclosure must be declared but is not:
+    witness value potentially disclosed:
+      ~a~{~a~}" ("the return value of witness carried at line 3 char 1" ("\n    nature of the disclosure:\n      prepareVerification might disclose the witness value\n    via this path through the program:\n      the public inputs of prepareVerification at line 5 char 21"))))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)));"
+      "}"
+      )
+    (succeeds)))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>, q: Opaque<'Uint8Array'>): [] {"
+      "  const a = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p));"
+      "  const b = prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q));"
+      "  verifyAccumulator(accumulate(a, b));"
+      "}"
+      )
+    (succeeds)))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(c: Boolean, p: Opaque<'Uint8Array'>, q: Opaque<'Uint8Array'>): [] {"
+      "  const a = disclose(c) ? prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)) : prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q));"
+      "  verifyAccumulator(a);"
+      "}"
+      )
+    (succeeds)))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(x: Field, p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [disclose(x)], disclose(p)));"
+      "}"
+      )
+    (succeeds)))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(x: Field, p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [x], disclose(p)));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 21" "potential witness-value disclosure must be declared but is not:
+    witness value potentially disclosed:
+      ~a~{~a~}" ("the value of parameter x of exported circuit main at line 2 char 21" ("\n    nature of the disclosure:\n      prepareVerification might disclose the witness value\n    via this path through the program:\n      the public inputs of prepareVerification at line 3 char 21"))))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness innerProof(): Opaque<'Uint8Array'>;"
+      "export circuit main(): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], innerProof()));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 21" "potential witness-value disclosure must be declared but is not:
+    witness value potentially disclosed:
+      ~a~{~a~}" ("the return value of witness innerProof at line 2 char 1" ("\n    nature of the disclosure:\n      prepareVerification might disclose the witness value\n    via this path through the program:\n      the proof given to prepareVerification at line 4 char 21"))))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(c: Boolean, p: Opaque<'Uint8Array'>): [] {"
+      "  if (c) { verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p))); }"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 30" "potential witness-value disclosure must be declared but is not:
+    witness value potentially disclosed:
+      ~a~{~a~}" ("the value of parameter c of exported circuit main at line 2 char 21" ("\n    nature of the disclosure:\n      performing this prepareVerification might disclose the boolean value of the witness value\n    via this path through the program:\n      the conditional branch at line 3 char 3"))))
+    ))
+))
 
 ; examples of where disclose can be placed
 (run-tests remove-disclose
@@ -34803,1033 +37317,9 @@ groups than for single tests.
 
   )
 
-(run-tests expand-serialize
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit serialize_opaque (x: Opaque<'string'>) : Bytes<32> {"
-      "  return serialize<Opaque<'string'>, 32>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_opaque (x: Bytes<32>) : Opaque<'string'> {"
-      "  return deserialize<Opaque<'string'>, 32>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "~a is not a serializable type" ("Opaque<\"string\">")))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedSpend (x: Bytes<30>) : ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 30>(x);"
-      "}"
-      )
-    (oops
-      message: "~a:\n  ~?"
-      irritants: '("<standard library>" "actual serialized size ~d exceeds specified length ~d for type ~a" (32 30 "struct ShieldedSpend<nullifier: Bytes<32>>")))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedSpend (x: Bytes<32>) : ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 32>(x);"
-      "}"
-      "export circuit serialize_ShieldedSpend (x: ShieldedSpend) : Bytes<32> {"
-      "  return serialize<ShieldedSpend, 32>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedSpend
-                                           (nullifier (tbytes 32)))])
-             (tbytes 32)
-          (elt-ref %value.2 nullifier 0))
-        (circuit %deserialize.3 ([%value.4 (tbytes 32)])
-             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-          (new (tstruct ShieldedSpend (nullifier (tbytes 32)))
-            (bytes-slice %value.4 0 32)))
-        (circuit %deserialize_ShieldedSpend.5 ([%x.6 (tbytes 32)])
-             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_ShieldedSpend.7 ([%x.8 (tstruct ShieldedSpend
-                                                     (nullifier (tbytes 32)))])
-             (tbytes 32)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedReceive (x: Bytes<578>) : ShieldedReceive {"
-      "  return deserialize<ShieldedReceive, 578>(x);"
-      "}"
-      "export circuit serialize_ShieldedReceive (x: ShieldedReceive) : Bytes<578> {"
-      "  return serialize<ShieldedReceive, 578>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedReceive
-                                           (commitment (tbytes 32))
-                                           (ciphertext (tstruct Maybe
-                                                         (is_some (tboolean))
-                                                         (value (tbytes
-                                                                  512))))
-                                           (contractAddress (tstruct Maybe
-                                                               (is_some (tboolean))
-                                                               (value (tbytes
-                                                                        32)))))])
-             (tbytes 578)
-          (let* ([[%t.3 (tstruct Maybe
-                          (is_some (tboolean))
-                          (value (tbytes 512)))]
-                  (elt-ref %value.2 ciphertext 1)]
-                 [[%t.4 (tstruct Maybe
-                          (is_some (tboolean))
-                          (value (tbytes 32)))]
-                  (elt-ref %value.2 contractAddress 2)])
-            (vector->bytes 578
-              (vector
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 commitment 0)))
-                (if (elt-ref %t.3 is_some 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 512 (bytes->vector 512 (elt-ref %t.3 value 1)))
-                (if (elt-ref %t.4 is_some 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 32 (bytes->vector 32 (elt-ref %t.4 value 1)))))))
-        (circuit %deserialize.5 ([%value.6 (tbytes 578)])
-             (tstruct ShieldedReceive
-               (commitment (tbytes 32))
-               (ciphertext (tstruct Maybe
-                             (is_some (tboolean))
-                             (value (tbytes 512))))
-               (contractAddress (tstruct Maybe
-                                   (is_some (tboolean))
-                                   (value (tbytes 32)))))
-          (new (tstruct ShieldedReceive
-                 (commitment (tbytes 32))
-                 (ciphertext (tstruct Maybe
-                               (is_some (tboolean))
-                               (value (tbytes 512))))
-                 (contractAddress (tstruct Maybe
-                                     (is_some (tboolean))
-                                     (value (tbytes 32)))))
-            (bytes-slice %value.6 0 32)
-            (new (tstruct Maybe
-                   (is_some (tboolean))
-                   (value (tbytes 512)))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.6 32)) 1)
-              (bytes-slice %value.6 33 512))
-            (new (tstruct Maybe
-                   (is_some (tboolean))
-                   (value (tbytes 32)))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.6 545)) 1)
-              (bytes-slice %value.6 546 32))))
-        (circuit %deserialize_ShieldedReceive.7 ([%x.8 (tbytes
-                                                         578)])
-             (tstruct ShieldedReceive
-               (commitment (tbytes 32))
-               (ciphertext (tstruct Maybe
-                             (is_some (tboolean))
-                             (value (tbytes 512))))
-               (contractAddress (tstruct Maybe
-                                   (is_some (tboolean))
-                                   (value (tbytes 32)))))
-          (call %deserialize.5 %x.8))
-        (circuit %serialize_ShieldedReceive.9 ([%x.10 (tstruct ShieldedReceive
-                                                        (commitment (tbytes
-                                                                      32))
-                                                        (ciphertext (tstruct Maybe
-                                                                      (is_some (tboolean))
-                                                                      (value (tbytes
-                                                                               512))))
-                                                        (contractAddress (tstruct Maybe
-                                                                            (is_some (tboolean))
-                                                                            (value (tbytes
-                                                                                     32)))))])
-             (tbytes 578)
-          (call %serialize.1 %x.10))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedMint (x: Bytes<81>) : ShieldedMint {"
-      "  return deserialize<ShieldedMint, 81>(x);"
-      "}"
-      "export circuit serialize_ShieldedMint (x: ShieldedMint) : Bytes<81> {"
-      "  return serialize<ShieldedMint, 81>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedMint
-                                           (commitment (tbytes 32))
-                                           (domainSep (tbytes 32))
-                                           (amount (tstruct Maybe
-                                                     (is_some (tboolean))
-                                                     (value (tunsigned
-                                                              340282366920938463463374607431768211455)))))])
-             (tbytes 81)
-          (let* ([[%t.3 (tstruct Maybe
-                          (is_some (tboolean))
-                          (value (tunsigned
-                                   340282366920938463463374607431768211455)))]
-                  (elt-ref %value.2 amount 2)])
-            (vector->bytes 81
-              (vector
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 commitment 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 domainSep 1)))
-                (if (elt-ref %t.3 is_some 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %t.3 value 1)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 81)])
-             (tstruct ShieldedMint
-               (commitment (tbytes 32))
-               (domainSep (tbytes 32))
-               (amount (tstruct Maybe
-                         (is_some (tboolean))
-                         (value (tunsigned
-                                  340282366920938463463374607431768211455)))))
-          (new (tstruct ShieldedMint
-                 (commitment (tbytes 32))
-                 (domainSep (tbytes 32))
-                 (amount (tstruct Maybe
-                           (is_some (tboolean))
-                           (value (tunsigned
-                                    340282366920938463463374607431768211455)))))
-            (bytes-slice %value.5 0 32)
-            (bytes-slice %value.5 32 32)
-            (new (tstruct Maybe
-                   (is_some (tboolean))
-                   (value (tunsigned 340282366920938463463374607431768211455)))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 64)) 1)
-              (cast-from-bytes (tunsigned
-                                 340282366920938463463374607431768211455) 16
-                (bytes-slice %value.5 65 16)))))
-        (circuit %deserialize_ShieldedMint.6 ([%x.7 (tbytes 81)])
-             (tstruct ShieldedMint
-               (commitment (tbytes 32))
-               (domainSep (tbytes 32))
-               (amount (tstruct Maybe
-                         (is_some (tboolean))
-                         (value (tunsigned
-                                  340282366920938463463374607431768211455)))))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_ShieldedMint.8 ([%x.9 (tstruct ShieldedMint
-                                                    (commitment (tbytes 32))
-                                                    (domainSep (tbytes 32))
-                                                    (amount (tstruct Maybe
-                                                              (is_some (tboolean))
-                                                              (value (tunsigned
-                                                                       340282366920938463463374607431768211455)))))])
-             (tbytes 81)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedBurn (x: Bytes<49>) : ShieldedBurn {"
-      "  return deserialize<ShieldedBurn, 49>(x);"
-      "}"
-      "export circuit serialize_ShieldedBurn (x: ShieldedBurn) : Bytes<49> {"
-      "  return serialize<ShieldedBurn, 49>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedBurn
-                                           (nullifier (tbytes 32))
-                                           (amount (tstruct Maybe
-                                                     (is_some (tboolean))
-                                                     (value (tunsigned
-                                                              340282366920938463463374607431768211455)))))])
-             (tbytes 49)
-          (let* ([[%t.3 (tstruct Maybe
-                          (is_some (tboolean))
-                          (value (tunsigned
-                                   340282366920938463463374607431768211455)))]
-                  (elt-ref %value.2 amount 1)])
-            (vector->bytes 49
-              (vector
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 nullifier 0)))
-                (if (elt-ref %t.3 is_some 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %t.3 value 1)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 49)])
-             (tstruct ShieldedBurn
-               (nullifier (tbytes 32))
-               (amount (tstruct Maybe
-                         (is_some (tboolean))
-                         (value (tunsigned
-                                  340282366920938463463374607431768211455)))))
-          (new (tstruct ShieldedBurn
-                 (nullifier (tbytes 32))
-                 (amount (tstruct Maybe
-                           (is_some (tboolean))
-                           (value (tunsigned
-                                    340282366920938463463374607431768211455)))))
-            (bytes-slice %value.5 0 32)
-            (new (tstruct Maybe
-                   (is_some (tboolean))
-                   (value (tunsigned 340282366920938463463374607431768211455)))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 32)) 1)
-              (cast-from-bytes (tunsigned
-                                 340282366920938463463374607431768211455) 16
-                (bytes-slice %value.5 33 16)))))
-        (circuit %deserialize_ShieldedBurn.6 ([%x.7 (tbytes 49)])
-             (tstruct ShieldedBurn
-               (nullifier (tbytes 32))
-               (amount (tstruct Maybe
-                         (is_some (tboolean))
-                         (value (tunsigned
-                                  340282366920938463463374607431768211455)))))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_ShieldedBurn.8 ([%x.9 (tstruct ShieldedBurn
-                                                    (nullifier (tbytes 32))
-                                                    (amount (tstruct Maybe
-                                                              (is_some (tboolean))
-                                                              (value (tunsigned
-                                                                       340282366920938463463374607431768211455)))))])
-             (tbytes 49)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-   '(
-     "import CompactStandardLibrary;"
-     "export circuit deserialize_UnshieldedSpend (x: Bytes<145>) : UnshieldedSpend {"
-     "  return deserialize<UnshieldedSpend, 145>(x);"
-     "}"
-     "export circuit serialize_UnshieldedSpend (x: UnshieldedSpend) : Bytes<145> {"
-     "  return serialize<UnshieldedSpend, 145>(x);"
-     "}"
-     )
-   (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct UnshieldedSpend
-                                           (sender (tstruct Either
-                                                     (is_left (tboolean))
-                                                     (left (tstruct ZswapCoinPublicKey
-                                                             (bytes (tbytes
-                                                                      32))))
-                                                     (right (tstruct ContractAddress
-                                                              (bytes (tbytes
-                                                                       32))))))
-                                           (domainSep (tbytes 32))
-                                           (tokenType (tbytes 32))
-                                           (amount (tunsigned
-                                                     340282366920938463463374607431768211455)))])
-             (tbytes 145)
-          (let* ([[%t.3 (tstruct Either
-                          (is_left (tboolean))
-                          (left (tstruct ZswapCoinPublicKey
-                                  (bytes (tbytes 32))))
-                          (right (tstruct ContractAddress
-                                   (bytes (tbytes 32)))))]
-                  (elt-ref %value.2 sender 0)])
-            (vector->bytes 145
-              (vector
-                (if (elt-ref %t.3 is_left 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 left 1) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 right 2) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 domainSep 1)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 tokenType 2)))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %value.2 amount 3)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 145)])
-             (tstruct UnshieldedSpend
-               (sender (tstruct Either
-                         (is_left (tboolean))
-                         (left (tstruct ZswapCoinPublicKey
-                                 (bytes (tbytes 32))))
-                         (right (tstruct ContractAddress
-                                  (bytes (tbytes 32))))))
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (new (tstruct UnshieldedSpend
-                 (sender (tstruct Either
-                           (is_left (tboolean))
-                           (left (tstruct ZswapCoinPublicKey
-                                   (bytes (tbytes 32))))
-                           (right (tstruct ContractAddress
-                                    (bytes (tbytes 32))))))
-                 (domainSep (tbytes 32))
-                 (tokenType (tbytes 32))
-                 (amount (tunsigned
-                           340282366920938463463374607431768211455)))
-            (new (tstruct Either
-                   (is_left (tboolean))
-                   (left (tstruct ZswapCoinPublicKey (bytes (tbytes 32))))
-                   (right (tstruct ContractAddress (bytes (tbytes 32)))))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 0)) 1)
-              (new (tstruct ZswapCoinPublicKey (bytes (tbytes 32)))
-                (bytes-slice %value.5 1 32))
-              (new (tstruct ContractAddress (bytes (tbytes 32)))
-                (bytes-slice %value.5 33 32)))
-            (bytes-slice %value.5 65 32)
-            (bytes-slice %value.5 97 32)
-            (cast-from-bytes (tunsigned
-                               340282366920938463463374607431768211455) 16
-              (bytes-slice %value.5 129 16))))
-        (circuit %deserialize_UnshieldedSpend.6 ([%x.7 (tbytes
-                                                         145)])
-             (tstruct UnshieldedSpend
-               (sender (tstruct Either
-                         (is_left (tboolean))
-                         (left (tstruct ZswapCoinPublicKey
-                                 (bytes (tbytes 32))))
-                         (right (tstruct ContractAddress
-                                  (bytes (tbytes 32))))))
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_UnshieldedSpend.8 ([%x.9 (tstruct UnshieldedSpend
-                                                       (sender (tstruct Either
-                                                                 (is_left (tboolean))
-                                                                 (left (tstruct ZswapCoinPublicKey
-                                                                         (bytes (tbytes
-                                                                                  32))))
-                                                                 (right (tstruct ContractAddress
-                                                                          (bytes (tbytes
-                                                                                   32))))))
-                                                       (domainSep (tbytes 32))
-                                                       (tokenType (tbytes 32))
-                                                       (amount (tunsigned
-                                                                 340282366920938463463374607431768211455)))])
-             (tbytes 145)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_UnshieldedReceive (x: Bytes<145>) : UnshieldedReceive {"
-      "  return deserialize<UnshieldedReceive, 145>(x);"
-      "}"
-      "export circuit serialize_UnshieldedReceive (x: UnshieldedReceive) : Bytes<145> {"
-      "  return serialize<UnshieldedReceive, 145>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct UnshieldedReceive
-                                           (recipient (tstruct Either
-                                                        (is_left (tboolean))
-                                                        (left (tstruct ZswapCoinPublicKey
-                                                                (bytes (tbytes
-                                                                         32))))
-                                                        (right (tstruct ContractAddress
-                                                                 (bytes (tbytes
-                                                                          32))))))
-                                           (domainSep (tbytes 32))
-                                           (tokenType (tbytes 32))
-                                           (amount (tunsigned
-                                                     340282366920938463463374607431768211455)))])
-             (tbytes 145)
-          (let* ([[%t.3 (tstruct Either
-                          (is_left (tboolean))
-                          (left (tstruct ZswapCoinPublicKey
-                                  (bytes (tbytes 32))))
-                          (right (tstruct ContractAddress
-                                   (bytes (tbytes 32)))))]
-                  (elt-ref %value.2 recipient 0)])
-            (vector->bytes 145
-              (vector
-                (if (elt-ref %t.3 is_left 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 left 1) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 right 2) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 domainSep 1)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 tokenType 2)))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %value.2 amount 3)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 145)])
-             (tstruct UnshieldedReceive
-               (recipient (tstruct Either
-                            (is_left (tboolean))
-                            (left (tstruct ZswapCoinPublicKey
-                                    (bytes (tbytes 32))))
-                            (right (tstruct ContractAddress
-                                     (bytes (tbytes 32))))))
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (new (tstruct UnshieldedReceive
-                 (recipient (tstruct Either
-                              (is_left (tboolean))
-                              (left (tstruct ZswapCoinPublicKey
-                                      (bytes (tbytes 32))))
-                              (right (tstruct ContractAddress
-                                       (bytes (tbytes 32))))))
-                 (domainSep (tbytes 32))
-                 (tokenType (tbytes 32))
-                 (amount (tunsigned
-                           340282366920938463463374607431768211455)))
-            (new (tstruct Either
-                   (is_left (tboolean))
-                   (left (tstruct ZswapCoinPublicKey (bytes (tbytes 32))))
-                   (right (tstruct ContractAddress (bytes (tbytes 32)))))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 0)) 1)
-              (new (tstruct ZswapCoinPublicKey (bytes (tbytes 32)))
-                (bytes-slice %value.5 1 32))
-              (new (tstruct ContractAddress (bytes (tbytes 32)))
-                (bytes-slice %value.5 33 32)))
-            (bytes-slice %value.5 65 32)
-            (bytes-slice %value.5 97 32)
-            (cast-from-bytes (tunsigned
-                               340282366920938463463374607431768211455) 16
-              (bytes-slice %value.5 129 16))))
-        (circuit %deserialize_UnshieldedReceive.6 ([%x.7 (tbytes
-                                                           145)])
-             (tstruct UnshieldedReceive
-               (recipient (tstruct Either
-                            (is_left (tboolean))
-                            (left (tstruct ZswapCoinPublicKey
-                                    (bytes (tbytes 32))))
-                            (right (tstruct ContractAddress
-                                     (bytes (tbytes 32))))))
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_UnshieldedReceive.8 ([%x.9 (tstruct UnshieldedReceive
-                                                         (recipient (tstruct Either
-                                                                      (is_left (tboolean))
-                                                                      (left (tstruct ZswapCoinPublicKey
-                                                                              (bytes (tbytes
-                                                                                       32))))
-                                                                      (right (tstruct ContractAddress
-                                                                               (bytes (tbytes
-                                                                                        32))))))
-                                                         (domainSep (tbytes
-                                                                      32))
-                                                         (tokenType (tbytes
-                                                                      32))
-                                                         (amount (tunsigned
-                                                                   340282366920938463463374607431768211455)))])
-             (tbytes 145)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_UnshieldedMint (x: Bytes<80>) : UnshieldedMint {"
-      "  return deserialize<UnshieldedMint, 80>(x);"
-      "}"
-      "export circuit serialize_UnshieldedMint (x: UnshieldedMint) : Bytes<80> {"
-      "  return serialize<UnshieldedMint, 80>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct UnshieldedMint
-                                           (domainSep (tbytes 32))
-                                           (tokenType (tbytes 32))
-                                           (amount (tunsigned
-                                                     340282366920938463463374607431768211455)))])
-             (tbytes 80)
-          (vector->bytes
-            80
-            (vector
-              (spread
-                32
-                (bytes->vector 32 (elt-ref %value.2 domainSep 0)))
-              (spread
-                32
-                (bytes->vector 32 (elt-ref %value.2 tokenType 1)))
-              (spread
-                16
-                (bytes->vector
-                  16
-                  (field->bytes
-                    16 (field-native)
-                    (safe-cast (tfield (field-native))
-                               (tunsigned
-                                 340282366920938463463374607431768211455)
-                      (elt-ref %value.2 amount 2))))))))
-        (circuit %deserialize.3 ([%value.4 (tbytes 80)])
-             (tstruct UnshieldedMint
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (new (tstruct UnshieldedMint
-                 (domainSep (tbytes 32))
-                 (tokenType (tbytes 32))
-                 (amount (tunsigned
-                           340282366920938463463374607431768211455)))
-            (bytes-slice %value.4 0 32)
-            (bytes-slice %value.4 32 32)
-            (cast-from-bytes (tunsigned
-                               340282366920938463463374607431768211455) 16
-              (bytes-slice %value.4 64 16))))
-        (circuit %deserialize_UnshieldedMint.5 ([%x.6 (tbytes 80)])
-             (tstruct UnshieldedMint
-               (domainSep (tbytes 32))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_UnshieldedMint.7 ([%x.8 (tstruct UnshieldedMint
-                                                      (domainSep (tbytes 32))
-                                                      (tokenType (tbytes 32))
-                                                      (amount (tunsigned
-                                                                340282366920938463463374607431768211455)))])
-             (tbytes 80)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_UnshieldedBurn (x: Bytes<113>) : UnshieldedBurn {"
-      "  return deserialize<UnshieldedBurn, 113>(x);"
-      "}"
-      "export circuit serialize_UnshieldedBurn (x: UnshieldedBurn) : Bytes<113> {"
-      "  return serialize<UnshieldedBurn, 113>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct UnshieldedBurn
-                                           (sender (tstruct Either
-                                                     (is_left (tboolean))
-                                                     (left (tstruct ZswapCoinPublicKey
-                                                             (bytes (tbytes
-                                                                      32))))
-                                                     (right (tstruct ContractAddress
-                                                              (bytes (tbytes
-                                                                       32))))))
-                                           (tokenType (tbytes 32))
-                                           (amount (tunsigned
-                                                     340282366920938463463374607431768211455)))])
-             (tbytes 113)
-          (let* ([[%t.3 (tstruct Either
-                          (is_left (tboolean))
-                          (left (tstruct ZswapCoinPublicKey
-                                  (bytes (tbytes 32))))
-                          (right (tstruct ContractAddress
-                                   (bytes (tbytes 32)))))]
-                  (elt-ref %value.2 sender 0)])
-            (vector->bytes 113
-              (vector
-                (if (elt-ref %t.3 is_left 0)
-                    (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                    (safe-cast (tunsigned 255) (tunsigned 0) 0))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 left 1) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref (elt-ref %t.3 right 2) bytes 0)))
-                (spread 32
-                  (bytes->vector 32 (elt-ref %value.2 tokenType 1)))
-                (spread 16
-                  (bytes->vector 16
-                    (field->bytes 16 (field-native)
-                      (safe-cast (tfield (field-native))
-                                 (tunsigned
-                                   340282366920938463463374607431768211455)
-                        (elt-ref %value.2 amount 2)))))))))
-        (circuit %deserialize.4 ([%value.5 (tbytes 113)])
-             (tstruct UnshieldedBurn
-               (sender (tstruct Either
-                         (is_left (tboolean))
-                         (left (tstruct ZswapCoinPublicKey
-                                 (bytes (tbytes 32))))
-                         (right (tstruct ContractAddress
-                                  (bytes (tbytes 32))))))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (new (tstruct UnshieldedBurn
-                 (sender (tstruct Either
-                           (is_left (tboolean))
-                           (left (tstruct ZswapCoinPublicKey
-                                   (bytes (tbytes 32))))
-                           (right (tstruct ContractAddress
-                                    (bytes (tbytes 32))))))
-                 (tokenType (tbytes 32))
-                 (amount (tunsigned
-                           340282366920938463463374607431768211455)))
-            (new (tstruct Either
-                   (is_left (tboolean))
-                   (left (tstruct ZswapCoinPublicKey (bytes (tbytes 32))))
-                   (right (tstruct ContractAddress (bytes (tbytes 32)))))
-              (== (downcast-unsigned 255 1 (bytes-ref %value.5 0)) 1)
-              (new (tstruct ZswapCoinPublicKey (bytes (tbytes 32)))
-                (bytes-slice %value.5 1 32))
-              (new (tstruct ContractAddress (bytes (tbytes 32)))
-                (bytes-slice %value.5 33 32)))
-            (bytes-slice %value.5 65 32)
-            (cast-from-bytes (tunsigned
-                               340282366920938463463374607431768211455) 16
-              (bytes-slice %value.5 97 16))))
-        (circuit %deserialize_UnshieldedBurn.6 ([%x.7 (tbytes 113)])
-             (tstruct UnshieldedBurn
-               (sender (tstruct Either
-                         (is_left (tboolean))
-                         (left (tstruct ZswapCoinPublicKey
-                                 (bytes (tbytes 32))))
-                         (right (tstruct ContractAddress
-                                  (bytes (tbytes 32))))))
-               (tokenType (tbytes 32))
-               (amount (tunsigned
-                         340282366920938463463374607431768211455)))
-          (call %deserialize.4 %x.7))
-        (circuit %serialize_UnshieldedBurn.8 ([%x.9 (tstruct UnshieldedBurn
-                                                      (sender (tstruct Either
-                                                                (is_left (tboolean))
-                                                                (left (tstruct ZswapCoinPublicKey
-                                                                        (bytes (tbytes
-                                                                                 32))))
-                                                                (right (tstruct ContractAddress
-                                                                         (bytes (tbytes
-                                                                                  32))))))
-                                                      (tokenType (tbytes 32))
-                                                      (amount (tunsigned
-                                                                340282366920938463463374607431768211455)))])
-             (tbytes 113)
-          (call %serialize.1 %x.9))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_Paused (x: Bytes<0>) : Paused {"
-      "  return deserialize<Paused, 0>(x);"
-      "}"
-      "export circuit serialize_Paused (x: Paused) : Bytes<0> {"
-      "  return serialize<Paused, 0>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct Paused)])
-             (tbytes 0)
-          #vu8())
-        (circuit %deserialize.3 ([%value.4 (tbytes 0)])
-             (tstruct Paused)
-          (new (tstruct Paused)))
-        (circuit %deserialize_Paused.5 ([%x.6 (tbytes 0)])
-             (tstruct Paused)
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_Paused.7 ([%x.8 (tstruct Paused)])
-             (tbytes 0)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_Unpaused (x: Bytes<0>) : Unpaused {"
-      "  return deserialize<Unpaused, 0>(x);"
-      "}"
-      "export circuit serialize_Unpaused (x: Unpaused) : Bytes<0> {"
-      "  return serialize<Unpaused, 0>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct Unpaused)])
-             (tbytes 0)
-          #vu8())
-        (circuit %deserialize.3 ([%value.4 (tbytes 0)])
-             (tstruct Unpaused)
-          (new (tstruct Unpaused)))
-        (circuit %deserialize_Unpaused.5 ([%x.6 (tbytes 0)])
-             (tstruct Unpaused)
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_Unpaused.7 ([%x.8 (tstruct Unpaused)])
-             (tbytes 0)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit deserialize_Misc (x: Bytes<288>) : Misc {"
-      "  return deserialize<Misc, 288>(x);"
-      "}"
-      "export circuit serialize_Misc (x: Misc) : Bytes<288> {"
-      "  return serialize<Misc, 288>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct Misc
-                                           (name (tbytes 32))
-                                           (payload (tbytes 256)))])
-             (tbytes 288)
-          (vector->bytes
-            288
-            (vector
-              (spread 32 (bytes->vector 32 (elt-ref %value.2 name 0)))
-              (spread
-                256
-                (bytes->vector 256 (elt-ref %value.2 payload 1))))))
-        (circuit %deserialize.3 ([%value.4 (tbytes 288)])
-             (tstruct Misc (name (tbytes 32)) (payload (tbytes 256)))
-          (new (tstruct Misc
-                 (name (tbytes 32))
-                 (payload (tbytes 256)))
-            (bytes-slice %value.4 0 32)
-            (bytes-slice %value.4 32 256)))
-        (circuit %deserialize_Misc.5 ([%x.6 (tbytes 288)])
-             (tstruct Misc (name (tbytes 32)) (payload (tbytes 256)))
-          (call %deserialize.3 %x.6))
-        (circuit %serialize_Misc.7 ([%x.8 (tstruct Misc
-                                            (name (tbytes 32))
-                                            (payload (tbytes 256)))])
-             (tbytes 288)
-          (call %serialize.1 %x.8))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit oversize_serialize (s: ShieldedSpend): Bytes<40> {"
-      "  return serialize<ShieldedSpend, 40>(s);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct ShieldedSpend
-                                           (nullifier (tbytes 32)))])
-             (tbytes 40)
-          (vector->bytes 40
-            (vector
-              (spread 32
-                (bytes->vector 32 (elt-ref %value.2 nullifier 0)))
-              (spread 8 (bytes->vector 8 #vu8(0 0 0 0 0 0 0 0))))))
-        (circuit %oversize_serialize.3 ([%s.4 (tstruct ShieldedSpend
-                                                (nullifier (tbytes 32)))])
-             (tbytes 40)
-          (call %serialize.1 %s.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit oversize_deserialize (x: Bytes<40>): ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 40>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %deserialize.1 ([%value.2 (tbytes 40)])
-             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-          (new (tstruct ShieldedSpend (nullifier (tbytes 32)))
-            (bytes-slice %value.2 0 32)))
-        (circuit %oversize_deserialize.3 ([%x.4 (tbytes 40)])
-             (tstruct ShieldedSpend (nullifier (tbytes 32)))
-          (call %deserialize.1 %x.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit uint_serialize (n: Uint<128>): Bytes<16> {"
-      "  return serialize<Uint<128>, 16>(n);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tunsigned
-                                           340282366920938463463374607431768211455)])
-             (tbytes 16)
-          (field->bytes
-            16 (field-native)
-            (safe-cast (tfield (field-native))
-                       (tunsigned 340282366920938463463374607431768211455)
-              %value.2)))
-        (circuit %uint_serialize.3 ([%n.4 (tunsigned
-                                            340282366920938463463374607431768211455)])
-             (tbytes 16)
-          (call %serialize.1 %n.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit bytes_serialize (x: Bytes<32>): Bytes<32> {"
-      "  return serialize<Bytes<32>, 32>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tbytes 32)])
-             (tbytes 32)
-          %value.2)
-        (circuit %bytes_serialize.3 ([%x.4 (tbytes 32)])
-             (tbytes 32)
-          (call %serialize.1 %x.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit uint_deserialize (x: Bytes<16>): Uint<128> {"
-      "  return deserialize<Uint<128>, 16>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %deserialize.1 ([%value.2 (tbytes 16)])
-             (tunsigned 340282366920938463463374607431768211455)
-          (cast-from-bytes (tunsigned
-                             340282366920938463463374607431768211455) 16
-            (bytes-slice %value.2 0 16)))
-        (circuit %uint_deserialize.3 ([%x.4 (tbytes 16)])
-             (tunsigned 340282366920938463463374607431768211455)
-          (call %deserialize.1 %x.4))))
-
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit non_event_serialize (m: Maybe<Bytes<32>>): Bytes<33> {"
-      "  return serialize<Maybe<Bytes<32>>, 33>(m);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %serialize.1 ([%value.2 (tstruct Maybe
-                                           (is_some (tboolean))
-                                           (value (tbytes 32)))])
-             (tbytes 33)
-          (vector->bytes 33
-            (vector
-              (if (elt-ref %value.2 is_some 0)
-                  (safe-cast (tunsigned 255) (tunsigned 1) 1)
-                  (safe-cast (tunsigned 255) (tunsigned 0) 0))
-              (spread 32 (bytes->vector 32 (elt-ref %value.2 value 1))))))
-        (circuit %non_event_serialize.3 ([%m.4 (tstruct Maybe
-                                                 (is_some (tboolean))
-                                                 (value (tbytes 32)))])
-             (tbytes 33)
-          (call %serialize.1 %m.4))))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export circuit non_event_deserialize (x: Bytes<33>): Maybe<Bytes<32>> {"
-      "  return deserialize<Maybe<Bytes<32>>, 33>(x);"
-      "}"
-      )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration () (constructor () (tuple)))
-        (circuit %deserialize.1 ([%value.2 (tbytes 33)])
-             (tstruct Maybe (is_some (tboolean)) (value (tbytes 32)))
-          (new (tstruct Maybe
-                 (is_some (tboolean))
-                 (value (tbytes 32)))
-            (== (downcast-unsigned 255 1 (bytes-ref %value.2 0)) 1)
-            (bytes-slice %value.2 1 32)))
-        (circuit %non_event_deserialize.3 ([%x.4 (tbytes 33)])
-             (tstruct Maybe (is_some (tboolean)) (value (tbytes 32)))
-          (call %deserialize.1 %x.4))))
-    )
-)
-
+;;; save-contract-info writes the runtime version, which the target determines, so its
+;;; tests are run once for each target.
+(with-parameter-values ([feature-ledger-10 #f #t])
 (run-tests save-contract-info
   (test-group
     ((create-file "AuthCell.compact"
@@ -37242,7 +38732,9 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 7 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit foo from external contract C" "line 7 char 21")))
+       irritants: '("testfile.compact line 7 char 1" "constructor cannot ~a but does so at ~a" ("call circuit foo from external contract C" "line 7 char 21"))
+       message: "~a:\n  ~?"
+       irritants: '("testfile.compact line 7 char 21" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter c of the constructor at line 7 char 13" ("\n    nature of the disclosure:\n      contract call contract reference might disclose the witness value"))))
      ))
 
   (test-group
@@ -37263,7 +38755,9 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 6 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit foo from external contract C" "line 6 char 43")))
+       irritants: '("testfile.compact line 6 char 1" "constructor cannot ~a but does so at ~a" ("call circuit foo from external contract C" "line 6 char 43"))
+       message: "~a:\n  ~?"
+       irritants: '("testfile.compact line 6 char 43" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter c of the constructor at line 6 char 13" ("\n    nature of the disclosure:\n      contract call contract reference might disclose the witness value"))))
      ))
 
   ;; calls inside tuple literals and map arguments are checked too
@@ -37275,7 +38769,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit get from external contract C" "line 3 char 43")))
+      irritants: '("testfile.compact line 3 char 1" "constructor cannot ~a but does so at ~a" ("call circuit get from external contract C" "line 3 char 43")))
     )
 
   (test
@@ -37287,7 +38781,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit getv from external contract C" "line 4 char 50")))
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a" ("call circuit getv from external contract C" "line 4 char 50")))
     )
 
   (test-group
@@ -37322,7 +38816,9 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit fooo from external contract C2" "line 11 char 32")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a" ("call circuit fooo from external contract C2" "line 11 char 32"))
+       message: "~a:\n  ~?"
+       irritants: '("testfile.compact line 11 char 32" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter c2 of the constructor at line 11 char 21" ("\n    nature of the disclosure:\n      contract call contract reference might disclose the witness value"))))
      ))
 
   (test-group
@@ -37655,7 +39151,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -37723,7 +39219,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -37767,7 +39263,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"set\","
@@ -37914,7 +39410,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -37999,7 +39495,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -38022,6 +39518,95 @@ groups than for single tests.
          "        },"
          "        \"value\": {"
          "          \"type-name\": \"Counter\""
+         "        }"
+         "      }"
+         "    }"
+         "  ]"
+         "}"))
+     )
+    )
+
+  (test-group
+    ((create-file "numbered-set-fields.compact"
+       '(
+         "import CompactStandardLibrary;"
+         "export ledger ns: NumberedSet<Bytes<32>>;"
+         "ledger nf: NumberedSet<Field>;"
+         ))
+     ; WARNING: Do not replace this wholesale...maintain the structure of the first several
+     ; lines to avoid hard-coding specific version strings into the test
+     (output-file "compiler/testdir/numbered-set-fields/compiler/contract-info.json"
+       `(
+         "{"
+         ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
+         ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
+         ,(format "  \"language-version\": \"~a\"," language-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
+         "  \"circuits\": ["
+         "  ],"
+         "  \"witnesses\": ["
+         "  ],"
+         "  \"contracts\": ["
+         "  ],"
+         "  \"ledger\": ["
+         "    {"
+         "      \"name\": \"ns\","
+         "      \"index\": 0,"
+         "      \"exported\": true,"
+         "      \"storage\": \"NumberedSet\","
+         "      \"type\": {"
+         "        \"type-name\": \"Bytes\","
+         "        \"length\": 32"
+         "      }"
+         "    },"
+         "    {"
+         "      \"name\": \"nf\","
+         "      \"index\": 1,"
+         "      \"exported\": false,"
+         "      \"storage\": \"NumberedSet\","
+         "      \"type\": {"
+         "        \"type-name\": \"Field\""
+         "      }"
+         "    }"
+         "  ]"
+         "}"))
+     )
+    )
+
+  (test-group
+    ((create-file "nested-numbered-set.compact"
+       '(
+         "import CompactStandardLibrary;"
+         "export ledger m: Map<Field, NumberedSet<Field>>;"
+         ))
+     ; WARNING: Do not replace this wholesale...maintain the structure of the first several
+     ; lines to avoid hard-coding specific version strings into the test
+     (output-file "compiler/testdir/nested-numbered-set/compiler/contract-info.json"
+       `(
+         "{"
+         ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
+         ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
+         ,(format "  \"language-version\": \"~a\"," language-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
+         "  \"circuits\": ["
+         "  ],"
+         "  \"witnesses\": ["
+         "  ],"
+         "  \"contracts\": ["
+         "  ],"
+         "  \"ledger\": ["
+         "    {"
+         "      \"name\": \"m\","
+         "      \"index\": 0,"
+         "      \"exported\": true,"
+         "      \"storage\": \"Map\","
+         "      \"key\": {"
+         "        \"type-name\": \"Field\""
+         "      },"
+         "      \"value\": {"
+         "        \"type-name\": \"NumberedSet\","
+         "        \"type\": {"
+         "          \"type-name\": \"Field\""
          "        }"
          "      }"
          "    }"
@@ -38059,7 +39644,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "  ],"
          "  \"witnesses\": ["
@@ -38335,7 +39920,9 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 7 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit foo from external contract C" "line 7 char 47")))
+       irritants: '("testfile.compact line 7 char 1" "constructor cannot ~a but does so at ~a" ("call circuit foo from external contract C" "line 7 char 47"))
+       message: "~a:\n  ~?"
+       irritants: '("testfile.compact line 7 char 47" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter c of the constructor at line 7 char 13" ("\n    nature of the disclosure:\n      contract call contract reference might disclose the witness value"))))
      ))
 
   (test-group
@@ -38521,7 +40108,9 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit fooo from external contract C2" "line 11 char 59")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a" ("call circuit fooo from external contract C2" "line 11 char 59"))
+       message: "~a:\n  ~?"
+       irritants: '("testfile.compact line 11 char 59" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter c2 of the constructor at line 11 char 21" ("\n    nature of the disclosure:\n      contract call contract reference might disclose the witness value"))))
      ))
 
   (test-group
@@ -38554,7 +40143,7 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit foo from external contract C1" "line 11 char 67")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a" ("call circuit foo from external contract C1" "line 11 char 67")))
      ))
 
   (test-group
@@ -38587,7 +40176,9 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but ~a at ~a" ("calls circuit bar from external contract C1" "line 11 char 89")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a" ("call circuit bar from external contract C1" "line 11 char 89"))
+       message: "~a:\n  ~?"
+       irritants: '("testfile.compact line 11 char 69" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter c2 of the constructor at line 11 char 21" ("\n    nature of the disclosure:\n      contract call contract reference might disclose the witness value"))))
      ))
 
   (test-group
@@ -38620,7 +40211,7 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but calls (directly or indirectly) ~a, which ~a at ~a" (foofoo "calls circuit foo from external contract C1" "line 12 char 50")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit foo from external contract C1" "line 12 char 50" (constructor foofoo foo))))
      ))
 
   (test-group
@@ -38655,7 +40246,7 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but calls (directly or indirectly) ~a, which ~a at ~a" (fab "calls circuit foo from external contract C1" "line 12 char 40")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit foo from external contract C1" "line 12 char 40" (constructor foofoo blah fab foo))))
      ))
 
   (test-group
@@ -38689,7 +40280,7 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but calls (directly or indirectly) ~a, which ~a at ~a" (fab "calls circuit foo from external contract C1" "line 12 char 40")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit foo from external contract C1" "line 12 char 40" (constructor foofoo fab foo))))
      ))
 
   (test-group
@@ -38723,7 +40314,7 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but calls (directly or indirectly) ~a, which ~a at ~a" (fab "calls circuit foo from external contract C1" "line 12 char 40")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit foo from external contract C1" "line 12 char 40" (constructor foofoo fab foo))))
      ))
 
   (test-group
@@ -38747,7 +40338,7 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 7 char 1" "constructor cannot call external contracts but calls (directly or indirectly) ~a, which ~a at ~a" (baz "calls circuit bar from external contract C1" "line 9 char 47")))
+       irritants: '("testfile.compact line 7 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit bar from external contract C1" "line 9 char 47" (constructor baz bar))))
      ))
 
   (test-group
@@ -38773,7 +40364,7 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 7 char 1" "constructor cannot call external contracts but calls (directly or indirectly) ~a, which ~a at ~a" (baz "calls circuit bar from external contract C1" "line 9 char 47")))
+       irritants: '("testfile.compact line 7 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit bar from external contract C1" "line 9 char 47" (constructor blah id baz bar))))
      ))
 
   (test-group
@@ -38798,7 +40389,7 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 7 char 1" "constructor cannot call external contracts but calls (directly or indirectly) ~a, which ~a at ~a" (baz "calls circuit bar from external contract C1" "line 9 char 47")))
+       irritants: '("testfile.compact line 7 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit bar from external contract C1" "line 9 char 47" (constructor id baz bar))))
       ))
 
   (test-group
@@ -38831,8 +40422,32 @@ groups than for single tests.
          ))
      (oops
        message: "~a:\n  ~?"
-       irritants: '("testfile.compact line 11 char 1" "constructor cannot call external contracts but calls (directly or indirectly) ~a, which ~a at ~a" (foofoo "calls circuit foo from external contract C1" "line 12 char 50")))
+       irritants: '("testfile.compact line 11 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit foo from external contract C1" "line 12 char 50" (constructor foofoo foo))))
      ))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "contract C { circuit foo(): []; }"
+      "circuit bar(c: C): [] { c.foo(); }"
+      "constructor(c: C) { bar(disclose(c)); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit foo from external contract C" "line 3 char 26" (constructor bar foo))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "contract C { circuit foo(): []; }"
+      "circuit bar(c: C): [] { (true ? c : c).foo(); }"
+      "constructor(c: C) { bar(disclose(c)); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a (called via ~{~a~^ -> ~})" ("call circuit foo from external contract C" "line 3 char 39" (constructor bar foo))))
+    )
 
   (test-group
     ((create-file "C.compact"
@@ -39469,7 +41084,7 @@ groups than for single tests.
         ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
         ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
         ,(format "  \"language-version\": \"~a\"," language-version-string)
-        ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+        ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
         "  \"circuits\": ["
         "    {"
         "      \"name\": \"one_foo\","
@@ -40037,7 +41652,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -40070,6 +41685,87 @@ groups than for single tests.
          "}"))
      ))
 )
+)
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests save-contract-info
+  ;; the public inputs of prepareVerification are checked too
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "contract C { circuit get(): Field; }"
+      "constructor(c: C) { verifyAccumulator(prepareVerification(\"testfile.verifier\", [disclose(c).get()], disclose(p()))); }"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 1" "constructor cannot ~a but does so at ~a" ("call circuit get from external contract C" "line 4 char 92")))
+    ))
+
+
+  ;; a circuit whose only effect is verifying a proof, here through a called
+  ;; circuit, needs a proof of its own; a witness may return an Accumulator
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "witness w(): Accumulator;"
+      "circuit check(): [] { verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field, disclose(w())], disclose(p()))); }"
+      "export circuit only_verify(): [] { check(); }"
+      )
+    ; WARNING: Do not replace this wholesale...maintain the structure of the first several
+    ; lines to avoid hard-coding specific version strings into the test
+    (output-file "compiler/testdir/compiler/contract-info.json"
+      `(
+        "{"
+        ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
+        ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
+        ,(format "  \"language-version\": \"~a\"," language-version-string)
+        ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
+        "  \"circuits\": ["
+        "    {"
+        "      \"name\": \"only_verify\","
+        "      \"pure\": false,"
+        "      \"proof\": true,"
+        "      \"arguments\": ["
+        "      ],"
+        "      \"result-type\": {"
+        "        \"type-name\": \"Tuple\","
+        "        \"types\": ["
+        "        ]"
+        "      }"
+        "    }"
+        "  ],"
+        "  \"witnesses\": ["
+        "    {"
+        "      \"name\": \"p\","
+        "      \"arguments\": ["
+        "      ],"
+        "      \"result type\": {"
+        "        \"type-name\": \"Opaque\","
+        "        \"tsType\": \"Uint8Array\""
+        "      }"
+        "    },"
+        "    {"
+        "      \"name\": \"w\","
+        "      \"arguments\": ["
+        "      ],"
+        "      \"result type\": {"
+        "        \"type-name\": \"Accumulator\""
+        "      }"
+        "    }"
+        "  ],"
+        "  \"contracts\": ["
+        "  ],"
+        "  \"ledger\": ["
+        "  ]"
+        "}"))
+    ))
+))
 
 (run-tests drop-ledger-runtime
   (test
@@ -40238,6 +41934,22 @@ groups than for single tests.
         (circuit %baz.0 ([%arg.1 (tunsigned 2)])
              (tfield (field-native))
           (safe-cast (tfield (field-native)) (tunsigned 2) %arg.1))))
+    )
+
+  (test ; an enum value is converted to JubjubScalar with cast-to-field, not safe-cast
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export circuit baz(arg: E) : JubjubScalar { return arg as JubjubScalar; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration () (constructor () (tuple)))
+        (circuit %baz.1 ([%arg.2 (tunsigned 2)])
+             (tfield (field-scalar (curve-jubjub)))
+          (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 2)
+            %arg.2))))
     )
 )
 
@@ -41530,7 +43242,69 @@ groups than for single tests.
                 (public-ledger %field1.1 (0 ((tfield (field-native)) %tmp.9)) lookup
                   %tmp.8)))))))
     )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit test(x: [[[Boolean, Boolean], Boolean]]): Bytes<5> {"
+      "  return serialize<[[[Boolean, Boolean], Boolean]], 5>(x);"
+      "}"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration () (constructor () (tuple)))
+        (circuit %test.1 ([%x.2 (ttuple
+                                  (ttuple
+                                    (ttuple (tboolean) (tboolean))
+                                    (tboolean)))])
+             (tbytes 5)
+          (let* ([[%value.3 (ttuple
+                              (ttuple
+                                (ttuple (tboolean) (tboolean))
+                                (tboolean)))]
+                  %x.2])
+            (serialize
+              #vu8(0 0)
+              5
+              (ttuple (ttuple (ttuple (tboolean) (tboolean)) (tboolean)))
+              %value.3))))))
 )
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests inline-circuits
+  ;; inlining a circuit, unrolling a loop, or inlining a map body renames the
+  ;; variables in prepareVerification's public inputs too
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "circuit g(y: Uint<8>, q: Opaque<'Uint8Array'>): Accumulator { return prepareVerification(\"testfile.verifier\", [disclose(y)], disclose(q)); }"
+      "export circuit f(): [] { verifyAccumulator(g(3, p())); }"
+      )
+    (succeeds)))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "export circuit f(): [] { for (const i of 0..2) { verifyAccumulator(prepareVerification(\"testfile.verifier\", [i], disclose(p()))); } }"
+      )
+    (succeeds)))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness p(): Opaque<'Uint8Array'>;"
+      "export circuit f(v: Vector<2, Field>): [] { const r = map((x: Field): [] => { verifyAccumulator(prepareVerification(\"testfile.verifier\", [disclose(x)], disclose(p()))); return []; }, v); }"
+      )
+    (succeeds)))
+))
 
 (run-tests discard-useless-code
   (test
@@ -42940,7 +44714,7 @@ groups than for single tests.
       "ledger field1: Map<Field, Map<Field, Boolean>>;"
       ""
       "export circuit foo(n: Field): Boolean {"
-      "  return field1.lookup(n).lookup(1 as Field);"
+      "  return field1.lookup(disclose(n)).lookup(1 as Field);"
       "}"
       "export circuit call_foo(i: Field) : Boolean { return foo(2 as Field); }"
       )
@@ -42967,7 +44741,7 @@ groups than for single tests.
       "ledger field1: Map<Field, Map<Field, Boolean>>;"
       ""
       "export circuit foo(n: Field): Boolean {"
-      "  return field1.lookup(n).lookup(1 as Field);"
+      "  return field1.lookup(disclose(n)).lookup(1 as Field);"
       "}"
       "export circuit call_foo(i: Field) : Boolean { return foo(i); }"
       )
@@ -43487,7 +45261,7 @@ groups than for single tests.
       "ledger field1: Map<Field, Map<Field, Boolean>>;"
       ""
       "export circuit foo(n: Field): Boolean {"
-      "  return field1.lookup(n).lookup(1 as Field);"
+      "  return field1.lookup(disclose(n)).lookup(1 as Field);"
       "}"
       "export circuit call_foo(i: Field) : Boolean { return foo(i); }"
       )
@@ -43559,7 +45333,7 @@ groups than for single tests.
       "ledger field1: Map<Field, Map<Field, Boolean>>;"
       ""
       "export circuit foo(n: Field): Boolean {"
-      "  return field1.lookup(n).lookup(1 as Field);"
+      "  return field1.lookup(disclose(n)).lookup(1 as Field);"
       "}"
       )
     (returns
@@ -43665,7 +45439,7 @@ groups than for single tests.
       "ledger field1: Map<Field, Map<Field, Boolean>>;"
       ""
       "export circuit foo(n: Field): Boolean {"
-      "  return field1.lookup(n).lookup(1 as Field);"
+      "  return field1.lookup(disclose(n)).lookup(1 as Field);"
       "}"
       "export circuit call_foo(i: Field) : Boolean { return foo(2 as Field); }"
       )
@@ -47895,7 +49669,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (52435875175126190479447740508185965837690552500527637822603658699938581184512))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               52435875175126190479447740508185965837690552500527637822603658699938581184512))
+          (%t4.3))))
     )
 
   (test
@@ -47921,7 +49699,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (52435875175126190479447740508185965837690552500527637822603658699938581184512))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               52435875175126190479447740508185965837690552500527637822603658699938581184512))
+          (%t4.3))))
     )
 
   (test
@@ -47947,7 +49729,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (52435875175126190479447740508185965837690552500527637822603658699938581184512))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               52435875175126190479447740508185965837690552500527637822603658699938581184512))
+          (%t4.3))))
     )
 
   (test
@@ -47990,7 +49776,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (52435875175126190479447740508185965837690552500527637822603658699938581184512))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               52435875175126190479447740508185965837690552500527637822603658699938581184512))
+          (%t4.3))))
     )
 
   (test
@@ -48016,7 +49806,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (452312848583266388373324160190187140051835877600158453279131187530910662656))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               452312848583266388373324160190187140051835877600158453279131187530910662656))
+          (%t4.3))))
     )
 
   (test
@@ -48042,7 +49836,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (452312848583266388373324160190187140051835877600158453279131187530910662656))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               452312848583266388373324160190187140051835877600158453279131187530910662656))
+          (%t4.3))))
     )
 
   (test
@@ -48068,7 +49866,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (452312848583266388373324160190187140051835877600158453279131187530910662656))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               452312848583266388373324160190187140051835877600158453279131187530910662656))
+          (%t4.3))))
     )
 
   (test
@@ -48095,7 +49897,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (452312848583266388373324160190187140051835877600158453279131187530910662656))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               452312848583266388373324160190187140051835877600158453279131187530910662656))
+          (%t4.3))))
     )
 
   (test
@@ -48121,7 +49927,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (452312848583266388373324160190187140051835877600158453279131187530910662655))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               452312848583266388373324160190187140051835877600158453279131187530910662655))
+          (%t4.3))))
     )
 
   (test
@@ -48147,7 +49957,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (452312848583266388373324160190187140051835877600158453279131187530910662655))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               452312848583266388373324160190187140051835877600158453279131187530910662655))
+          (%t4.3))))
     )
 
   (test
@@ -48174,7 +49988,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (452312848583266388373324160190187140051835877600158453279131187530910662655))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456789
+               (field-native)
+               452312848583266388373324160190187140051835877600158453279131187530910662655))
+          (%t4.3))))
     )
 
   (test
@@ -48234,7 +50052,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (52435875175126190479447740508185965837690552500527637822603658699938581184511))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456788
+               (field-native)
+               52435875175126190479447740508185965837690552500527637822603658699938581184511))
+          (%t4.3))))
     )
 
   (test
@@ -48260,7 +50082,11 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty ((afield)) ((tfield (field-native))))
           (= 1 () (public-ledger %forceField.1 (0) write 7))
-          (123456789123456789))))
+          (= 1 %t4.3
+             (cast-from-field #f 123456789123456788
+               (field-native)
+               123456789123456789))
+          (%t4.3))))
     )
 
   (test
@@ -48321,6 +50147,197 @@ groups than for single tests.
                (field-native)
                %t3.0))
           (%t4.4))))
+    )
+
+  (test
+    '(
+      "export ledger fv: Field;"
+      "circuit toU8(x: Field): Uint<8> { return x as Uint<8>; }"
+      "export circuit set(b: Boolean): [] { if (disclose(b)) { fv = toU8(1000 as Field) as Field; } }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.2 () (Kernel)))
+        (public-ledger-declaration
+          ((%fv.3
+             (0)
+             (__compact_Cell
+               (ty ((afield)) ((tfield (field-native))))))))
+        (circuit %set.4 ((argument
+                           (%b.0)
+                           (ty ((abytes 1)) ((tunsigned 1)))))
+             (ty () ())
+          (= 1 %t2.1 (select %b.0 0 1))
+          (assert %t2.1 "cast to Uint<0..255> failed")
+          (= %b.0 () (public-ledger %fv.3 (0) write 232))
+          ())))
+    )
+
+  (test
+    '(
+      "export ledger fv: Field;"
+      "circuit toU8(x: Field): Uint<8> { return x as Uint<8>; }"
+      "export circuit set(): [] { fv = toU8(255 as Field) as Field; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration
+          ((%fv.1
+             (0)
+             (__compact_Cell
+               (ty ((afield)) ((tfield (field-native))))))))
+        (circuit %set.2 ()
+             (ty () ())
+          (= 1 () (public-ledger %fv.1 (0) write 255))
+          ())))
+    )
+
+  (test
+    '(
+      "enum Role { user, operator, admin }"
+      "export ledger isAdmin: Boolean;"
+      "export circuit check(): [] { isAdmin = ((7 as Field) as Role) == Role.admin; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration
+          ((%isAdmin.2
+             (0)
+             (__compact_Cell (ty ((abytes 1)) ((tunsigned 1)))))))
+        (circuit %check.3 ()
+             (ty () ())
+          (= 1 %t.0 (cast-from-field #f 2 (field-native) 7))
+          (= 1 %tmp.4 (== %t.0 2))
+          (= 1 () (public-ledger %isAdmin.2 (0) write %tmp.4))
+          ())))
+    )
+
+  (test
+    '(
+      "enum Role { user, operator, admin }"
+      "export ledger isAdmin: Boolean;"
+      "export circuit check(): [] { isAdmin = ((2 as Field) as Role) == Role.admin; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration
+          ((%isAdmin.1
+             (0)
+             (__compact_Cell (ty ((abytes 1)) ((tunsigned 1)))))))
+        (circuit %check.2 ()
+             (ty () ())
+          (= 1 () (public-ledger %isAdmin.1 (0) write 1))
+          ())))
+    )
+
+  (test
+    '(
+      "export ledger fv: Field;"
+      "export circuit set(): [] { fv = (Bytes[1, 2] as Uint<8>) as Field; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration
+          ((%fv.1
+             (0)
+             (__compact_Cell
+               (ty ((afield)) ((tfield (field-native))))))))
+        (circuit %set.2 ()
+             (ty () ())
+          (= 1 %tmp.3 (cast-from-field #f 255 (field-native) 513))
+          (= 1 () (public-ledger %fv.1 (0) write %tmp.3))
+          ())))
+    )
+
+  (test
+    '(
+      "export ledger fv: Field;"
+      "export circuit set(): [] { fv = (Bytes[255, 0] as Uint<8>) as Field; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration
+          ((%fv.1
+             (0)
+             (__compact_Cell
+               (ty ((afield)) ((tfield (field-native))))))))
+        (circuit %set.2 ()
+             (ty () ())
+          (= 1 () (public-ledger %fv.1 (0) write 255))
+          ())))
+    )
+
+  (test ; an out-of-range constant JubjubScalar -> Uint cast is preserved
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger u: Uint<8>;"
+      "export circuit set(): [] { u = (true as JubjubScalar) as Uint<0>; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration
+          ((%u.2
+             (0)
+             (__compact_Cell (ty ((abytes 1)) ((tunsigned 255)))))))
+        (circuit %set.3 ()
+             (ty () ())
+          (= 1 %t.0
+             (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 1)
+               1))
+          (= 1 %tmp.4
+             (cast-from-field #f 0 (field-scalar (curve-jubjub)) %t.0))
+          (= 1 () (public-ledger %u.2 (0) write %tmp.4))
+          ())))
+    )
+
+  (test ; an out-of-range constant JubjubScalar -> Uint cast is preserved
+    '(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export ledger u: Uint<8>;"
+      "export circuit set(): [] { u = (E.c as JubjubScalar) as Uint<1>; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration
+          ((%u.2
+             (0)
+             (__compact_Cell (ty ((abytes 1)) ((tunsigned 255)))))))
+        (circuit %set.3 ()
+             (ty () ())
+          (= 1 %t.0
+             (cast-to-field (field-scalar (curve-jubjub)) (tunsigned 2)
+               2))
+          (= 1 %tmp.4
+             (cast-from-field #f 1 (field-scalar (curve-jubjub)) %t.0))
+          (= 1 () (public-ledger %u.2 (0) write %tmp.4))
+          ())))
+    )
+
+  (test ; an in-range constant JubjubScalar -> Uint cast is folded
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger u: Uint<8>;"
+      "export circuit set(): [] { u = default<JubjubScalar> as Uint<0>; }"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration
+          ((%u.1
+             (0)
+             (__compact_Cell (ty ((abytes 1)) ((tunsigned 255)))))))
+        (circuit %set.2 ()
+             (ty () ())
+          (= 1 () (public-ledger %u.1 (0) write 0))
+          ())))
     )
 
   (test
@@ -48842,6 +50859,55 @@ groups than for single tests.
           (= 1 () (public-ledger %forceField.2 (0) write 7))
           (= 1 (%t.5 %t.6) (field->bytes 32 (field-native) %x.0))
           (%t.5 %t.6))))
+    )
+
+  (test ; an unused Field -> Bytes<31> cast can fail and must be kept
+    '(
+      "export ledger out: Field;"
+      "export circuit foo(x: Field): [] {"
+      "  const b = disclose(x) as Bytes<31>;"
+      "  out = disclose(x);"
+      "}"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration
+          ((%out.2
+             (0)
+             (__compact_Cell
+               (ty ((afield)) ((tfield (field-native))))))))
+        (circuit %foo.3 ((argument
+                           (%x.0)
+                           (ty ((afield)) ((tfield (field-native))))))
+             (ty () ())
+          (= 1 (%t.4 %t.5) (field->bytes 31 (field-native) %x.0))
+          (= 1 () (public-ledger %out.2 (0) write %x.0))
+          ())))
+    )
+
+  (test ; an unused Field -> Bytes<32> cast cannot fail and can be discarded
+    '(
+      "export ledger out: Field;"
+      "export circuit foo(x: Field): [] {"
+      "  const b = disclose(x) as Bytes<32>;"
+      "  out = disclose(x);"
+      "}"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.0 () (Kernel)))
+        (public-ledger-declaration
+          ((%out.1
+             (0)
+             (__compact_Cell
+               (ty ((afield)) ((tfield (field-native))))))))
+        (circuit %foo.2 ((argument
+                           (%x.3)
+                           (ty ((afield)) ((tfield (field-native))))))
+             (ty () ())
+          (= 1 () (public-ledger %out.1 (0) write %x.3))
+          ())))
     )
 
   (test
@@ -50812,11 +52878,10 @@ groups than for single tests.
         (public-ledger-declaration
           %x11.40
           (__compact_Cell
-            (tstruct QualifiedShieldedCoinInfo
+            (tstruct ShieldedCoinInfo
               (nonce (tbytes 32))
               (color (tbytes 32))
-              (value (tunsigned 340282366920938463463374607431768211455))
-              (mt_index (tunsigned 18446744073709551615)))))
+              (value (tunsigned 340282366920938463463374607431768211455)))))
         (public-ledger-declaration
           %x13.41
           (__compact_Cell
@@ -50886,11 +52951,10 @@ groups than for single tests.
               (tstruct MerkleTreeDigest (field (tfield (field-native))))))
           (%x11.40
             (__compact_Cell
-              (tstruct QualifiedShieldedCoinInfo
+              (tstruct ShieldedCoinInfo
                 (nonce (tbytes 32))
                 (color (tbytes 32))
-                (value (tunsigned 340282366920938463463374607431768211455))
-                (mt_index (tunsigned 18446744073709551615)))))
+                (value (tunsigned 340282366920938463463374607431768211455)))))
           (%x13.41
             (__compact_Cell
               (tstruct ContractAddress (bytes (tbytes 32)))))
@@ -51025,11 +53089,10 @@ groups than for single tests.
              (%x11.40
                (1 4)
                (__compact_Cell
-                 (tstruct QualifiedShieldedCoinInfo
+                 (tstruct ShieldedCoinInfo
                    (nonce (tbytes 32))
                    (color (tbytes 32))
-                   (value (tunsigned 340282366920938463463374607431768211455))
-                   (mt_index (tunsigned 18446744073709551615)))))
+                   (value (tunsigned 340282366920938463463374607431768211455)))))
              (%x13.41
                (1 5)
                (__compact_Cell
@@ -51116,15 +53179,14 @@ groups than for single tests.
              (%x11.40
                (1 4)
                (__compact_Cell
-                 (ty ((abytes 32) (abytes 32) (abytes 16) (abytes 8))
+                 (ty ((abytes 32) (abytes 32) (abytes 16))
                      ((tunsigned 255)
                        (tunsigned
                          452312848583266388373324160190187140051835877600158453279131187530910662655)
                        (tunsigned 255)
                        (tunsigned
                          452312848583266388373324160190187140051835877600158453279131187530910662655)
-                       (tunsigned 340282366920938463463374607431768211455)
-                       (tunsigned 18446744073709551615)))))
+                       (tunsigned 340282366920938463463374607431768211455)))))
              (%x13.41
                (1 5)
                (__compact_Cell
@@ -51195,7 +53257,622 @@ groups than for single tests.
     )
 )
 
-(run-tests print-zkir-v3
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests optimize-circuit2
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    `(
+      "import CompactStandardLibrary;"
+      "export circuit main(c: Boolean, p: Opaque<'Uint8Array'>): [] {"
+      "  if (disclose(c)) { verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p))); }"
+      "}"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration ())
+        (native
+          %verifyAccumulator.2
+          ((argument
+             (%acc.13)
+             (ty ((anative "Accumulator")) ((taccumulator)))))
+          (ty () ()))
+        (circuit %main.0
+          ((argument (%c.14) (ty ((abytes 1)) ((tunsigned 1))))
+            (argument
+              (%p.15)
+              (ty ((acompress)) ((topaque "Uint8Array")))))
+          (ty () ())
+          (= %c.14
+             %t.9
+             (prepare-verification
+               ,(lambda (x) (and (verifying-key? x) (string=? (verifying-key-pathname x) "testfile.verifier")))
+               %p.15
+               (pi-fields 1)))
+          (= %c.14 () (call %verifyAccumulator.2 %t.9)) ())))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    `(
+      "import CompactStandardLibrary;"
+      "export circuit main(c: Boolean, p: Opaque<'Uint8Array'>, q: Opaque<'Uint8Array'>): [] {"
+      "  const a = disclose(c) ? prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)) : prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q));"
+      "  verifyAccumulator(a);"
+      "}"
+      )
+    (returns
+      (program
+        (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration ())
+        (native
+          %verifyAccumulator.2
+          ((argument
+             (%acc.16)
+             (ty ((anative "Accumulator")) ((taccumulator)))))
+          (ty () ()))
+        (circuit %main.0
+          ((argument (%c.17) (ty ((abytes 1)) ((tunsigned 1))))
+            (argument
+              (%p.18)
+              (ty ((acompress)) ((topaque "Uint8Array"))))
+            (argument
+              (%q.19)
+              (ty ((acompress)) ((topaque "Uint8Array")))))
+          (ty () ()) (= 1 %t.21 (select %c.17 0 1))
+          (= %c.17
+             %t.11
+             (prepare-verification
+               ,(lambda (x) (and (verifying-key? x) (string=? (verifying-key-pathname x) "testfile.verifier")))
+               %p.18
+               (pi-fields 1)))
+          (= %t.21
+             %t.13
+             (prepare-verification
+               ,(lambda (x) (and (verifying-key? x) (string=? (verifying-key-pathname x) "testfile.verifier")))
+               %q.19
+               (pi-fields 2)))
+          (= 1 %a.22 (select %c.17 %t.11 %t.13))
+          (= 1 () (call %verifyAccumulator.2 %a.22)) ())))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    `(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] {"
+      "  const a = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p));"
+      "  const b = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p));"
+      "  verifyAccumulator(accumulate(a, b));"
+      "}"
+      )
+    (returns
+      (program (kernel-declaration (%kernel.1 () (Kernel)))
+        (public-ledger-declaration ())
+        (native
+          %__compact_accumulate.2
+          ((argument
+             (%a.15)
+             (ty ((anative "Accumulator")) ((taccumulator))))
+            (argument
+              (%b.16)
+              (ty ((anative "Accumulator")) ((taccumulator)))))
+          (ty ((anative "Accumulator")) ((taccumulator))))
+        (native
+          %verifyAccumulator.5
+          ((argument
+             (%acc.17)
+             (ty ((anative "Accumulator")) ((taccumulator)))))
+          (ty () ()))
+        (circuit %main.0
+          ((argument
+             (%p.18)
+             (ty ((acompress)) ((topaque "Uint8Array")))))
+          (ty () ())
+          (= 1
+             %a.8
+             (prepare-verification
+               ,(lambda (x) (and (verifying-key? x) (string=? (verifying-key-pathname x) "testfile.verifier")))
+               %p.18
+               (pi-fields 1)))
+          (= 1
+             %b.9
+             (prepare-verification
+               ,(lambda (x) (and (verifying-key? x) (string=? (verifying-key-pathname x) "testfile.verifier")))
+               %p.18
+               (pi-fields 1)))
+          (= 1 (%t.19) (call %__compact_accumulate.2 %a.8 %b.9))
+          (= 1 () (call %verifyAccumulator.5 %t.19)) ())))
+    ))
+))
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests print-zkir
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness innerProof(): Opaque<'Uint8Array'>;"
+      "witness carried(): Accumulator;"
+      "export circuit main(): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field, disclose(carried())], disclose(innerProof())));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 4, \"minor\": 0 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"inner_vks\": ["
+        "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"private_input\", \"type\": \"Accumulator\", \"output\": \"%t.0\", \"guard\": null },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.1\", \"guard\": null },"
+        "    { \"op\": \"encode\", \"outputs\": [\"%carried.2\", \"%carried.3\", \"%carried.4\", \"%carried.5\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\"], \"input\": \"%t.0\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.14\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\", \"%carried.2\", \"%carried.3\", \"%carried.4\", \"%carried.5\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\"], \"proof\": \"%proof.14\", \"output\": \"%acc.15\" },"
+        "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.15\", \"%t.0\"], \"output\": \"%t.16\" },"
+        "    { \"op\": \"verify_accumulator\", \"input\": \"%t.16\" }"
+        "  ]"
+        "}"))
+    ))
+
+ ;; a spread public input is converted as in any tuple: Bytes<2> gives two fields
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness innerProof(): Opaque<'Uint8Array'>;"
+      "witness carried(): Accumulator;"
+      "export circuit main(b: Bytes<2>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [...disclose(b), disclose(carried())], disclose(innerProof())));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 4, \"minor\": 0 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%b.0\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"constrain_bits\", \"val\": \"%b.0\", \"bits\": 16 },"
+      "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.1\", \"%t.2\"], \"val\": \"%b.0\", \"bits\": 8 },"
+      "    { \"op\": \"copy\", \"output\": \"%t.3\", \"val\": \"%quo.1\" },"
+      "    { \"op\": \"private_input\", \"type\": \"Accumulator\", \"output\": \"%t.4\", \"guard\": null },"
+      "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.5\", \"guard\": null },"
+      "    { \"op\": \"encode\", \"outputs\": [\"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\"], \"input\": \"%t.4\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.18\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"%t.2\", \"%t.3\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\"], \"proof\": \"%proof.18\", \"output\": \"%acc.19\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.19\", \"%t.4\"], \"output\": \"%t.20\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.20\" }"
+      "  ]"
+      "}"))
+    ))
+
+ ;; nested accumulates are merged into one n-ary instruction
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "witness w(): Accumulator;"
+      "export circuit main(c: Boolean, p: Opaque<\"Uint8Array\">, q: Opaque<\"Uint8Array\">, r: Opaque<\"Uint8Array\">): [] {"
+      "verifyAccumulator(accumulate(accumulate(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)), prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q))), prepareVerification(\"testfile.verifier\", [3 as Field], disclose(r))));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 4, \"minor\": 0 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%c.0\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%p.1\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%q.2\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%r.3\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"constrain_to_boolean\", \"val\": \"%c.0\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.4\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.4\", \"output\": \"%t.5\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.6\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x02\"], \"proof\": \"%proof.6\", \"output\": \"%t.7\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.8\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x03\"], \"proof\": \"%proof.8\", \"output\": \"%t.9\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%t.5\", \"%t.7\", \"%t.9\"], \"output\": \"%t.10\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.10\" }"
+      "  ]"
+      "}"))
+    ))
+
+ ;; an accumulate whose result is carried is also encoded, so it is not merged
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "witness w(): Accumulator;"
+      "export circuit main(c: Boolean, p: Opaque<\"Uint8Array\">, q: Opaque<\"Uint8Array\">, r: Opaque<\"Uint8Array\">): [] {"
+      "const a = accumulate(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)), prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q))); verifyAccumulator(accumulate(prepareVerification(\"testfile.verifier\", [3 as Field, a], disclose(r)), prepareVerification(\"testfile.verifier\", [4 as Field], disclose(p))));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 4, \"minor\": 0 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%c.0\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%p.1\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%q.2\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%r.3\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"constrain_to_boolean\", \"val\": \"%c.0\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.4\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.4\", \"output\": \"%t.5\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.6\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x02\"], \"proof\": \"%proof.6\", \"output\": \"%t.7\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%t.5\", \"%t.7\"], \"output\": \"%a.8\" },"
+      "    { \"op\": \"encode\", \"outputs\": [\"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\", \"%carried.18\", \"%carried.19\", \"%carried.20\"], \"input\": \"%a.8\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.21\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x03\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\", \"%carried.18\", \"%carried.19\", \"%carried.20\"], \"proof\": \"%proof.21\", \"output\": \"%acc.22\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.23\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x04\"], \"proof\": \"%proof.23\", \"output\": \"%t.24\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.22\", \"%a.8\", \"%t.24\"], \"output\": \"%t.25\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.25\" }"
+      "  ]"
+      "}"))
+    ))
+
+ ;; verifyProof is verifyAccumulator of prepareVerification
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(x: Field, p: Opaque<'Uint8Array'>): [] {"
+      "  verifyProof(\"testfile.verifier\", [disclose(x)], disclose(p));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 4, \"minor\": 0 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%x.0\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%p.1\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.2\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"%x.0\"], \"proof\": \"%proof.2\", \"output\": \"%t.3\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.3\" }"
+      "  ]"
+      "}"))
+    ))
+
+ ;; a carried accumulator passed to an exported circuit is an Accumulator input
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(acc: Accumulator, x: Field, p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [disclose(acc), disclose(x)], disclose(p)));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 4, \"minor\": 0 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%acc.0\", \"type\": \"Accumulator\" },"
+      "    { \"name\": \"%x.1\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%p.2\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"encode\", \"outputs\": [\"%carried.3\", \"%carried.4\", \"%carried.5\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\"], \"input\": \"%acc.0\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.15\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"%carried.3\", \"%carried.4\", \"%carried.5\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%x.1\"], \"proof\": \"%proof.15\", \"output\": \"%acc.16\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.16\", \"%acc.0\"], \"output\": \"%t.17\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.17\" }"
+      "  ]"
+      "}"))
+    ))
+
+ ;; public inputs of any Field, Uint, and Boolean shape, with an accumulator in the
+ ;; middle: the instance is their fields in order, the accumulator's encoding in place
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { n: Uint<64>, ok: Boolean }"
+      "witness innerProof(): Opaque<'Uint8Array'>;"
+      "witness carried(): Accumulator;"
+      "export circuit main(s: S, v: Vector<2, Field>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [disclose(s), disclose(carried()), disclose(v)], disclose(innerProof())));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+      "{"
+      "  \"version\": { \"major\": 4, \"minor\": 0 },"
+      "  \"do_communications_commitment\": true,"
+      "  \"inputs\": ["
+      "    { \"name\": \"%s.0\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%s.1\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%v.2\", \"type\": \"Scalar<BLS12-381>\" },"
+      "    { \"name\": \"%v.3\", \"type\": \"Scalar<BLS12-381>\" }"
+      "  ],"
+      "  \"outputs\": ["
+      "  ],"
+      "  \"inner_vks\": ["
+      "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+      "  ],"
+      "  \"instructions\": ["
+      "    { \"op\": \"constrain_bits\", \"val\": \"%s.0\", \"bits\": 64 },"
+      "    { \"op\": \"constrain_to_boolean\", \"val\": \"%s.1\" },"
+      "    { \"op\": \"private_input\", \"type\": \"Accumulator\", \"output\": \"%t.4\", \"guard\": null },"
+      "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.5\", \"guard\": null },"
+      "    { \"op\": \"encode\", \"outputs\": [\"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\"], \"input\": \"%t.4\" },"
+      "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.18\" },"
+      "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"%s.0\", \"%s.1\", \"%carried.6\", \"%carried.7\", \"%carried.8\", \"%carried.9\", \"%carried.10\", \"%carried.11\", \"%carried.12\", \"%carried.13\", \"%carried.14\", \"%carried.15\", \"%carried.16\", \"%carried.17\", \"%v.2\", \"%v.3\"], \"proof\": \"%proof.18\", \"output\": \"%acc.19\" },"
+      "    { \"op\": \"accumulate\", \"inputs\": [\"%acc.19\", \"%t.4\"], \"output\": \"%t.20\" },"
+      "    { \"op\": \"verify_accumulator\", \"input\": \"%t.20\" }"
+      "  ]"
+      "}"))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>, q: Opaque<'Uint8Array'>, r: Opaque<'Uint8Array'>): [] {"
+      "  const acc1 = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p));"
+      "  const acc2 = prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q));"
+      "  const acc3 = prepareVerification(\"testfile.verifier\", [3 as Field], disclose(r));"
+      "  verifyAccumulator(accumulate(acc1, acc2, acc3));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 4, \"minor\": 0 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%p.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%q.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%r.2\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"inner_vks\": ["
+        "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.3\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.3\", \"output\": \"%acc1.4\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.5\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x02\"], \"proof\": \"%proof.5\", \"output\": \"%acc2.6\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.7\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x03\"], \"proof\": \"%proof.7\", \"output\": \"%acc3.8\" },"
+        "    { \"op\": \"accumulate\", \"inputs\": [\"%acc1.4\", \"%acc2.6\", \"%acc3.8\"], \"output\": \"%t.9\" },"
+        "    { \"op\": \"verify_accumulator\", \"input\": \"%t.9\" }"
+        "  ]"
+        "}"))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] {"
+      "  verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 4, \"minor\": 0 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%p.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"inner_vks\": ["
+        "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.1\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.1\", \"output\": \"%t.2\" },"
+        "    { \"op\": \"verify_accumulator\", \"input\": \"%t.2\" }"
+        "  ]"
+        "}"))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(c: Boolean, p: Opaque<'Uint8Array'>): [] {"
+      "  if (disclose(c)) { verifyAccumulator(prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p))); }"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 4, \"minor\": 0 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%c.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%p.1\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"inner_vks\": ["
+        "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%c.0\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"%c.0\", \"output\": \"%proof.2\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"%c.0\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.2\", \"output\": \"%t.3\" },"
+        "    { \"op\": \"verify_accumulator\", \"input\": \"%t.3\" }"
+        "  ]"
+        "}"))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(c: Boolean, p: Opaque<'Uint8Array'>, q: Opaque<'Uint8Array'>): [] {"
+      "  const a = disclose(c) ? prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p)) : prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q));"
+      "  verifyAccumulator(a);"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 4, \"minor\": 0 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%c.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%p.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%q.2\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"inner_vks\": ["
+        "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%c.0\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.3\", \"bit\": \"%c.0\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"%c.0\", \"output\": \"%proof.4\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"%c.0\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.4\", \"output\": \"%t.5\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"%t.3\", \"output\": \"%proof.6\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"%t.3\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x02\"], \"proof\": \"%proof.6\", \"output\": \"%t.7\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%a.8\", \"bit\": \"%c.0\", \"a\": \"%t.5\", \"b\": \"%t.7\" },"
+        "    { \"op\": \"verify_accumulator\", \"input\": \"%a.8\" }"
+        "  ]"
+        "}"))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>): [] {"
+      "  const a = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p));"
+      "  const b = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p));"
+      "  verifyAccumulator(accumulate(a, b));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 4, \"minor\": 0 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%p.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"inner_vks\": ["
+        "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.1\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.1\", \"output\": \"%a.2\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.3\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.3\", \"output\": \"%b.4\" },"
+        "    { \"op\": \"accumulate\", \"inputs\": [\"%a.2\", \"%b.4\"], \"output\": \"%t.5\" },"
+        "    { \"op\": \"verify_accumulator\", \"input\": \"%t.5\" }"
+        "  ]"
+        "}"))
+    ))
+
+ (with-compact-path '("test-center/fixtures/inner-verifying-keys")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit main(p: Opaque<'Uint8Array'>, q: Opaque<'Uint8Array'>, r: Opaque<'Uint8Array'>): [] {"
+      "  const a = prepareVerification(\"testfile.verifier\", [1 as Field], disclose(p));"
+      "  const b = prepareVerification(\"testfile.verifier\", [2 as Field], disclose(q));"
+      "  const c = prepareVerification(\"testfile.verifier\", [3 as Field], disclose(r));"
+      "  verifyAccumulator(accumulate(accumulate(a, b), c));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/main.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 4, \"minor\": 0 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%p.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%q.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%r.2\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"inner_vks\": ["
+        "    [112, 108, 97, 99, 101, 104, 111, 108, 100, 101, 114, 32, 105, 110, 110, 101, 114, 32, 118, 101, 114, 105, 102, 121, 105, 110, 103, 32, 107, 101, 121, 10]"
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.3\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x01\"], \"proof\": \"%proof.3\", \"output\": \"%a.4\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.5\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x02\"], \"proof\": \"%proof.5\", \"output\": \"%b.6\" },"
+        "    { \"op\": \"inner_proof\", \"guard\": \"0x01\", \"output\": \"%proof.7\" },"
+        "    { \"op\": \"prepare_verification\", \"guard\": \"0x01\", \"vk_hash\": \"0xb88a7e3d148bbbe0aefc7dd3ed2dad5720cc3409cdd075da8fbbd19e9705238d\", \"instance\": [\"0x03\"], \"proof\": \"%proof.7\", \"output\": \"%c.8\" },"
+        "    { \"op\": \"accumulate\", \"inputs\": [\"%a.4\", \"%b.6\", \"%c.8\"], \"output\": \"%t.9\" },"
+        "    { \"op\": \"verify_accumulator\", \"input\": \"%t.9\" }"
+        "  ]"
+        "}"))
+    ))
+))
+
+;;; The tests from here on look at or run the generated ZKIR and JavaScript, so they are
+;;; run once for each target.
+(with-parameter-values ([feature-ledger-10 #f #t])
+(run-tests print-zkir
   (test
     "examples/tiny.compact"
     (output-file "compiler/testdir/zkir/public_key.zkir" #f)
@@ -51228,6 +53905,240 @@ groups than for single tests.
     (output-file "compiler/testdir/zkir/zerocash_mint.zkir"
                  "examples/outputs/zerocash.compact/zkir/zerocash_mint.zkir")
   )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger v: Bytes<2>;"
+      "export ledger b4: Bytes<4>;"
+      "export ledger f: Field;"
+      "export ledger w: Vector<2, Uint<8>>;"
+      ""
+      "circuit chk8(ok: Boolean): Uint<8> { assert(ok, \"not allowed\"); return 1; }"
+      "circuit chkF(ok: Boolean): Field { assert(ok, \"not allowed\"); return 7 as Field; }"
+      "circuit chkB(ok: Boolean): Bytes<2> { assert(ok, \"not allowed\"); return Bytes[1, 2]; }"
+      "circuit chkV(ok: Boolean): Vector<2, Uint<8>> { assert(ok, \"not allowed\"); return [1, 2]; }"
+      ""
+      "export circuit bytesLit(ok: Boolean): [] { v = Bytes[chk8(ok), 0]; }"
+      "export circuit fieldToBytes(ok: Boolean): [] { b4 = chkF(ok) as Bytes<4>; }"
+      "export circuit bytesToField(ok: Boolean): [] { f = chkB(ok) as Field; }"
+      "export circuit vectorToBytes(ok: Boolean): [] { v = chkV(ok) as Bytes<2>; }"
+      "export circuit bytesToVector(ok: Boolean): [] { w = chkB(ok) as Vector<2, Uint<8>>; }"
+      "export circuit bytesSpread(ok: Boolean): [] { w = [...chkB(ok)]; }"
+      )
+    (output-file "compiler/testdir/zkir/bytesLit.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%ok.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%ok.0\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%ok.0\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x02\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/fieldToBytes.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%ok.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%ok.0\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%ok.0\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x04\", \"0x07\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/bytesToField.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%ok.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%ok.0\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%ok.0\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x0102\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/vectorToBytes.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%ok.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%ok.0\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%ok.0\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x02\", \"0x0102\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/bytesToVector.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%ok.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%ok.0\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%ok.0\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x03\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x02\", \"0x01\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/bytesSpread.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%ok.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%ok.0\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%ok.0\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x03\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x02\", \"0x01\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    )
+
+  (test
+    '(
+      "export ledger fv: Field;"
+      ""
+      "circuit toU8(x: Field): Uint<8> { return x as Uint<8>; }"
+      ""
+      "export circuit set(b: Boolean): [] { if (disclose(b)) { fv = toU8(1000 as Field) as Field; } }"
+      "export circuit bump(): [] { fv = (toU8(fv) + 1) as Field; }"
+      )
+    (output-file "compiler/testdir/zkir/set.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%b.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%b.0\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t2.1\", \"bit\": \"%b.0\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t2.1\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%b.0\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%b.0\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0xe8\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%b.0\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/bump.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%x.0\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0c\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"copy\", \"output\": \"%t.1\", \"val\": \"%x.0\" },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%t.1\", \"bits\": 8 },"
+        "    { \"op\": \"add\", \"output\": \"%tmp.2\", \"a\": \"%t.1\", \"b\": \"0x01\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.2\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger c: Counter;"
+      "export ledger v: Bytes<2>;"
+      ""
+      "witness getSecret(): Field;"
+      ""
+      "circuit logged(): Uint<8> { c.increment(1); return 1; }"
+      "circuit callsWitness(): Uint<8> { const s = getSecret(); return 1; }"
+      ""
+      "export circuit counterInBytes(): [] { v = Bytes[logged(), 0]; }"
+      "export circuit witnessInBytes(): [] { v = Bytes[callsWitness(), 0]; }"
+      )
+    (output-file "compiler/testdir/zkir/counterInBytes.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0e\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x02\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/witnessInBytes.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.0\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x02\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    )
 
   (test
     '(
@@ -51870,7 +54781,7 @@ groups than for single tests.
       "}"
       ""
       "export circuit put(b: Boolean, n: Uint<16>, q: Field): [] {"
-      "  field1.lookup(b).insert(disclose(n), disclose(q));"
+      "  field1.lookup(disclose(b)).insert(disclose(n), disclose(q));"
       "}"
       ""
       "export circuit get(b: Boolean, n: Uint<16>): Field {"
@@ -53959,6 +56870,34 @@ groups than for single tests.
         "}"))
     )
 
+  (test ; the range check of an unused Field -> Bytes<31> cast is kept
+    '(
+      "ledger impure: Boolean;"
+      "export circuit foo(arg: Field) : [] {"
+      "  impure = true;"
+      "  const b = arg as Bytes<31>;"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%arg.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"copy\", \"output\": \"%t.1\", \"val\": \"%arg.0\" },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%t.1\", \"bits\": 248 }"
+        "  ]"
+        "}"))
+    )
+
   (test
     '(
       "ledger impure: Boolean;"
@@ -54048,7 +56987,11 @@ groups than for single tests.
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x80\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x20\", \"%x.0\", \"%x.1\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x13\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x32\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x32\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x60\", \"-0x01\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa2\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
         "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.2\", \"guard\": null },"
@@ -54626,6 +57569,8 @@ groups than for single tests.
         "}"))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -54966,7 +57911,290 @@ groups than for single tests.
         "    { \"op\": \"output\", \"vals\": [\"%q.16\"] }"
         "  ]"
         "}"))
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "struct Foo {"
+      "  bar: Bytes<32>;"
+      "  baz: Boolean;"
+      "  rats: Vector<1, ShieldedCoinInfo>;"
+      "  mice: Uint<16>;"
+      "}"
+      ""
+      "ledger field0: Counter;"
+      "ledger field1: Boolean;"
+      "ledger field2: Set<Field>;"
+      "ledger field3: Map<Field, Foo>;"
+      "ledger field4: List<Foo>;"
+      "ledger field5: MerkleTree<10, Foo>;"
+      "ledger field6: HistoricMerkleTree<10, Field>;"
+      "ledger field7: ShieldedCoinInfo;"
+      "ledger field8: Set<ShieldedCoinInfo>;"
+      "ledger field9: Map<Field, ShieldedCoinInfo>;"
+      "ledger field10: List<ShieldedCoinInfo>;"
+      ""
+      "export circuit foo(x: Field, y: Foo, ci: ShieldedCoinInfo): Boolean {"
+      "  field0.resetToDefault();"
+      "  field0.increment(5);"
+      "  field0.decrement(2);"
+      "  assert(field0.lessThan(4), 'oops 1');"
+      "  field1.write(true);"
+      "  const q = field1.read();"
+      "  field2.resetToDefault();"
+      "  assert(field2.isEmpty(), 'oops 2a');"
+      "  assert(field2.size() == 0, 'oops 2b');"
+      "  assert(!field2.member(disclose(x)), 'oops 2c');"
+      "  field2.insert(disclose(x));"
+      "  field2.insert(disclose(x) + 1);"
+      "  field2.insert(disclose(x) + 2);"
+      "  field2.insert(disclose(x) + 1);"
+      "  assert(field2.size() == 3, 'oops 2d');"
+      "  field2.remove(disclose(x )+ 1);"
+      "  assert(field2.size() == 2, 'oops 2e');"
+      "  assert(!field2.isEmpty(), 'oops 2f');"
+      "  assert(field2.member(disclose(x)), 'oops 2g');"
+      "  assert(!field2.member(disclose(x )+ 1), 'oops 2h');"
+      "  assert(field2.member(disclose(x )+ 2), 'oops 2i');"
+      "  field3.resetToDefault();"
+      "  field3.insert(disclose(x), disclose(y));"
+      "  field4.resetToDefault();"
+      "  field5.resetToDefault();"
+      "  field6.resetToDefault();"
+      "  field7.write(disclose(ci));"
+      "  field8.resetToDefault();"
+      "  field8.insert(disclose(ci));"
+      "  field9.resetToDefault();"
+      "  field9.insert(disclose(x), disclose(ci));"
+      "  field10.resetToDefault();"
+      "  field10.pushFront(disclose(ci));"
+      "  return q;"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%x.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.2\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.3\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.4\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.5\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.6\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.7\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.8\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%y.9\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.10\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.11\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.12\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.13\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%ci.14\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "    \"Scalar<BLS12-381>\""
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.1\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.2\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%y.3\" },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.4\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.5\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.6\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.7\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.8\", \"bits\": 128 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%y.9\", \"bits\": 16 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.10\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.11\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.12\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.13\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%ci.14\", \"bits\": 128 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0e\", \"0x05\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0f\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.15\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x08\", \"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.15\"] },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.15\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%q.16\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0c\", \"0x01\", \"0x01\", \"%q.16\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.17\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.17\"] },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.17\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.18\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x08\", \"%t.18\"] },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.19\", \"a\": \"%t.18\", \"b\": \"0x00\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.19\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.20\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.20\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.21\", \"bit\": \"%t.20\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.21\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"add\", \"output\": \"%tmp.22\", \"a\": \"%x.0\", \"b\": \"0x01\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.22\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"add\", \"output\": \"%tmp.23\", \"a\": \"%x.0\", \"b\": \"0x02\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.23\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.22\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.24\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x08\", \"%t.24\"] },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.25\", \"a\": \"%t.24\", \"b\": \"0x03\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.25\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.22\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x19\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.26\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x08\", \"%t.26\"] },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.27\", \"a\": \"%t.26\", \"b\": \"0x02\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.27\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.28\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.28\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.29\", \"bit\": \"%t.28\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.29\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.30\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.30\"] },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.30\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.31\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.22\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.31\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.32\", \"bit\": \"%t.31\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.32\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.33\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.23\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x18\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.33\"] },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.33\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x03\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x03\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x06\", \"0x20\", \"0x01\", \"0x20\", \"0x20\", \"0x10\", \"0x02\", \"%y.1\", \"%y.2\", \"%y.3\", \"%y.4\", \"%y.5\", \"%y.6\", \"%y.7\", \"%y.8\", \"%y.9\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x04\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x33\", \"0x00\", \"0x00\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x05\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x23\", \"0xa4\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x06\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x33\", \"0xa4\", \"0x01\", \"0x01\", \"0x08\", \"0x00\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x32\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0a\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa2\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x07\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x03\", \"0x20\", \"0x20\", \"0x10\", \"%ci.10\", \"%ci.11\", \"%ci.12\", \"%ci.13\", \"%ci.14\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x08\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x08\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x03\", \"0x20\", \"0x20\", \"0x10\", \"%ci.10\", \"%ci.11\", \"%ci.12\", \"%ci.13\", \"%ci.14\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x09\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x09\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"%x.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x03\", \"0x20\", \"0x20\", \"0x10\", \"%ci.10\", \"%ci.11\", \"%ci.12\", \"%ci.13\", \"%ci.14\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x0a\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x33\", \"0x00\", \"0x00\", \"0x01\", \"0x01\", \"0x08\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x0a\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0e\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x33\", \"0x01\", \"0x03\", \"0x20\", \"0x20\", \"0x10\", \"%ci.10\", \"%ci.11\", \"%ci.12\", \"%ci.13\", \"%ci.14\", \"0x00\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa2\"] },"
+        "    { \"op\": \"output\", \"vals\": [\"%q.16\"] }"
+        "  ]"
+        "}"))
+    )])
 
   (test
     '(
@@ -55682,6 +58910,75 @@ groups than for single tests.
         "}"))
     )
 
+  (test ; persistentCommit of a value whose type has an anative component
+    '(
+      "import CompactStandardLibrary;"
+      "ledger impure: Boolean;"
+      "export circuit foo(x: JubjubPoint, rand: Bytes<32>): Bytes<32> {"
+      "  impure = true;"
+      "  return persistentCommit<JubjubPoint>(x, rand);"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%x.0\", \"type\": \"Point<Jubjub>\" },"
+        "    { \"name\": \"%rand.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%rand.2\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "    \"Scalar<BLS12-381>\","
+        "    \"Scalar<BLS12-381>\""
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%rand.1\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%rand.2\", \"bits\": 248 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"encode\", \"outputs\": [\"%pt.3\", \"%pt.4\"], \"input\": \"%x.0\" },"
+        "    { \"op\": \"persistent_hash\", \"output\": \"%bytes.5\", \"alignment\": [{ \"tag\": \"atom\", \"value\": { \"length\": 32, \"tag\": \"bytes\" } }, { \"tag\": \"atom\", \"value\": { \"tag\": \"field\" } }, { \"tag\": \"atom\", \"value\": { \"tag\": \"field\" } }], \"inputs\": [\"%rand.1\", \"%rand.2\", \"%pt.3\", \"%pt.4\"] },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.6\", \"%t.7\"], \"bytes\": \"%bytes.5\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.7\", \"%t.6\"] }"
+        "  ]"
+        "}"))
+    )
+
+  (test ; transientCommit of a value whose type has an anative component
+    '(
+      "import CompactStandardLibrary;"
+      "ledger impure: Boolean;"
+      "export circuit foo(x: JubjubPoint, rand: Field): Field {"
+      "  impure = true;"
+      "  return transientCommit<JubjubPoint>(x, rand);"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%x.0\", \"type\": \"Point<Jubjub>\" },"
+        "    { \"name\": \"%rand.1\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "    \"Scalar<BLS12-381>\""
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"encode\", \"outputs\": [\"%pt.2\", \"%pt.3\"], \"input\": \"%x.0\" },"
+        "    { \"op\": \"transient_hash\", \"output\": \"%t.4\", \"inputs\": [\"%rand.1\", \"%pt.2\", \"%pt.3\"] },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.4\"] }"
+        "  ]"
+        "}"))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -55831,6 +59128,8 @@ groups than for single tests.
         "}"))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -55862,7 +59161,40 @@ groups than for single tests.
       "}"
      )
     (output-file "compiler/testdir/zkir/public_key.zkir" #f)
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "enum LedgerState { setup, commit, reveal, final, }"
+      ""
+      "ledger organizer: Bytes<32>;"
+      "ledger state: LedgerState;"
+      "ledger topic: Maybe<Opaque<'string'>>;"
+      "ledger beneficiary: Maybe<ZswapCoinPublicKey>;"
+      "ledger yes: Counter;"
+      "ledger no: Counter;"
+      "ledger round: Counter;"
+      "ledger committed_votes: MerkleTree<10, Bytes<32>>;"
+      "ledger eligible_voters: HistoricMerkleTree<10, Bytes<32>>;"
+      "ledger committed: Set<Bytes<32>>;"
+      "ledger revealed: Set<Bytes<32>>;"
+      ""
+      "ledger pot: ShieldedCoinInfo;"
+      "ledger pot_has_coin: Boolean;"
+      ""
+      "constructor(organizer_secret_key: Bytes<32>) {"
+      "  organizer = public_key(disclose(organizer_secret_key));"
+      "  state = LedgerState.setup;"
+      "}"
+      ""
+      "circuit public_key(sk: Bytes<32>): Bytes<32> {"
+      "  return persistentHash<Vector<2, Bytes<32>>>([pad(32, 'lares:udao:pk:'), sk]);"
+      "}"
+     )
+    (output-file "compiler/testdir/zkir/public_key.zkir" #f)
+    )])
 
   (test
     '(
@@ -56127,16 +59459,14 @@ groups than for single tests.
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x03\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x12\", \"0x02\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x02\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x12\", \"0x04\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x40\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x16\", \"0x26\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x13\", \"0x02\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x13\", \"0x03\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0b\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x02\", \"0x01\", \"-0x02\", \"0x00\", \"0x00\"] },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x02\", \"0x01\", \"-0x02\", \"%t.0\", \"%t.1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"-0x02\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"0x01\", \"%t.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0d\", \"0x01\", \"-0x02\", \"%t.1\"] },"
         "    { \"op\": \"output\", \"vals\": [\"%t.0\", \"%t.1\"] }"
         "  ]"
         "}"))
@@ -56173,7 +59503,7 @@ groups than for single tests.
       ""
       "export circuit init(b: Boolean, n: Uint<16>): [] {"
       "  field1.insert(disclose(b), default<Map<Uint<16>, Field>>);"
-      "  field1.lookup(b).insert(disclose(n), default<Field>);"
+      "  field1.lookup(disclose(b)).insert(disclose(n), default<Field>);"
       "}"
       ""
       "export circuit get(b: Boolean, n: Uint<16>): Field {"
@@ -56288,7 +59618,7 @@ groups than for single tests.
       ""
       "export circuit init(b: Boolean, n: Uint<16>): [] {"
       "  field1.insert(disclose(b), default<Map<Uint<16>, S>>);"
-      "  field1.lookup(b).insert(disclose(n), default<S>);"
+      "  field1.lookup(disclose(b)).insert(disclose(n), default<S>);"
       "}"
       ""
       "export circuit get(b: Boolean, n: Uint<16>): S {"
@@ -56363,7 +59693,7 @@ groups than for single tests.
       "}"
       ""
       "export circuit put(b: Boolean, n: Uint<16>, q: Field): [] {"
-      "  field1.lookup(b).insert(disclose(n), disclose(q));"
+      "  field1.lookup(disclose(b)).insert(disclose(n), disclose(q));"
       "}"
       ""
       "export circuit get(b: Boolean, n: Uint<16>): Field {"
@@ -56450,17 +59780,17 @@ groups than for single tests.
       "// ADT values are not first-class objects, so when accessing a nested"
       "// ADT, the entire indirection chain must be used"
       "export circuit incr_nested_counter(b: Boolean, k: Uint<16>): [] {"
-      "  field1.lookup(b).increment(disclose(k));"
+      "  field1.lookup(disclose(b)).increment(disclose(k));"
       "}"
       ""
       "// when the last lookup is a read of a regular type one can include the read explicitly:"
       "export circuit read_nested_counter1(b: Boolean): Uint<64> {"
-      "  return field1.lookup(b).read();"
+      "  return field1.lookup(disclose(b)).read();"
       "}"
       ""
       "// ... or leave it off, in which case the read is implicit:"
       "export circuit read_nested_counter2(b: Boolean): Uint<64> {"
-      "  return field1.lookup(b);"
+      "  return field1.lookup(disclose(b));"
       "}"
      )
     (output-file "compiler/testdir/zkir/init_nested_counter.zkir"
@@ -56565,6 +59895,8 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 6 char 9" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter n of exported circuit init_nested_map at line 5 char 32" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the first argument to insert at line 6 char 9")))
       message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 10 char 9" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter n1 of exported circuit insert_nested_map at line 9 char 34" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 10 char 9")))
+      message: "~a:\n  ~?"
       irritants: '("testfile.compact line 10 char 20" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter n2 of exported circuit insert_nested_map at line 9 char 45" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the first argument to insert at line 10 char 20")))
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 10 char 20" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter n3 of exported circuit insert_nested_map at line 9 char 56" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the second argument to insert at line 10 char 20"))))
@@ -56581,7 +59913,7 @@ groups than for single tests.
       "}"
       ""
       "export circuit insert_nested_map(n1: Field, n2: Field, n3: Field): [] {"
-      "  field2.lookup(n1).insert(disclose(n2), disclose(n3));"
+      "  field2.lookup(disclose(n1)).insert(disclose(n2), disclose(n3));"
       "}"
       ""
       "export circuit lookup_nested_map(n1: Field, n2: Field): Field {"
@@ -56676,9 +60008,23 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 6 char 6" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter b of exported circuit init_nested_map at line 5 char 32" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the first argument to insert at line 6 char 6")))
       message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 10 char 6" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter b of exported circuit init_nested_counter at line 9 char 36" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 10 char 6")))
+      message: "~a:\n  ~?"
       irritants: '("testfile.compact line 10 char 16" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter n of exported circuit init_nested_counter at line 9 char 48" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the first argument to insert at line 10 char 16")))
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 14 char 26" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter k of exported circuit increment_nested_counter at line 13 char 63" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to increment at line 14 char 26"))))
+      irritants: '("testfile.compact line 14 char 6" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter b of exported circuit increment_nested_counter at line 13 char 41" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 14 char 6")))
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 14 char 16" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter n of exported circuit increment_nested_counter at line 13 char 53" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 14 char 16")))
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 14 char 26" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter k of exported circuit increment_nested_counter at line 13 char 63" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to increment at line 14 char 26")))
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 18 char 13" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter b of exported circuit read_nested_counter1 at line 17 char 37" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 18 char 13")))
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 18 char 23" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter n of exported circuit read_nested_counter1 at line 17 char 49" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 18 char 23")))
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 22 char 13" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter b of exported circuit read_nested_counter2 at line 21 char 37" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 22 char 13")))
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 22 char 23" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter n of exported circuit read_nested_counter2 at line 21 char 49" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 22 char 23"))))
     )
 
   (test
@@ -56692,19 +60038,19 @@ groups than for single tests.
       "}"
       ""
       "export circuit init_nested_counter(b: Boolean, n: Field): [] {"
-      "  fld.lookup(b).insert(disclose(n), default<Counter>);"
+      "  fld.lookup(disclose(b)).insert(disclose(n), default<Counter>);"
       "}"
       ""
       "export circuit increment_nested_counter(b: Boolean, n: Field, k: Uint<16>): [] {"
-      "  fld.lookup(b).lookup(n).increment(disclose(k));"
+      "  fld.lookup(disclose(b)).lookup(disclose(n)).increment(disclose(k));"
       "}"
       ""
       "export circuit read_nested_counter1(b: Boolean, n: Field): Uint<64> {"
-      "  return fld.lookup(b).lookup(n).read();"
+      "  return fld.lookup(disclose(b)).lookup(disclose(n)).read();"
       "}"
       ""
       "export circuit read_nested_counter2(b: Boolean, n: Field): Uint<64> {"
-      "  return fld.lookup(b).lookup(n);"
+      "  return fld.lookup(disclose(b)).lookup(disclose(n));"
       "}"
      )
     (output-file "compiler/testdir/zkir/init_nested_map.zkir"
@@ -56972,6 +60318,8 @@ groups than for single tests.
         (file-exists? "compiler/testdir/zkir/viaArg.zkir")))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
@@ -57043,7 +60391,78 @@ groups than for single tests.
                  "compiler/testdir/zkir/foo.zkir")
     (output-file "compiler/testdir/zkir/M2$bar.zkir"
                  "compiler/testdir/zkir/foo.zkir")
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "module M1 {"
+      "  import CompactStandardLibrary;"
+      "  export { ShieldedCoinInfo, ZswapCoinPublicKey, ContractAddress };"
+      "  export { left, ownPublicKey, createZswapInput, createZswapOutput };"
+      "}"
+      "import M1 prefix std$;"
+      "circuit foo(input: std$ShieldedCoinInfo, coin: std$ShieldedCoinInfo): [] {"
+      "  forceProof();"
+      "  std$createZswapInput(input);"
+      "  std$createZswapOutput(coin, std$left<std$ZswapCoinPublicKey, std$ContractAddress>(std$ownPublicKey()));"
+      "}"
+      "module M2 {"
+      "  import CompactStandardLibrary;"
+      "  export circuit bar(input: ShieldedCoinInfo, coin: ShieldedCoinInfo): [] {"
+      "    forceProof();"
+      "    createZswapInput(input);"
+      "    createZswapOutput(coin, left<ZswapCoinPublicKey, ContractAddress>(ownPublicKey()));"
+      "  }"
+      "}"
+      "import M2;"
+      "import M2 prefix M2$;"
+      "export { foo, bar, M2$bar };"
+      )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%input.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.2\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.3\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.4\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.5\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.6\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.7\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.8\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.9\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.0\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.1\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.2\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.3\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.4\", \"bits\": 128 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.5\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.6\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.7\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.8\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.9\", \"bits\": 128 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%value.10\", \"guard\": null },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%value.10\", \"bits\": 8 },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%value.11\", \"guard\": null },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%value.11\", \"bits\": 248 }"
+        "  ]"
+        "}"))
+    (output-file "compiler/testdir/zkir/bar.zkir"
+                 "compiler/testdir/zkir/foo.zkir")
+    (output-file "compiler/testdir/zkir/M2$bar.zkir"
+                 "compiler/testdir/zkir/foo.zkir")
+    )])
 
   (test
     '(
@@ -57081,6 +60500,8 @@ groups than for single tests.
                  "compiler/testdir/zkir/bar.zkir")
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -57090,8 +60511,21 @@ groups than for single tests.
       "}"
       )
     (output-file "compiler/testdir/zkir/foo.zkir" #f)
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit foo(input: ShieldedCoinInfo, coin: ShieldedCoinInfo): [] {"
+      "  createZswapInput(input);"
+      "  createZswapOutput(coin, left<ZswapCoinPublicKey, ContractAddress>(ownPublicKey()));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/foo.zkir" #f)
+    )])
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -57143,7 +60577,58 @@ groups than for single tests.
         "    { \"op\": \"constrain_bits\", \"val\": \"%value.12\", \"bits\": 248 }"
         "  ]"
         "}"))
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit foo(input: ShieldedCoinInfo, coin: ShieldedCoinInfo): [] {"
+      "  forceProof();"
+      "  createZswapInput(input);"
+      "  createZswapOutput(coin, left<ZswapCoinPublicKey, ContractAddress>(ownPublicKey()));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/foo.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%input.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.2\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.3\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%input.4\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.5\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.6\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.7\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.8\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%coin.9\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.0\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.1\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.2\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.3\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%input.4\", \"bits\": 128 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.5\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.6\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.7\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.8\", \"bits\": 248 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%coin.9\", \"bits\": 128 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%value.10\", \"guard\": null },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%value.10\", \"bits\": 8 },"
+        "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%value.11\", \"guard\": null },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%value.11\", \"bits\": 248 }"
+        "  ]"
+        "}"))
+    )])
 
   (test
     '(
@@ -57164,7 +60649,7 @@ groups than for single tests.
       ""
       "export circuit init(b: Boolean, n: Uint<16>): [] {"
       "  field1.insert(disclose(b), default<Map<Uint<16>, Vector<2, Field>>>);"
-      "  field1.lookup(b).insert(disclose(n), default<Vector<2, Field>>);"
+      "  field1.lookup(disclose(b)).insert(disclose(n), default<Vector<2, Field>>);"
       "}"
      )
     (returns
@@ -59258,7 +62743,9 @@ groups than for single tests.
         "    { \"op\": \"constrain_bits\", \"val\": \"%t.0\", \"bits\": 8 },"
         "    { \"op\": \"private_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.1\", \"guard\": null },"
         "    { \"op\": \"constrain_bits\", \"val\": \"%t.1\", \"bits\": 248 },"
-        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x33\", \"0x01\", \"0x01\", \"0x04\", \"0x01\", \"0x01\", \"0x01\", \"0x01\", \"0x00\", \"0x01\", \"0x01\", \"0x20\", \"%t.0\", \"%t.1\"] },"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%part.2\", \"len\": 32, \"inputs\": [\"%t.1\", \"%t.0\"] },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.3\", \"%t.4\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x33\", \"0x01\", \"0x01\", \"0x04\", \"0x01\", \"0x01\", \"0x01\", \"0x01\", \"0x00\", \"0x01\", \"0x01\", \"0x20\", \"%t.4\", \"%t.3\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x09\"] }"
         "  ]"
         "}"))
@@ -59292,188 +62779,199 @@ groups than for single tests.
           (private_input "Scalar<Secp256k1>" %sig.46)
           (private_input "Scalar<Secp256k1>" %sig.41)
           (private_input "Point<Secp256k1>" %pk.1)
-          (to_bytes %tmp.103 0)
-          (from_bytes "Scalar<Secp256k1>" %tmp.104 %tmp.103)
-          (ec_mul_generator %identity.0 %tmp.104)
+          (load_constant "Point<Secp256k1>" %identity.0
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            1)
           (test_eq %t.2 %pk.1 %identity.0)
           (cond_select %t.3 %t.2 0 1)
           (assert %t.3)
           (copy %v.7 %d.4)
-          (div_mod_power_of_two %quo.105 %v.6 %d.5 8)
-          (div_mod_power_of_two %quo.106 %v.37 %quo.105 8)
-          (div_mod_power_of_two %quo.107 %v.36 %quo.106 8)
-          (div_mod_power_of_two %quo.108 %v.35 %quo.107 8)
-          (div_mod_power_of_two %quo.109 %v.34 %quo.108 8)
-          (div_mod_power_of_two %quo.110 %v.33 %quo.109 8)
-          (div_mod_power_of_two %quo.111 %v.32 %quo.110 8)
-          (div_mod_power_of_two %quo.112 %v.31 %quo.111 8)
-          (div_mod_power_of_two %quo.113 %v.30 %quo.112 8)
-          (div_mod_power_of_two %quo.114 %v.29 %quo.113 8)
-          (div_mod_power_of_two %quo.115 %v.28 %quo.114 8)
-          (div_mod_power_of_two %quo.116 %v.27 %quo.115 8)
-          (div_mod_power_of_two %quo.117 %v.26 %quo.116 8)
-          (div_mod_power_of_two %quo.118 %v.25 %quo.117 8)
-          (div_mod_power_of_two %quo.119 %v.24 %quo.118 8)
-          (div_mod_power_of_two %quo.120 %v.23 %quo.119 8)
-          (div_mod_power_of_two %quo.121 %v.22 %quo.120 8)
-          (div_mod_power_of_two %quo.122 %v.21 %quo.121 8)
-          (div_mod_power_of_two %quo.123 %v.20 %quo.122 8)
-          (div_mod_power_of_two %quo.124 %v.19 %quo.123 8)
-          (div_mod_power_of_two %quo.125 %v.18 %quo.124 8)
-          (div_mod_power_of_two %quo.126 %v.17 %quo.125 8)
-          (div_mod_power_of_two %quo.127 %v.16 %quo.126 8)
-          (div_mod_power_of_two %quo.128 %v.15 %quo.127 8)
-          (div_mod_power_of_two %quo.129 %v.14 %quo.128 8)
-          (div_mod_power_of_two %quo.130 %v.13 %quo.129 8)
-          (div_mod_power_of_two %quo.131 %v.12 %quo.130 8)
-          (div_mod_power_of_two %quo.132 %v.11 %quo.131 8)
-          (div_mod_power_of_two %quo.133 %v.10 %quo.132 8)
-          (div_mod_power_of_two %quo.134 %v.9 %quo.133 8)
-          (copy %v.8 %quo.134)
+          (div_mod_power_of_two %quo.93 %v.6 %d.5 8)
+          (div_mod_power_of_two %quo.94 %v.37 %quo.93 8)
+          (div_mod_power_of_two %quo.95 %v.36 %quo.94 8)
+          (div_mod_power_of_two %quo.96 %v.35 %quo.95 8)
+          (div_mod_power_of_two %quo.97 %v.34 %quo.96 8)
+          (div_mod_power_of_two %quo.98 %v.33 %quo.97 8)
+          (div_mod_power_of_two %quo.99 %v.32 %quo.98 8)
+          (div_mod_power_of_two %quo.100 %v.31 %quo.99 8)
+          (div_mod_power_of_two %quo.101 %v.30 %quo.100 8)
+          (div_mod_power_of_two %quo.102 %v.29 %quo.101 8)
+          (div_mod_power_of_two %quo.103 %v.28 %quo.102 8)
+          (div_mod_power_of_two %quo.104 %v.27 %quo.103 8)
+          (div_mod_power_of_two %quo.105 %v.26 %quo.104 8)
+          (div_mod_power_of_two %quo.106 %v.25 %quo.105 8)
+          (div_mod_power_of_two %quo.107 %v.24 %quo.106 8)
+          (div_mod_power_of_two %quo.108 %v.23 %quo.107 8)
+          (div_mod_power_of_two %quo.109 %v.22 %quo.108 8)
+          (div_mod_power_of_two %quo.110 %v.21 %quo.109 8)
+          (div_mod_power_of_two %quo.111 %v.20 %quo.110 8)
+          (div_mod_power_of_two %quo.112 %v.19 %quo.111 8)
+          (div_mod_power_of_two %quo.113 %v.18 %quo.112 8)
+          (div_mod_power_of_two %quo.114 %v.17 %quo.113 8)
+          (div_mod_power_of_two %quo.115 %v.16 %quo.114 8)
+          (div_mod_power_of_two %quo.116 %v.15 %quo.115 8)
+          (div_mod_power_of_two %quo.117 %v.14 %quo.116 8)
+          (div_mod_power_of_two %quo.118 %v.13 %quo.117 8)
+          (div_mod_power_of_two %quo.119 %v.12 %quo.118 8)
+          (div_mod_power_of_two %quo.120 %v.11 %quo.119 8)
+          (div_mod_power_of_two %quo.121 %v.10 %quo.120 8)
+          (div_mod_power_of_two %quo.122 %v.9 %quo.121 8)
+          (copy %v.8 %quo.122)
           (copy %t.38 %v.6)
-          (reconstitute_field %div.135 %v.37 %v.36 8)
-          (reconstitute_field %div.136 %div.135 %v.35 8)
-          (reconstitute_field %div.137 %div.136 %v.34 8)
-          (reconstitute_field %div.138 %div.137 %v.33 8)
-          (reconstitute_field %div.139 %div.138 %v.32 8)
-          (reconstitute_field %div.140 %div.139 %v.31 8)
-          (reconstitute_field %div.141 %div.140 %v.30 8)
-          (reconstitute_field %div.142 %div.141 %v.29 8)
-          (reconstitute_field %div.143 %div.142 %v.28 8)
-          (reconstitute_field %div.144 %div.143 %v.27 8)
-          (reconstitute_field %div.145 %div.144 %v.26 8)
-          (reconstitute_field %div.146 %div.145 %v.25 8)
-          (reconstitute_field %div.147 %div.146 %v.24 8)
-          (reconstitute_field %div.148 %div.147 %v.23 8)
-          (reconstitute_field %div.149 %div.148 %v.22 8)
-          (reconstitute_field %div.150 %div.149 %v.21 8)
-          (reconstitute_field %div.151 %div.150 %v.20 8)
-          (reconstitute_field %div.152 %div.151 %v.19 8)
-          (reconstitute_field %div.153 %div.152 %v.18 8)
-          (reconstitute_field %div.154 %div.153 %v.17 8)
-          (reconstitute_field %div.155 %div.154 %v.16 8)
-          (reconstitute_field %div.156 %div.155 %v.15 8)
-          (reconstitute_field %div.157 %div.156 %v.14 8)
-          (reconstitute_field %div.158 %div.157 %v.13 8)
-          (reconstitute_field %div.159 %div.158 %v.12 8)
-          (reconstitute_field %div.160 %div.159 %v.11 8)
-          (reconstitute_field %div.161 %div.160 %v.10 8)
-          (reconstitute_field %div.162 %div.161 %v.9 8)
-          (reconstitute_field %div.163 %div.162 %v.8 8)
-          (reconstitute_field %t.39 %div.163 %v.7 8)
-          (bytes_from_natives %tmp.164 32 %t.39 %t.38)
-          (from_bytes "Scalar<Secp256k1>" %z.45 %tmp.164)
-          (to_bytes %tmp.165 0)
-          (from_bytes "Scalar<Secp256k1>" %zero.40 %tmp.165)
-          (bytes_from_natives %tmp.166 32 1 0)
-          (from_bytes "Scalar<Secp256k1>" %one.43 %tmp.166)
+          (reconstitute_field %div.123 %v.37 %v.36 8)
+          (reconstitute_field %div.124 %div.123 %v.35 8)
+          (reconstitute_field %div.125 %div.124 %v.34 8)
+          (reconstitute_field %div.126 %div.125 %v.33 8)
+          (reconstitute_field %div.127 %div.126 %v.32 8)
+          (reconstitute_field %div.128 %div.127 %v.31 8)
+          (reconstitute_field %div.129 %div.128 %v.30 8)
+          (reconstitute_field %div.130 %div.129 %v.29 8)
+          (reconstitute_field %div.131 %div.130 %v.28 8)
+          (reconstitute_field %div.132 %div.131 %v.27 8)
+          (reconstitute_field %div.133 %div.132 %v.26 8)
+          (reconstitute_field %div.134 %div.133 %v.25 8)
+          (reconstitute_field %div.135 %div.134 %v.24 8)
+          (reconstitute_field %div.136 %div.135 %v.23 8)
+          (reconstitute_field %div.137 %div.136 %v.22 8)
+          (reconstitute_field %div.138 %div.137 %v.21 8)
+          (reconstitute_field %div.139 %div.138 %v.20 8)
+          (reconstitute_field %div.140 %div.139 %v.19 8)
+          (reconstitute_field %div.141 %div.140 %v.18 8)
+          (reconstitute_field %div.142 %div.141 %v.17 8)
+          (reconstitute_field %div.143 %div.142 %v.16 8)
+          (reconstitute_field %div.144 %div.143 %v.15 8)
+          (reconstitute_field %div.145 %div.144 %v.14 8)
+          (reconstitute_field %div.146 %div.145 %v.13 8)
+          (reconstitute_field %div.147 %div.146 %v.12 8)
+          (reconstitute_field %div.148 %div.147 %v.11 8)
+          (reconstitute_field %div.149 %div.148 %v.10 8)
+          (reconstitute_field %div.150 %div.149 %v.9 8)
+          (reconstitute_field %div.151 %div.150 %v.8 8)
+          (reconstitute_field %t.39 %div.151 %v.7 8)
+          (bytes_from_natives %tmp.152 32 %t.39 %t.38)
+          (from_bytes "Scalar<Secp256k1>" %z.45 %tmp.152)
+          (load_constant "Scalar<Secp256k1>" %zero.40
+            6277101735386680763403369036642006759249934578069066367296
+            18446744073709551615)
+          (load_constant "Scalar<Secp256k1>" %one.43 0 0)
           (test_eq %t.42 %sig.41 %zero.40)
-          (cond_select %t.167 %t.42 %one.43 %sig.41)
-          (inv %w.44 %t.167)
-          (mul %u1.47 %z.45 %w.44)
-          (mul %u2.168 %sig.46 %w.44)
-          (test_eq %t.48 %u1.47 %zero.40)
-          (cond_select %t.169 %t.48 0 1)
-          (cond_select %t.170 %t.48 %one.43 %u1.47)
-          (ec_mul_generator %u1G.53 %t.170)
-          (ec_mul %u2Pk.50 %pk.1 %u2.168)
-          (add %t.49 %u1G.53 %u2Pk.50)
-          (cond_select %point.51 %t.48 %u2Pk.50 %t.49)
-          (test_eq %t.52 %point.51 %identity.0)
-          (cond_select %t.171 %t.52 %u1G.53 %point.51)
-          (into_coordinates %t.54 %ignore.172 %t.171)
-          (to_bytes %tmp.173 %t.54)
-          (bytes_into_natives (%t.56 %t.55) %tmp.173)
-          (bytes_from_natives %tmp.174 32 %t.56 %t.55)
-          (from_bytes "Scalar<Secp256k1>" %x.65 %tmp.174)
-          (test_eq %t.57 %sig.46 %zero.40)
-          (cond_select %t.60 %t.42 0 1)
-          (cond_select %t.61 %t.57 0 %t.60)
-          (cond_select %t.63 %t.52 0 1)
-          (cond_select %t.64 %t.61 %t.63 0)
-          (test_eq %t.66 %x.65 %sig.46)
-          (cond_select %t.67 %t.64 %t.66 0)
-          (assert %t.67)
-          (private_input "Scalar<Secp256k1>" %sig.79)
-          (private_input "Scalar<Secp256k1>" %sig.75)
-          (private_input "Point<Secp256k1>" %pk.69)
-          (to_bytes %tmp.175 0)
-          (from_bytes "Scalar<Secp256k1>" %tmp.176 %tmp.175)
-          (ec_mul_generator %identity.68 %tmp.176)
-          (test_eq %t.70 %pk.69 %identity.68)
-          (cond_select %t.71 %t.70 0 1)
-          (assert %t.71)
-          (copy %t.72 %v.6)
-          (reconstitute_field %div.177 %v.37 %v.36 8)
-          (reconstitute_field %div.178 %div.177 %v.35 8)
-          (reconstitute_field %div.179 %div.178 %v.34 8)
-          (reconstitute_field %div.180 %div.179 %v.33 8)
-          (reconstitute_field %div.181 %div.180 %v.32 8)
-          (reconstitute_field %div.182 %div.181 %v.31 8)
-          (reconstitute_field %div.183 %div.182 %v.30 8)
-          (reconstitute_field %div.184 %div.183 %v.29 8)
-          (reconstitute_field %div.185 %div.184 %v.28 8)
-          (reconstitute_field %div.186 %div.185 %v.27 8)
-          (reconstitute_field %div.187 %div.186 %v.26 8)
-          (reconstitute_field %div.188 %div.187 %v.25 8)
-          (reconstitute_field %div.189 %div.188 %v.24 8)
-          (reconstitute_field %div.190 %div.189 %v.23 8)
-          (reconstitute_field %div.191 %div.190 %v.22 8)
-          (reconstitute_field %div.192 %div.191 %v.21 8)
-          (reconstitute_field %div.193 %div.192 %v.20 8)
-          (reconstitute_field %div.194 %div.193 %v.19 8)
-          (reconstitute_field %div.195 %div.194 %v.18 8)
-          (reconstitute_field %div.196 %div.195 %v.17 8)
-          (reconstitute_field %div.197 %div.196 %v.16 8)
-          (reconstitute_field %div.198 %div.197 %v.15 8)
-          (reconstitute_field %div.199 %div.198 %v.14 8)
-          (reconstitute_field %div.200 %div.199 %v.13 8)
-          (reconstitute_field %div.201 %div.200 %v.12 8)
-          (reconstitute_field %div.202 %div.201 %v.11 8)
-          (reconstitute_field %div.203 %div.202 %v.10 8)
-          (reconstitute_field %div.204 %div.203 %v.9 8)
-          (reconstitute_field %div.205 %div.204 %v.8 8)
-          (reconstitute_field %t.73 %div.205 %v.7 8)
-          (bytes_from_natives %tmp.206 32 %t.73 %t.72)
-          (from_bytes "Scalar<Secp256k1>" %z.78 %tmp.206)
-          (to_bytes %tmp.207 0)
-          (from_bytes "Scalar<Secp256k1>" %zero.74 %tmp.207)
-          (test_eq %t.76 %sig.75 %zero.74)
-          (cond_select %t.208 %t.76 %one.43 %sig.75)
-          (inv %w.77 %t.208)
-          (mul %u1.80 %z.78 %w.77)
-          (mul %u2.209 %sig.79 %w.77)
-          (test_eq %t.81 %u1.80 %zero.74)
-          (cond_select %t.210 %t.81 0 1)
-          (cond_select %t.211 %t.81 %one.43 %u1.80)
-          (ec_mul_generator %u1G.86 %t.211)
-          (ec_mul %u2Pk.83 %pk.69 %u2.209)
-          (add %t.82 %u1G.86 %u2Pk.83)
-          (cond_select %point.84 %t.81 %u2Pk.83 %t.82)
-          (test_eq %t.85 %point.84 %identity.68)
-          (cond_select %t.212 %t.85 %u1G.86 %point.84)
-          (into_coordinates %t.87 %ignore.213 %t.212)
-          (to_bytes %tmp.214 %t.87)
-          (bytes_into_natives (%t.89 %t.88) %tmp.214)
-          (bytes_from_natives %tmp.215 32 %t.89 %t.88)
-          (from_bytes "Scalar<Secp256k1>" %x.98 %tmp.215)
-          (test_eq %t.90 %sig.79 %zero.74)
-          (cond_select %t.93 %t.76 0 1)
-          (cond_select %t.94 %t.90 0 %t.93)
-          (cond_select %t.96 %t.85 0 1)
-          (cond_select %t.97 %t.94 %t.96 0)
-          (test_eq %t.99 %x.98 %sig.79)
-          (cond_select %t.100 %t.97 %t.99 0)
-          (assert %t.100)
-          (public_input "Scalar<BLS12-381>" %t.101)
+          (cond_select %t.153 %t.42 %one.43 %sig.41)
+          (inv %w.44 %t.153)
+          (mul %u1.154 %z.45 %w.44)
+          (mul %u2.155 %sig.46 %w.44)
+          (ec_mul_generator %t.156 %u1.154)
+          (ec_mul %t.157 %pk.1 %u2.155)
+          (add %point.47 %t.156 %t.157)
+          (test_eq %isIdentity.48 %point.47 %identity.0)
+          (load_constant "Point<Secp256k1>" %t.49
+            2099555776082152715959984918052470658229899869495865382807
+            8772561819708210092
+            2296155722730244661782892549812466823803139066887912084663
+            5204712524664259685
+            0)
+          (cond_select %t.158 %isIdentity.48 %t.49 %point.47)
+          (into_coordinates %t.50 %ignore.159 %t.158)
+          (to_bytes %tmp.160 %t.50)
+          (bytes_into_natives (%t.52 %t.51) %tmp.160)
+          (bytes_from_natives %tmp.161 32 %t.52 %t.51)
+          (from_bytes "Scalar<Secp256k1>" %x.60 %tmp.161)
+          (test_eq %t.53 %sig.46 %zero.40)
+          (cond_select %t.56 %t.42 0 1)
+          (cond_select %t.57 %t.53 0 %t.56)
+          (cond_select %t.58 %isIdentity.48 0 1)
+          (cond_select %t.59 %t.57 %t.58 0)
+          (test_eq %t.61 %x.60 %sig.46)
+          (cond_select %t.62 %t.59 %t.61 0)
+          (assert %t.62)
+          (private_input "Scalar<Secp256k1>" %sig.74)
+          (private_input "Scalar<Secp256k1>" %sig.70)
+          (private_input "Point<Secp256k1>" %pk.64)
+          (load_constant "Point<Secp256k1>" %identity.63
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            6277101735386680763835789423207666416102355444459739544622
+            18446744073709551615
+            1)
+          (test_eq %t.65 %pk.64 %identity.63)
+          (cond_select %t.66 %t.65 0 1)
+          (assert %t.66)
+          (copy %t.67 %v.6)
+          (reconstitute_field %div.162 %v.37 %v.36 8)
+          (reconstitute_field %div.163 %div.162 %v.35 8)
+          (reconstitute_field %div.164 %div.163 %v.34 8)
+          (reconstitute_field %div.165 %div.164 %v.33 8)
+          (reconstitute_field %div.166 %div.165 %v.32 8)
+          (reconstitute_field %div.167 %div.166 %v.31 8)
+          (reconstitute_field %div.168 %div.167 %v.30 8)
+          (reconstitute_field %div.169 %div.168 %v.29 8)
+          (reconstitute_field %div.170 %div.169 %v.28 8)
+          (reconstitute_field %div.171 %div.170 %v.27 8)
+          (reconstitute_field %div.172 %div.171 %v.26 8)
+          (reconstitute_field %div.173 %div.172 %v.25 8)
+          (reconstitute_field %div.174 %div.173 %v.24 8)
+          (reconstitute_field %div.175 %div.174 %v.23 8)
+          (reconstitute_field %div.176 %div.175 %v.22 8)
+          (reconstitute_field %div.177 %div.176 %v.21 8)
+          (reconstitute_field %div.178 %div.177 %v.20 8)
+          (reconstitute_field %div.179 %div.178 %v.19 8)
+          (reconstitute_field %div.180 %div.179 %v.18 8)
+          (reconstitute_field %div.181 %div.180 %v.17 8)
+          (reconstitute_field %div.182 %div.181 %v.16 8)
+          (reconstitute_field %div.183 %div.182 %v.15 8)
+          (reconstitute_field %div.184 %div.183 %v.14 8)
+          (reconstitute_field %div.185 %div.184 %v.13 8)
+          (reconstitute_field %div.186 %div.185 %v.12 8)
+          (reconstitute_field %div.187 %div.186 %v.11 8)
+          (reconstitute_field %div.188 %div.187 %v.10 8)
+          (reconstitute_field %div.189 %div.188 %v.9 8)
+          (reconstitute_field %div.190 %div.189 %v.8 8)
+          (reconstitute_field %t.68 %div.190 %v.7 8)
+          (bytes_from_natives %tmp.191 32 %t.68 %t.67)
+          (from_bytes "Scalar<Secp256k1>" %z.73 %tmp.191)
+          (load_constant "Scalar<Secp256k1>" %zero.69
+            6277101735386680763403369036642006759249934578069066367296
+            18446744073709551615)
+          (test_eq %t.71 %sig.70 %zero.69)
+          (cond_select %t.192 %t.71 %one.43 %sig.70)
+          (inv %w.72 %t.192)
+          (mul %u1.193 %z.73 %w.72)
+          (mul %u2.194 %sig.74 %w.72)
+          (ec_mul_generator %t.195 %u1.193)
+          (ec_mul %t.196 %pk.64 %u2.194)
+          (add %point.75 %t.195 %t.196)
+          (test_eq %isIdentity.76 %point.75 %identity.63)
+          (load_constant "Point<Secp256k1>" %t.77
+            2099555776082152715959984918052470658229899869495865382807
+            8772561819708210092
+            2296155722730244661782892549812466823803139066887912084663
+            5204712524664259685
+            0)
+          (cond_select %t.197 %isIdentity.76 %t.77 %point.75)
+          (into_coordinates %t.78 %ignore.198 %t.197)
+          (to_bytes %tmp.199 %t.78)
+          (bytes_into_natives (%t.80 %t.79) %tmp.199)
+          (bytes_from_natives %tmp.200 32 %t.80 %t.79)
+          (from_bytes "Scalar<Secp256k1>" %x.88 %tmp.200)
+          (test_eq %t.81 %sig.74 %zero.69)
+          (cond_select %t.84 %t.71 0 1)
+          (cond_select %t.85 %t.81 0 %t.84)
+          (cond_select %t.86 %isIdentity.76 0 1)
+          (cond_select %t.87 %t.85 %t.86 0)
+          (test_eq %t.89 %x.88 %sig.74)
+          (cond_select %t.90 %t.87 %t.89 0)
+          (assert %t.90)
+          (public_input "Scalar<BLS12-381>" %t.91)
           (impact 1 48)
           (impact 1 80 1 1 0)
-          (impact 1 12 1 8 %t.101)
-          (add %t.102 %t.101 1)
-          (constrain_bits %t.102 64)
-          (copy %tmp.216 %t.102)
+          (impact 1 12 1 8 %t.91)
+          (add %t.92 %t.91 1)
+          (constrain_bits %t.92 64)
+          (copy %tmp.201 %t.92)
           (impact 1 16 1 1 1 0)
-          (impact 1 17 1 1 8 %tmp.216)
+          (impact 1 17 1 1 8 %tmp.201)
           (impact 1 145))))
     )
 
@@ -59571,14 +63069,14 @@ groups than for single tests.
     '(
       "import CompactStandardLibrary;"
       "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
-      "export circuit d1(bv: Bytes<1>): Boolean {"
+      "export circuit d1(bv: Bytes<3>): Boolean {"
       "  forceProof();"
-      "  return deserialize<Boolean, 1>(bv);"
+      "  return deserialize<Boolean, 3>(bv);"
       "}"
       "struct S { a: Boolean, b: Uint<16>, c: Boolean, d: Uint<8>, e: Boolean};"
-      "export circuit d2(bv: Bytes<6>): S {"
+      "export circuit d2(bv: Bytes<8>): S {"
       "  forceProof();"
-      "  return deserialize<S, 6>(bv);"
+      "  return deserialize<S, 8>(bv);"
       "}"
       )
     (output-file "compiler/testdir/zkir/d1.zkir"
@@ -59593,16 +63091,18 @@ groups than for single tests.
         "    \"Scalar<BLS12-381>\""
         "  ],"
         "  \"instructions\": ["
-        "    { \"op\": \"constrain_bits\", \"val\": \"%bv.0\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%bv.0\", \"bits\": 24 },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.1\", \"%ignore.2\"], \"val\": \"%bv.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.3\", \"%t.4\"], \"val\": \"%quo.1\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.5\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.6\", \"a\": \"%t.5\", \"b\": \"0x01\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.6\"] }"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.1\", \"len\": 3, \"inputs\": [\"%bv.0\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.2\", \"bytes\": \"%bytes.1\", \"start\": 0, \"len\": 2 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%version.3\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"constrain_eq\", \"a\": \"%version.3\", \"b\": \"0x00\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.4\", \"bytes\": \"%bytes.1\", \"start\": 2, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.5\"], \"bytes\": \"%part.4\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.5\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.5\"] }"
         "  ]"
         "}"))
     (output-file "compiler/testdir/zkir/d2.zkir"
@@ -59621,38 +63121,28 @@ groups than for single tests.
         "    \"Scalar<BLS12-381>\""
         "  ],"
         "  \"instructions\": ["
-        "    { \"op\": \"constrain_bits\", \"val\": \"%bv.0\", \"bits\": 48 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%bv.0\", \"bits\": 64 },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"0x07\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x91\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.1\", \"%ignore.2\"], \"val\": \"%bv.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.3\", \"%t.4\"], \"val\": \"%quo.1\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.5\", \"val\": \"%t.4\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.6\", \"a\": \"%t.5\", \"b\": \"0x01\" },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.7\", \"%ignore.8\"], \"val\": \"%bv.0\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.9\", \"%t.10\"], \"val\": \"%quo.7\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.11\", \"%ignore.12\"], \"val\": \"%bv.0\", \"bits\": 16 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.13\", \"%t.14\"], \"val\": \"%quo.11\", \"bits\": 8 },"
-        "    { \"op\": \"reconstitute_field\", \"output\": \"%t.15\", \"divisor\": \"%t.14\", \"modulus\": \"%t.10\", \"bits\": 8 },"
-        "    { \"op\": \"copy\", \"output\": \"%t.16\", \"val\": \"%t.15\" },"
-        "    { \"op\": \"constrain_bits\", \"val\": \"%t.16\", \"bits\": 16 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.17\", \"%ignore.18\"], \"val\": \"%bv.0\", \"bits\": 24 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.19\", \"%t.20\"], \"val\": \"%quo.17\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.20\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.21\", \"val\": \"%t.20\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.22\", \"a\": \"%t.21\", \"b\": \"0x01\" },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.23\", \"%ignore.24\"], \"val\": \"%bv.0\", \"bits\": 32 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.25\", \"%t.26\"], \"val\": \"%quo.23\", \"bits\": 8 },"
-        "    { \"op\": \"copy\", \"output\": \"%t.27\", \"val\": \"%t.26\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.28\", \"val\": \"%t.27\" },"
-        "    { \"op\": \"constrain_bits\", \"val\": \"%t.28\", \"bits\": 8 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.29\", \"%ignore.30\"], \"val\": \"%bv.0\", \"bits\": 40 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.31\", \"%t.32\"], \"val\": \"%quo.29\", \"bits\": 8 },"
-        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.32\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.33\", \"val\": \"%t.32\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.34\", \"a\": \"%t.33\", \"b\": \"0x01\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.6\", \"%t.16\", \"%t.22\", \"%t.28\", \"%t.34\"] }"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.1\", \"len\": 8, \"inputs\": [\"%bv.0\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.2\", \"bytes\": \"%bytes.1\", \"start\": 0, \"len\": 2 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%version.3\"], \"bytes\": \"%part.2\" },"
+        "    { \"op\": \"constrain_eq\", \"a\": \"%version.3\", \"b\": \"0x00\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.4\", \"bytes\": \"%bytes.1\", \"start\": 2, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.5\"], \"bytes\": \"%part.4\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.5\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.6\", \"bytes\": \"%bytes.1\", \"start\": 3, \"len\": 2 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.7\"], \"bytes\": \"%part.6\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.8\", \"bytes\": \"%bytes.1\", \"start\": 5, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.9\"], \"bytes\": \"%part.8\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.9\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.10\", \"bytes\": \"%bytes.1\", \"start\": 6, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.11\"], \"bytes\": \"%part.10\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.12\", \"bytes\": \"%bytes.1\", \"start\": 7, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.13\"], \"bytes\": \"%part.12\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.13\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.5\", \"%t.7\", \"%t.9\", \"%t.11\", \"%t.13\"] }"
         "  ]"
         "}"))
     )
@@ -60039,8 +63529,8 @@ groups than for single tests.
     '(
       "import CompactStandardLibrary;"
       "export ledger flag: Boolean;"
-      "export circuit go(output: Bytes<1>): Boolean {"
-      "  return flag || deserialize<Boolean, 1>(output);"
+      "export circuit go(output: Bytes<3>): Boolean {"
+      "  return flag || deserialize<Boolean, 3>(output);"
       "}"
       )
     (output-file "compiler/testdir/zkir/go.zkir"
@@ -60055,28 +63545,235 @@ groups than for single tests.
         "    \"Scalar<BLS12-381>\""
         "  ],"
         "  \"instructions\": ["
-        "    { \"op\": \"constrain_bits\", \"val\": \"%output.0\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%output.0\", \"bits\": 24 },"
         "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.1\", \"guard\": null },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
         "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0c\", \"0x01\", \"0x01\", \"%t.1\"] },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%quo.2\", \"%ignore.3\"], \"val\": \"%output.0\", \"bits\": 0 },"
-        "    { \"op\": \"div_mod_power_of_two\", \"outputs\": [\"%ignore.4\", \"%t.5\"], \"val\": \"%quo.2\", \"bits\": 8 },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t.6\", \"bit\": \"%t.1\", \"a\": \"0x00\", \"b\": \"%t.5\" },"
-        "    { \"op\": \"less_than\", \"output\": \"%t1.7\", \"a\": \"%t.6\", \"b\": \"0x02\", \"bits\": 8 },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t2.8\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t1.7\" },"
-        "    { \"op\": \"assert\", \"cond\": \"%t2.8\" },"
-        "    { \"op\": \"copy\", \"output\": \"%t.9\", \"val\": \"%t.6\" },"
-        "    { \"op\": \"test_eq\", \"output\": \"%t.10\", \"a\": \"%t.9\", \"b\": \"0x01\" },"
-        "    { \"op\": \"cond_select\", \"output\": \"%t.11\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t.10\" },"
-        "    { \"op\": \"output\", \"vals\": [\"%t.11\"] }"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.2\", \"bit\": \"%t.1\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%inp.3\", \"bit\": \"%t.2\", \"a\": \"%output.0\", \"b\": \"0x00\" },"
+        "    { \"op\": \"bytes_from_natives\", \"output\": \"%bytes.4\", \"len\": 3, \"inputs\": [\"%inp.3\"] },"
+        "    { \"op\": \"slice\", \"output\": \"%part.5\", \"bytes\": \"%bytes.4\", \"start\": 0, \"len\": 2 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%version.6\"], \"bytes\": \"%part.5\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%version.7\", \"bit\": \"%t.2\", \"a\": \"%version.6\", \"b\": \"0x00\" },"
+        "    { \"op\": \"constrain_eq\", \"a\": \"%version.7\", \"b\": \"0x00\" },"
+        "    { \"op\": \"slice\", \"output\": \"%part.8\", \"bytes\": \"%bytes.4\", \"start\": 2, \"len\": 1 },"
+        "    { \"op\": \"bytes_into_natives\", \"outputs\": [\"%t.9\"], \"bytes\": \"%part.8\" },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%t.9\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.10\", \"bit\": \"%t.1\", \"a\": \"0x01\", \"b\": \"%t.9\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.10\"] }"
+        "  ]"
+        "}"))
+    )
+
+  ; The reference to the ledger field cap after the block is not captured by the
+  ; block's cap: the cap is read from the ledger, not compared with 4000000000.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger cap: Uint<64>;"
+      "export ledger total: Uint<64>;"
+      ""
+      "constructor() { cap = 1000; }"
+      ""
+      "export circuit deposit(amount: Uint<32>, vip: Boolean): [] {"
+      "  const amt = disclose(amount);"
+      "  if (disclose(vip)) {"
+      "    const cap = 4000000000;"
+      "    if (amt == 0) return;"
+      "  }"
+      "  assert(amt <= cap, \"above the ledger cap\");"
+      "  total = amt as Uint<64>;"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/deposit.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%amount.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%vip.1\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%amount.0\", \"bits\": 32 },"
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%vip.1\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.2\", \"bit\": \"%vip.1\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.3\", \"a\": \"%amount.0\", \"b\": \"0x00\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.4\", \"bit\": \"%t.3\", \"a\": \"0x00\", \"b\": \"%vip.1\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.5\", \"guard\": \"%t.4\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.4\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.4\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.4\", \"inputs\": [\"0x0c\", \"0x01\", \"0x08\", \"%t.5\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.6\", \"bit\": \"%t.4\", \"a\": \"%t.5\", \"b\": \"0x00\" },"
+        "    { \"op\": \"less_than\", \"output\": \"%t.7\", \"a\": \"%t.6\", \"b\": \"%amount.0\", \"bits\": 64 },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.8\", \"bit\": \"%t.7\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.9\", \"bit\": \"%t.4\", \"a\": \"%t.8\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.9\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.4\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.4\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x08\", \"%amount.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.4\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.10\", \"guard\": \"%t.2\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x0c\", \"0x01\", \"0x08\", \"%t.10\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.11\", \"bit\": \"%vip.1\", \"a\": \"0x00\", \"b\": \"%t.10\" },"
+        "    { \"op\": \"less_than\", \"output\": \"%t.12\", \"a\": \"%t.11\", \"b\": \"%amount.0\", \"bits\": 64 },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.13\", \"bit\": \"%t.12\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.14\", \"bit\": \"%vip.1\", \"a\": \"0x01\", \"b\": \"%t.13\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.14\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x08\", \"%amount.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    )
+
+  ; Likewise for an outer const: 42 (0x2a) is written, not 12.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger out: Uint<64>;"
+      ""
+      "export circuit shadowed(early: Boolean): [] {"
+      "  const answer = 42;"
+      "  {"
+      "    const answer = 12;"
+      "    assert(answer != 42, \"shadowing did not work!\");"
+      "    if (disclose(early)) return;"
+      "  }"
+      "  out = answer;"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/shadowed.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%early.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%early.0\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.1\", \"bit\": \"%early.0\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.1\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.1\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x08\", \"0x2a\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.1\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    )
+
+  ; Likewise when the block binds the name after the early return: compiles and writes 1.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger out: Uint<8>;"
+      ""
+      "export circuit outer(x: Uint<8>): [] {"
+      "  const y = 1;"
+      "  {"
+      "    if (disclose(x) == 0) return;"
+      "    const y = 2;"
+      "  }"
+      "  out = y;"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/outer.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%x.0\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%x.0\", \"bits\": 8 },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.1\", \"a\": \"%x.0\", \"b\": \"0x00\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.2\", \"bit\": \"%t.1\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.2\", \"inputs\": [\"0x91\"] }"
+        "  ]"
+        "}"))
+    )
+
+  ; A renamed local (the block's cap) appears in ZKIR under its source name, not as a gensym.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger cap: Uint<64>;"
+      "export ledger out: Field;"
+      ""
+      "circuit square(k: Field): Field { return k * k + 1; }"
+      ""
+      "export circuit named(vip: Boolean, amt: Uint<32>, w: Field): [] {"
+      "  if (disclose(vip)) {"
+      "    const cap = square(disclose(w));"
+      "    if (disclose(amt) == 0) return;"
+      "    out = cap * cap;"
+      "  }"
+      "  assert(disclose(amt) <= cap, \"above the ledger cap\");"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/named.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%vip.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%amt.1\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%w.2\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_to_boolean\", \"val\": \"%vip.0\" },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%amt.1\", \"bits\": 32 },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.3\", \"bit\": \"%vip.0\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"mul\", \"output\": \"%t.4\", \"a\": \"%w.2\", \"b\": \"%w.2\" },"
+        "    { \"op\": \"add\", \"output\": \"%cap.5\", \"a\": \"%t.4\", \"b\": \"0x01\" },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.6\", \"a\": \"%amt.1\", \"b\": \"0x00\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.7\", \"bit\": \"%t.6\", \"a\": \"0x00\", \"b\": \"%vip.0\" },"
+        "    { \"op\": \"mul\", \"output\": \"%tmp.8\", \"a\": \"%cap.5\", \"b\": \"%cap.5\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.7\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x01\", \"0x01\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.7\", \"inputs\": [\"0x11\", \"0x01\", \"0x01\", \"-0x02\", \"%tmp.8\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.7\", \"inputs\": [\"0x91\"] },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.9\", \"guard\": \"%t.7\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.7\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.7\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.7\", \"inputs\": [\"0x0c\", \"0x01\", \"0x08\", \"%t.9\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.10\", \"bit\": \"%t.7\", \"a\": \"%t.9\", \"b\": \"0x00\" },"
+        "    { \"op\": \"less_than\", \"output\": \"%t.11\", \"a\": \"%t.10\", \"b\": \"%amt.1\", \"bits\": 64 },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.12\", \"bit\": \"%t.11\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.13\", \"bit\": \"%t.7\", \"a\": \"%t.12\", \"b\": \"0x01\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.13\" },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.14\", \"guard\": \"%t.3\" },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.3\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.3\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"%t.3\", \"inputs\": [\"0x0c\", \"0x01\", \"0x08\", \"%t.14\"] },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.15\", \"bit\": \"%vip.0\", \"a\": \"0x00\", \"b\": \"%t.14\" },"
+        "    { \"op\": \"less_than\", \"output\": \"%t.16\", \"a\": \"%t.15\", \"b\": \"%amt.1\", \"bits\": 64 },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.17\", \"bit\": \"%t.16\", \"a\": \"0x00\", \"b\": \"0x01\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.18\", \"bit\": \"%vip.0\", \"a\": \"0x01\", \"b\": \"%t.17\" },"
+        "    { \"op\": \"assert\", \"cond\": \"%t.18\" }"
         "  ]"
         "}"))
     )
   )
 
 (parameterize ([no-communications-commitment #t])
-(run-tests print-zkir-v3
+(run-tests print-zkir
   (test
     '(
       "ledger forceProof: Boolean;"
@@ -60105,6 +63802,23 @@ groups than for single tests.
 
 ; tests of code snippets in compact-reference
 (run-tests print-typescript
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger S: NumberedSet<Bytes<32>>;"
+      "export circuit enqueue(id: Bytes<32>): [] {"
+      "  S.insert(disclose(id));"
+      "}"
+      "export circuit positionOf(id: Bytes<32>): Uint<64> {"
+      "  return S.lookup(disclose(id));"
+      "}"
+      "export circuit nextPosition(): Uint<64> {"
+      "  return S;"
+      "}"
+      )
+    (succeeds)
+    )
+
   ; change: " --> ' for message of assert
   (test
     '(
@@ -60648,22 +64362,22 @@ groups than for single tests.
       "}"
       ""
       "export circuit initNestedCounter(b: Boolean, n: Field): [] {"
-      "  fld.lookup(b).insert(disclose(n), default<Counter>);"
+      "  fld.lookup(disclose(b)).insert(disclose(n), default<Counter>);"
       "}"
       ""
       "export circuit incrementNestedCounter1(b: Boolean, n: Field, k: Uint<16>): [] {"
-      "  fld.lookup(b).lookup(n).increment(disclose(k));"
+      "  fld.lookup(disclose(b)).lookup(disclose(n)).increment(disclose(k));"
       "}"
       ""
       "export circuit incrementNestedCounter2(b: Boolean, n: Field, k: Uint<16>): [] {"
-      "  fld.lookup(b).lookup(n) += disclose(k);"
+      "  fld.lookup(disclose(b)).lookup(disclose(n)) += disclose(k);"
       "}"
       "export circuit readNestedCounter1(b: Boolean, n: Field): Uint<64> {"
-      "  return fld.lookup(b).lookup(n).read();"
+      "  return fld.lookup(disclose(b)).lookup(disclose(n)).read();"
       "}"
       ""
       "export circuit readNestedCounter2(b: Boolean, n: Field): Uint<64> {"
-      "  return fld.lookup(b).lookup(n);"
+      "  return fld.lookup(disclose(b)).lookup(disclose(n));"
       "}"
       )
     (succeeds)
@@ -61356,6 +65070,107 @@ groups than for single tests.
         "});"
         )))
 
+
+
+  ; The ledger cap applies on every path; a block-local cap does not capture it.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger cap: Uint<64>;"
+      "export ledger total: Uint<64>;"
+      "constructor() { cap = 1000; }"
+      "export circuit deposit(amount: Uint<32>, vip: Boolean): [] {"
+      "  const amt = disclose(amount);"
+      "  if (disclose(vip)) {"
+      "    const cap = 4000000000;"
+      "    if (amt == 0) return;"
+      "  }"
+      "  assert(amt <= cap, \"above the ledger cap\");"
+      "  total = amt as Uint<64>;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('the ledger cap applies on every path', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.deposit(Ctxt, 0n, true)).result).toEqual([]);"
+        "  expect((await C.circuits.deposit(Ctxt, 500n, true)).result).toEqual([]);"
+        "  await expect(C.circuits.deposit(Ctxt, 5000n, false)).rejects.toThrow('failed assert: above the ledger cap');"
+        "  await expect(C.circuits.deposit(Ctxt, 5000n, true)).rejects.toThrow('failed assert: above the ledger cap');"
+        "});"
+        ))
+    )
+
+  ; Shadowing and nesting with early returns, in circuits and in an anonymous circuit.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit shadow(early: Boolean): Uint<64> {"
+      "  const answer = 42;"
+      "  {"
+      "    const answer = 12;"
+      "    assert(answer != 42, \"shadowing did not work!\");"
+      "    if (disclose(early)) return 0;"
+      "  }"
+      "  return answer;"
+      "}"
+      "export circuit before(x: Uint<8>): Uint<8> {"
+      "  const y = 1;"
+      "  {"
+      "    if (disclose(x) == 0) return 0;"
+      "    const y = 2;"
+      "  }"
+      "  return y;"
+      "}"
+      "export circuit nested(a: Boolean, b: Boolean, x: Boolean, y: Boolean): Uint<8> {"
+      "  if (a) {"
+      "    const k = 10;"
+      "    if (b) { const k = 20; if (x) return k; }"
+      "    if (y) return k;"
+      "  }"
+      "  return 30;"
+      "}"
+      "export circuit widen(v: Vector<3, Uint<8>>, b: Boolean): Vector<3, Uint<16>> {"
+      "  const k = 300 as Uint<16>;"
+      "  return map((e: Uint<8>) => { if (b) { const k = 5; if (e == 0) return k; } return k; }, v);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('references after a block see the bindings in scope there', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.shadow(Ctxt, false)).result).toEqual(42n);"
+        "  expect((await C.circuits.shadow(Ctxt, true)).result).toEqual(0n);"
+        "  expect((await C.circuits.before(Ctxt, 0n)).result).toEqual(0n);"
+        "  expect((await C.circuits.before(Ctxt, 1n)).result).toEqual(1n);"
+        "  expect((await C.circuits.nested(Ctxt, true, true, true, false)).result).toEqual(20n);"
+        "  expect((await C.circuits.nested(Ctxt, true, true, false, true)).result).toEqual(10n);"
+        "  expect((await C.circuits.nested(Ctxt, true, false, false, false)).result).toEqual(30n);"
+        "  expect((await C.circuits.widen(Ctxt, [0n, 4n, 9n], true)).result).toEqual([5n, 300n, 300n]);"
+        "  expect((await C.circuits.widen(Ctxt, [0n, 4n, 9n], false)).result).toEqual([300n, 300n, 300n]);"
+        "});"
+        ))
+    )
+
+  ; A ledger write through an anonymous circuit with an early return (checked against the ZKIR).
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger out: Vector<3, Uint<16>>;"
+      "export circuit impure(v: Vector<3, Uint<8>>, b: Boolean): [] {"
+      "  const lim = 300 as Uint<16>;"
+      "  out = map((e: Uint<8>) => { if (disclose(b)) { const lim = 2; if (disclose(e) == 0) return lim; } return lim; }, v);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('the outer lim is written where the block falls through', async () => {"
+        "  const [C, Ctxt0] = await startContract(contractCode, {}, 0);"
+        "  const Ctxt1 = (await C.circuits.impure(Ctxt0, [0n, 1n, 2n], true)).context;"
+        "  expect(contractCode.ledger(Ctxt1.callContext.currentQueryContext.state).out).toEqual([2n, 300n, 300n]);"
+        "});"
+        ))
+    )
   )
 
 (run-tests save-manifest
@@ -61387,7 +65202,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"foo\","
@@ -61452,7 +65267,7 @@ groups than for single tests.
          ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
          ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
          ,(format "  \"language-version\": \"~a\"," language-version-string)
-         ,(format "  \"runtime-version\": \"~a\"," runtime-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
          "  \"circuits\": ["
          "    {"
          "      \"name\": \"hello\","
@@ -61739,7 +65554,7 @@ groups than for single tests.
                  (safe-cast (tfield (field-native)) (tunsigned 1) 1))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -61831,7 +65646,7 @@ groups than for single tests.
                  (safe-cast (tfield (field-native)) (tunsigned 1) 1))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -61932,7 +65747,7 @@ groups than for single tests.
                    (safe-cast (tunsigned 64) (tunsigned 2) 2)))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -62053,7 +65868,7 @@ groups than for single tests.
                      2)))))))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -64330,6 +68145,8 @@ groups than for single tests.
         ))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -64398,7 +68215,77 @@ groups than for single tests.
         "  expect(typeof(C.circuits)).toEqual('object');"
         "});"
         ))
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "struct Foo {"
+      "  bar: Bytes<32>;"
+      "  baz: Boolean;"
+      "  rats: Vector<1, ShieldedCoinInfo>;"
+      "  mice: Uint<16>;"
+      "}"
+      ""
+      "ledger field0: Counter;"
+      "ledger field1: Boolean;"
+      "ledger field2: Set<Field>;"
+      "ledger field3: Map<Field, Foo>;"
+      "ledger field4: List<Foo>;"
+      "ledger field5: MerkleTree<10, Foo>;"
+      "ledger field6: HistoricMerkleTree<10, Field>;"
+      "ledger field7: ShieldedCoinInfo;"
+      "ledger field8: Set<ShieldedCoinInfo>;"
+      "ledger field9: Map<Field, ShieldedCoinInfo>;"
+      "ledger field10: List<ShieldedCoinInfo>;"
+      ""
+      "export circuit foo(x0: Field, y0: Foo, ci0: ShieldedCoinInfo): Boolean {"
+      "  const x = disclose(x0); const y = disclose(y0); const ci = disclose(ci0);"
+      "  field0.resetToDefault();"
+      "  field0.increment(5);"
+      "  field0.decrement(2);"
+      "  assert(field0.lessThan(4), 'oops 1');"
+      "  field1.write(true);"
+      "  const q = field1.read();"
+      "  field2.resetToDefault();"
+      "  assert(field2.isEmpty(), 'oops 2a');"
+      "  assert(field2.size() == 0, 'oops 2b');"
+      "  assert(!field2.member(x), 'oops 2c');"
+      "  field2.insert(x);"
+      "  field2.insert(x + 1);"
+      "  field2.insert(x + 2);"
+      "  field2.insert(x + 1);"
+      "  assert(field2.size() == 3, 'oops 2d');"
+      "  field2.remove(x + 1);"
+      "  assert(field2.size() == 2, 'oops 2e');"
+      "  assert(!field2.isEmpty(), 'oops 2f');"
+      "  assert(field2.member(x), 'oops 2g');"
+      "  assert(!field2.member(x + 1), 'oops 2h');"
+      "  assert(field2.member(x + 2), 'oops 2i');"
+      "  field3.resetToDefault();"
+      "  field3.insert(x, y);"
+      "  field4.resetToDefault();"
+      "  field5.resetToDefault();"
+      "  field6.resetToDefault();"
+      "  field7.write(ci);"
+      "  field8.resetToDefault();"
+      "  field8.insert(ci);"
+      "  field9.resetToDefault();"
+      "  field9.insert(x, ci);"
+      "  field10.resetToDefault();"
+      "  field10.pushFront(ci);"
+      "  return q;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect(typeof(C.circuits)).toEqual('object');"
+        "});"
+        ))
+    )])
 
   #|
   (test ;;FIXME uncomment composable contract
@@ -64565,9 +68452,15 @@ groups than for single tests.
         "});"
         )))
 
+  (target-case
+  [ledger-9
   (test
     "test-center/compact/unshielded-tokens.compact"
-    (stage-javascript "test-center/ts/unshielded-tokens.ts"))
+    (stage-javascript "test-center/ts/unshielded-tokens.ts"))]
+  [ledger-10
+  (test
+    "test-center/compact/ledger-10/unshielded-tokens.compact"
+    (stage-javascript "test-center/ts/ledger-10/unshielded-tokens.ts"))])
 
   (test
     "test-center/compact/threading.compact"
@@ -64576,6 +68469,16 @@ groups than for single tests.
   (test
     "test-center/compact/threading.compact"
     (stage-javascript "test-center/ts/threading-hacky.ts"))
+
+  (target-case
+  [ledger-9
+  (test
+    "test-center/compact/numbered-set.compact"
+    (stage-javascript "test-center/ts/numbered-set.ts"))]
+  [ledger-10
+  (test
+    "test-center/compact/ledger-10/numbered-set.compact"
+    (stage-javascript "test-center/ts/ledger-10/numbered-set.ts"))])
 
   (test
     "test-center/composable/Recursion/Single/Self.compact"
@@ -64647,7 +68550,7 @@ groups than for single tests.
     "examples/tiny.compact"
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Maybe<T> = { is_some: boolean; value: T };"
         ""
@@ -64700,8 +68603,8 @@ groups than for single tests.
     ; lines to avoid hard-coding a specific runtime version string into the test
     (output-file "compiler/testdir/contract/index.js"
       `(
-        "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
-         ,(format "__compactRuntime.checkRuntimeVersion('~a');" runtime-version-string)
+        "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
+         ,(format "__compactRuntime.checkRuntimeVersion('~a');" (target-runtime-version (current-target)))
         ""
         "const _descriptor_0 = __compactRuntime.CompactTypeField;"
         ""
@@ -64723,6 +68626,18 @@ groups than for single tests.
         "  }"
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_0.toValue(value_0.value));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 33;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    _descriptor_0.serializeRaw(value_0.value, buffer_0, offset_0 + 1);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_0.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    return { is_some: val_0, value: val_1 };"
         "  }"
         "}"
         ""
@@ -64746,6 +68661,20 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_1.toValue(value_0.left).concat(_descriptor_1.toValue(value_0.right)));"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 65;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    _descriptor_1.serializeRaw(value_0.left, buffer_0, offset_0 + 1);"
+        "    _descriptor_1.serializeRaw(value_0.right, buffer_0, offset_0 + 33);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_1.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    const val_2 = _descriptor_1.deserializeRaw(buffer_0, offset_0 + 33);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
+        "  }"
         "}"
         ""
         "const _descriptor_7 = new _Either_0();"
@@ -64764,6 +68693,16 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_1.toValue(value_0.bytes);"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_1.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_1.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
         "const _descriptor_9 = new _ContractAddress_0();"
@@ -64779,6 +68718,16 @@ groups than for single tests.
         "  }"
         "  toValue(value_0) {"
         "    return _descriptor_1.toValue(value_0.bytes);"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_1.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_1.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
         "  }"
         "}"
         ""
@@ -64798,6 +68747,20 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_9.toValue(value_0.left).concat(_descriptor_10.toValue(value_0.right)));"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 65;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    _descriptor_9.serializeRaw(value_0.left, buffer_0, offset_0 + 1);"
+        "    _descriptor_10.serializeRaw(value_0.right, buffer_0, offset_0 + 33);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_9.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    const val_2 = _descriptor_10.deserializeRaw(buffer_0, offset_0 + 33);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
+        "  }"
         "}"
         ""
         "const _descriptor_11 = new _Either_1();"
@@ -64814,6 +68777,18 @@ groups than for single tests.
         "  }"
         "  toValue(value_0) {"
         "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_11.toValue(value_0.value));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 66;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    _descriptor_11.serializeRaw(value_0.value, buffer_0, offset_0 + 1);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_11.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    return { is_some: val_0, value: val_1 };"
         "  }"
         "}"
         ""
@@ -65266,14 +69241,18 @@ groups than for single tests.
         ""
         "//# sourceMappingURL=index.js.map"))
     (output-file "compiler/testdir/contract/index.js.map"
-      '(
+      `(
         "{"
         "  \"version\": 3,"
         "  \"file\": \"index.js\","
         "  \"sourceRoot\": \"../src/\","
-        "  \"sources\": [\"examples/tiny.compact\", \"compiler/standard-library.compact\"],"
+        "  \"sources\": [\"examples/tiny.compact\", \"compiler/ledger-9/standard-library.compact\"],"
         "  \"names\": [],"
-        "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\""
+        ;; for ledger 10 each partialProofData in index.js has an innerProofs line, which
+        ;; nothing maps to
+        ,(if (feature-ledger-10)
+             "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\""
+             "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\"")
         "}"))
     (stage-javascript "test-center/ts/tiny.ts")
   )
@@ -65318,6 +69297,8 @@ groups than for single tests.
         ))
     )
 
+  (target-case
+  [ledger-9
   (test
    "test-center/test-contracts/micro-dao.compact"
    (stage-javascript
@@ -65336,7 +69317,27 @@ groups than for single tests.
        "  expect(typeof(C.circuits)).toEqual('object');"
        "});"
        ))
-   )
+   )]
+  [ledger-10
+  (test
+   "test-center/test-contracts/ledger-10/micro-dao.compact"
+   (stage-javascript
+     '(
+       "const witnesses = {"
+       "                   local_secret_key(): any { return; },"
+       "                   local_state(): any { return; },"
+       "                   local_advance_state(): any { return; },"
+       "                   local_record_vote(vote: any): any { return; },"
+       "                   local_vote_cast(): any { return; },"
+       "                   local_path_of_cm(cm: any): any { return; }"
+       "                   };"
+       "test('check 1', async () => {"
+       "  const sk = new Uint8Array([108, 97, 114, 101, 115, 58, 116, 105, 110, 121, 58, 112, 107, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);"
+       "  const [C, Ctxt] = await startContract(contractCode, witnesses, 0, sk, {seed_dust: 2n, buy_in_dust: 2n});"
+       "  expect(typeof(C.circuits)).toEqual('object');"
+       "});"
+       ))
+   )])
 
   (test
    "test-center/test-contracts/bboard.compact"
@@ -65352,6 +69353,8 @@ groups than for single tests.
        ))
    )
 
+  (target-case
+  [ledger-9
   (test
    "test-center/test-contracts/coracle.compact"
    (stage-javascript
@@ -65370,7 +69373,27 @@ groups than for single tests.
        "  expect(typeof(C.circuits)).toEqual('object');"
        "});"
        ))
-   )
+   )]
+  [ledger-10
+  (test
+   "test-center/test-contracts/ledger-10/coracle.compact"
+   (stage-javascript
+     '(
+       "const witnesses = {"
+       "                   local_secret_key(): any { return; },"
+       "                   local_board(): any { return; },"
+       "                   local_set_board(board: any): any { return; },"
+       "                   fresh_nonce(): any { return; },"
+       "                   ownPublicKey(): any { return; },"
+       "                   createZswapInput(): any { return; },"
+       "                   createZswapOutput(): any { return; }"
+       "                  };"
+       "test('check 1', async () => {"
+       "  const [C, Ctxt] = await startContract(contractCode, witnesses, 0);"
+       "  expect(typeof(C.circuits)).toEqual('object');"
+       "});"
+       ))
+   )])
 
   (test ; just see if it succeeds
     "test-center/test-contracts/counter.compact"
@@ -65691,7 +69714,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Q<a> = { x: a[]; y: bigint };"
         ""
@@ -65756,7 +69779,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Q<a> = { x: a[]; y: bigint };"
         ""
@@ -65814,7 +69837,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -65878,7 +69901,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Maybe<T> = { is_some: boolean; value: T };"
         ""
@@ -66044,6 +70067,126 @@ groups than for single tests.
         ))
     )
 
+  (test ; persistentCommit of values whose types have anative components
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { a: Field, b: Field, c: JubjubScalar }"
+      "export ledger h: Bytes<32>;"
+      "export circuit point(x: JubjubPoint, rand: Bytes<32>): Bytes<32> {"
+      "  h = disclose(persistentCommit<JubjubPoint>(x, rand));"
+      "  return h;"
+      "}"
+      "export circuit scalar(x: JubjubScalar, rand: Bytes<32>): Bytes<32> {"
+      "  h = disclose(persistentCommit<JubjubScalar>(x, rand));"
+      "  return h;"
+      "}"
+      "export circuit record(x: S, rand: Bytes<32>): Bytes<32> {"
+      "  h = disclose(persistentCommit<S>(x, rand));"
+      "  return h;"
+      "}"
+      "export circuit secp(x: Secp256k1Scalar, rand: Bytes<32>): Bytes<32> {"
+      "  h = disclose(persistentCommit<Secp256k1Scalar>(x, rand));"
+      "  return h;"
+      "}"
+      "export circuit hashPoint(x: JubjubPoint): Bytes<32> {"
+      "  h = disclose(persistentHash<JubjubPoint>(x));"
+      "  return h;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('persistentCommit of anative values', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const r1 = new Uint8Array(32).fill(0xab);"
+        "  const r2 = new Uint8Array(32).fill(0xcd);"
+        "  const p = runtime.ecMulGenerator(7n);"
+        "  const c1 = (await C.circuits.point(Ctxt, p, r1)).result;"
+        "  expect(c1).toEqual(runtime.persistentCommit(runtime.CompactTypeJubjubPoint, p, r1));"
+        "  expect((await C.circuits.point(Ctxt, p, r1)).result).toEqual(c1);"
+        "  expect((await C.circuits.point(Ctxt, p, r2)).result).not.toEqual(c1);"
+        "  expect((await C.circuits.point(Ctxt, runtime.ecMulGenerator(8n), r1)).result).not.toEqual(c1);"
+        "  expect(c1).not.toEqual((await C.circuits.hashPoint(Ctxt, p)).result);"
+        "  expect((await C.circuits.scalar(Ctxt, 3n, r1)).result).not.toEqual((await C.circuits.scalar(Ctxt, 4n, r1)).result);"
+        "  expect((await C.circuits.record(Ctxt, { a: 1n, b: 2n, c: 3n }, r1)).result)"
+        "    .not.toEqual((await C.circuits.record(Ctxt, { a: 1n, b: 2n, c: 4n }, r1)).result);"
+        "  expect((await C.circuits.secp(Ctxt, 3n, r1)).result).not.toEqual((await C.circuits.secp(Ctxt, 4n, r1)).result);"
+        "});"
+        ))
+    )
+
+  (test ; transientHash, transientCommit and hashToCurve of values whose types have anative components
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { a: Field, b: Bytes<32>, c: JubjubScalar, d: Secp256k1Point }"
+      "export ledger f: Field;"
+      "export ledger pt: JubjubPoint;"
+      "export circuit hashPoint(x: JubjubPoint): Field {"
+      "  f = disclose(transientHash<JubjubPoint>(x));"
+      "  return f;"
+      "}"
+      "export circuit commitPoint(x: JubjubPoint, rand: Field): Field {"
+      "  f = disclose(transientCommit<JubjubPoint>(x, rand));"
+      "  return f;"
+      "}"
+      "export circuit curvePoint(x: JubjubPoint): JubjubPoint {"
+      "  pt = disclose(hashToCurve<JubjubPoint>(x));"
+      "  return pt;"
+      "}"
+      "export circuit hashScalar(x: JubjubScalar): Field {"
+      "  f = disclose(transientHash<JubjubScalar>(x));"
+      "  return f;"
+      "}"
+      "export circuit commitSecp(x: Secp256k1Scalar, rand: Field): Field {"
+      "  f = disclose(transientCommit<Secp256k1Scalar>(x, rand));"
+      "  return f;"
+      "}"
+      "export circuit hashRecord(x: S): Field {"
+      "  f = disclose(transientHash<S>(x));"
+      "  return f;"
+      "}"
+      "export circuit commitRecord(x: S, rand: Field): Field {"
+      "  f = disclose(transientCommit<S>(x, rand));"
+      "  return f;"
+      "}"
+      "export circuit curveRecord(x: S): JubjubPoint {"
+      "  pt = disclose(hashToCurve<S>(x));"
+      "  return pt;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('transient hashes of anative values', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const p = runtime.ecMulGenerator(7n);"
+        "  const q = runtime.ecMulGenerator(8n);"
+        "  // A value with bytes in both limbs of its encoding."
+        "  const s = 2n ** 255n + 0x123456789abcdefn;"
+        "  const d = runtime.secp256k1MulGenerator(7n);"
+        "  const rec = (c: bigint) => ({ a: 1n, b: new Uint8Array(32).fill(3), c, d });"
+        "  expect((await C.circuits.hashPoint(Ctxt, p)).result)"
+        "    .toEqual(runtime.transientHash(runtime.CompactTypeJubjubPoint, p));"
+        "  expect((await C.circuits.hashPoint(Ctxt, q)).result)"
+        "    .toEqual(runtime.transientHash(runtime.CompactTypeJubjubPoint, q));"
+        "  expect((await C.circuits.commitPoint(Ctxt, p, 5n)).result)"
+        "    .toEqual(runtime.transientCommit(runtime.CompactTypeJubjubPoint, p, 5n));"
+        "  expect((await C.circuits.commitPoint(Ctxt, p, 6n)).result)"
+        "    .toEqual(runtime.transientCommit(runtime.CompactTypeJubjubPoint, p, 6n));"
+        "  expect((await C.circuits.curvePoint(Ctxt, p)).result)"
+        "    .toEqual(runtime.hashToCurve(runtime.CompactTypeJubjubPoint, p));"
+        "  expect((await C.circuits.hashScalar(Ctxt, 3n)).result)"
+        "    .toEqual(runtime.transientHash(runtime.CompactTypeJubjubScalar, 3n));"
+        "  expect((await C.circuits.commitSecp(Ctxt, s, 5n)).result)"
+        "    .toEqual(runtime.transientCommit(runtime.CompactTypeSecp256k1Scalar, s, 5n));"
+        "  expect((await C.circuits.hashRecord(Ctxt, rec(3n))).result)"
+        "    .not.toEqual((await C.circuits.hashRecord(Ctxt, rec(4n))).result);"
+        "  expect((await C.circuits.commitRecord(Ctxt, rec(3n), 5n)).result)"
+        "    .not.toEqual((await C.circuits.commitRecord(Ctxt, rec(4n), 5n)).result);"
+        "  expect((await C.circuits.curveRecord(Ctxt, rec(3n))).result)"
+        "    .not.toEqual((await C.circuits.curveRecord(Ctxt, rec(4n))).result);"
+        "});"
+        ))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -66173,6 +70316,8 @@ groups than for single tests.
       )
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -66216,7 +70361,52 @@ groups than for single tests.
         "});"
         )
       )
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "enum LedgerState { setup, commit, reveal, final, }"
+      ""
+      "ledger organizer: Bytes<32>;"
+      "ledger state: LedgerState;"
+      "ledger topic: Maybe<Opaque<'string'>>;"
+      "ledger beneficiary: Maybe<ZswapCoinPublicKey>;"
+      "export ledger yes: Counter;"
+      "ledger no: Counter;"
+      "ledger round: Counter;"
+      "export ledger committedVotes: MerkleTree<10, Bytes<32>>;"
+      "export ledger eligibleVoters: HistoricMerkleTree<10, Bytes<32>>;"
+      "ledger committed: Set<Bytes<32>>;"
+      "ledger revealed: Set<Bytes<32>>;"
+      ""
+      "ledger pot: ShieldedCoinInfo;"
+      "export ledger potHasCoin: Boolean;"
+      ""
+      "constructor(organizerSecretKey: Bytes<32>) {"
+      "  organizer = publicKey(disclose(organizerSecretKey));"
+      "  state = LedgerState.setup;"
+      "}"
+      ""
+      "circuit publicKey(sk: Bytes<32>): Bytes<32> {"
+      "  return persistentHash<Vector<2, Bytes<32>>>([pad(32, 'lares:udao:pk:'), sk]);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('check 1', async () => {"
+        "  const sk = new Uint8Array([108, 97, 114, 101, 115, 58, 116, 105, 110, 121, 58, 112, 107, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0, sk);"
+        "  const L = contractCode.ledger(Ctxt.callContext.currentQueryContext.state);"
+        "  expect(L.yes).toEqual(0n);"
+        "  expect(L.potHasCoin).toEqual(false);"
+        "  expect(typeof(L.committedVotes.root())).toEqual('object');"
+        "  expect(typeof(L.eligibleVoters.history())).toEqual('object');"
+        "});"
+        )
+      )
+    )])
 
   (test
     '(
@@ -66630,7 +70820,7 @@ groups than for single tests.
         ))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -66727,19 +70917,19 @@ groups than for single tests.
       ""
       "export circuit init(b: Boolean, n: Uint<16>): [] {"
       "  field1.insert(disclose(b), default<Map<Uint<16>, List<Field>>>);"
-      "  field1.lookup(b).insert(disclose(n), default<List<Field>>);"
+      "  field1.lookup(disclose(b)).insert(disclose(n), default<List<Field>>);"
       "}"
       ""
       "export circuit reset(b: Boolean, n: Uint<16>): [] {"
-      "  field1.lookup(b).lookup(n).resetToDefault();"
+      "  field1.lookup(disclose(b)).lookup(disclose(n)).resetToDefault();"
       "}"
       ""
       "export circuit put(b: Boolean, n: Uint<16>, q: Field): [] {"
-      "  field1.lookup(b).lookup(n).pushFront(disclose(q));"
+      "  field1.lookup(disclose(b)).lookup(disclose(n)).pushFront(disclose(q));"
       "}"
       ""
       "export circuit get(b: Boolean, n: Uint<16>): Field {"
-      "  return field1.lookup(b).lookup(n).head().value;"
+      "  return field1.lookup(disclose(b)).lookup(disclose(n)).head().value;"
       "}"
       )
     (stage-javascript
@@ -66894,7 +71084,7 @@ groups than for single tests.
       "}"
       ""
       "export circuit put(b: Boolean, n: Uint<16>, q: Field): [] {"
-      "  field1.lookup(b).insert(disclose(n), disclose(q));"
+      "  field1.lookup(disclose(b)).insert(disclose(n), disclose(q));"
       "}"
       ""
       "export circuit get(b: Boolean, n: Uint<16>): Field {"
@@ -66936,7 +71126,7 @@ groups than for single tests.
         ))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -67016,17 +71206,17 @@ groups than for single tests.
       "// ADT values are not first-class objects, so when accessing a nested"
       "// ADT, the entire indirection chain must be used"
       "export circuit incr_nested_counter(b: Boolean, k: Uint<16>): [] {"
-      "  field1.lookup(b).increment(disclose(k));"
+      "  field1.lookup(disclose(b)).increment(disclose(k));"
       "}"
       ""
       "// when the last lookup is a read of a regular type one can include the read explicitly:"
       "export circuit read_nested_counter1(b: Boolean): Uint<64> {"
-      "  return field1.lookup(b).read();"
+      "  return field1.lookup(disclose(b)).read();"
       "}"
       ""
       "// ... or leave it off, in which case the read is implicit:"
       "export circuit read_nested_counter2(b: Boolean): Uint<64> {"
-      "  return field1.lookup(b);"
+      "  return field1.lookup(disclose(b));"
       "}"
       )
     (stage-javascript
@@ -67056,7 +71246,7 @@ groups than for single tests.
       "}"
       ""
       "export circuit insert_nested_map(n1: Field, n2: Field, n3: Field): [] {"
-      "  field2.lookup(n1).insert(disclose(n2), disclose(n3));"
+      "  field2.lookup(disclose(n1)).insert(disclose(n2), disclose(n3));"
       "}"
       ""
       "export circuit lookup_nested_map(n1: Field, n2: Field): Field {"
@@ -67087,19 +71277,19 @@ groups than for single tests.
       "}"
       ""
       "export circuit init_nested_counter(b: Boolean, n: Field): [] {"
-      "  fld.lookup(b).insert(disclose(n), default<Counter>);"
+      "  fld.lookup(disclose(b)).insert(disclose(n), default<Counter>);"
       "}"
       ""
       "export circuit increment_nested_counter(b: Boolean, n: Field, k: Uint<16>): [] {"
-      "  fld.lookup(b).lookup(n).increment(disclose(k));"
+      "  fld.lookup(disclose(b)).lookup(disclose(n)).increment(disclose(k));"
       "}"
       ""
       "export circuit read_nested_counter1(b: Boolean, n: Field): Uint<64> {"
-      "  return fld.lookup(b).lookup(n).read();"
+      "  return fld.lookup(disclose(b)).lookup(disclose(n)).read();"
       "}"
       ""
       "export circuit read_nested_counter2(b: Boolean, n: Field): Uint<64> {"
-      "  return fld.lookup(b).lookup(n);"
+      "  return fld.lookup(disclose(b)).lookup(disclose(n));"
       "}"
       )
     (stage-javascript
@@ -67174,6 +71364,80 @@ groups than for single tests.
         "  var sum: bigint = 3n;"
         "  for(const n of L.list) { sum = sum + n; }"
         "  expect(sum).toEqual(26n);"
+        "});"
+        ))
+    )
+
+  (test ; popFront on the empty list leaves it empty and usable
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger list: List<Uint<64>>;"
+      "export ledger lists: Map<Uint<8>, List<Uint<64>>>;"
+      ""
+      "export circuit popFront(): [] {"
+      "  list.popFront();"
+      "}"
+      ""
+      "export circuit pushFront(b: Uint<64>): [] {"
+      "  list.pushFront(disclose(b));"
+      "}"
+      ""
+      "export circuit length(): Uint<64> {"
+      "  return list.length();"
+      "}"
+      ""
+      "export circuit open(k: Uint<8>): [] {"
+      "  lists.insertDefault(disclose(k));"
+      "}"
+      ""
+      "export circuit popFrontAt(k: Uint<8>): [] {"
+      "  lists.lookup(disclose(k)).popFront();"
+      "}"
+      ""
+      "export circuit pushFrontAt(k: Uint<8>, b: Uint<64>): [] {"
+      "  lists.lookup(disclose(k)).pushFront(disclose(b));"
+      "}"
+      ""
+      "export circuit lengthAt(k: Uint<8>): Uint<64> {"
+      "  return lists.lookup(disclose(k)).length();"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('popFront on the empty list', async () => {"
+        "  let [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  let tmp;"
+        "  // the initial empty list"
+        "  tmp = await C.circuits.popFront(Ctxt);"
+        "  let L = contractCode.ledger(tmp.context.callContext.currentQueryContext.state);"
+        "  expect(L.list.isEmpty()).toEqual(true);"
+        "  expect(L.list.length()).toEqual(0n);"
+        "  expect(L.list.head().is_some).toEqual(false);"
+        "  expect([...L.list]).toEqual([]);"
+        "  tmp = await C.circuits.length(tmp.context);"
+        "  expect(tmp.result).toEqual(0n);"
+        "  // a list emptied by popFront"
+        "  tmp = await C.circuits.pushFront(tmp.context, 5n);"
+        "  tmp = await C.circuits.popFront(tmp.context);"
+        "  tmp = await C.circuits.popFront(tmp.context);"
+        "  tmp = await C.circuits.pushFront(tmp.context, 7n);"
+        "  tmp = await C.circuits.length(tmp.context);"
+        "  expect(tmp.result).toEqual(1n);"
+        "  L = contractCode.ledger(tmp.context.callContext.currentQueryContext.state);"
+        "  expect(L.list.head()).toEqual({is_some: true, value: 7n});"
+        "  tmp = await C.circuits.popFront(tmp.context);"
+        "  tmp = await C.circuits.length(tmp.context);"
+        "  expect(tmp.result).toEqual(0n);"
+        "  // a list stored as a Map value"
+        "  tmp = await C.circuits.open(tmp.context, 1n);"
+        "  tmp = await C.circuits.open(tmp.context, 2n);"
+        "  tmp = await C.circuits.popFrontAt(tmp.context, 1n);"
+        "  tmp = await C.circuits.pushFrontAt(tmp.context, 1n, 7n);"
+        "  tmp = await C.circuits.lengthAt(tmp.context, 1n);"
+        "  expect(tmp.result).toEqual(1n);"
+        "  tmp = await C.circuits.lengthAt(tmp.context, 2n);"
+        "  expect(tmp.result).toEqual(0n);"
         "});"
         ))
     )
@@ -67456,7 +71720,7 @@ groups than for single tests.
       "ledger fld: Map<Boolean, Map<Field, Counter>>;"
       ""
       "export circuit bogus(v: Field): [] {"
-      "  fld.lookup(true).lookup(v);"
+      "  fld.lookup(true).lookup(disclose(v));"
       "}"
       )
     (pass-returns print-typescript
@@ -67620,7 +71884,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type key_type = {  };"
         ""
@@ -68243,6 +72507,8 @@ groups than for single tests.
         ))
     )
 
+  (target-case
+  [ledger-9
   (test
     '(
       "import CompactStandardLibrary;"
@@ -68269,7 +72535,34 @@ groups than for single tests.
         "  })"
         "});"
         ))
-    )
+    )]
+  [ledger-10
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit foo(input: ShieldedCoinInfo, coin: ShieldedCoinInfo): [] {"
+      "  createZswapInput(input);"
+      "  createZswapOutput(coin, left<ZswapCoinPublicKey, ContractAddress>(ownPublicKey()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const input = { nonce: new Uint8Array([1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]), color: new Uint8Array([1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]), value: 57n };"
+        "  const coin = { nonce: new Uint8Array([1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]), color: new Uint8Array([1,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]), value: 73n };"
+        "  const encodedOwnPublicKey = runtime.encodeCoinPublicKey('0'.repeat(64))"
+        "  const expectedRecipient = { is_left: true, left: { bytes: encodedOwnPublicKey }, right: { bytes: new Uint8Array(32) } }"
+        "  const circuitResult = await C.circuits.foo(Ctxt, input, coin)"
+        "  expect(circuitResult.result).toEqual([]);"
+        "  expect(circuitResult.context.callContext.currentZswapLocalState).toEqual({"
+        "    coinPublicKey: { bytes: runtime.encodeCoinPublicKey('0'.repeat(64)) },"
+        "    outputs: [{ coinInfo: coin, recipient: expectedRecipient}],"
+        "    inputs: [input]"
+        "  })"
+        "});"
+        ))
+    )])
 
   (test
     '(
@@ -68321,7 +72614,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Commitment<A> = { value: bigint };"
         ""
@@ -69981,176 +74274,25 @@ groups than for single tests.
         ))
     )
 
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  receiveShielded(disclose(dust));"
-      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion succeeds for lists', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).resolves.toBeDefined();"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion fails informatively for lists when coin commitment does not exit in query context', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  receiveShielded(disclose(dust));"
-      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion succeeds for maps', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).resolves.toBeDefined();"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion fails informatively for maps when coin commitment does not exit in query context', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  receiveShielded(disclose(dust));"
-      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion succeeds for sets', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).resolves.toBeDefined();"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion fails informatively for sets when coin commitment does not exit in query context', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coin: QualifiedShieldedCoinInfo;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  receiveShielded(disclose(dust));"
-      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion succeeds for cells', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).resolves.toBeDefined();"
-        "});"
-        ))
-    )
-
-  (test
-    '(
-      "import CompactStandardLibrary;"
-      "export ledger coin: QualifiedShieldedCoinInfo;"
-      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
-      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
-      "}"
-      )
-    (stage-javascript
-      '(
-        "test('coin insertion fails informatively for cells when coin commitment does not exit in query context', async () => {"
-        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
-        "  await expect(C.circuits.receiveToken(ctxt, {"
-        "    nonce: new Uint8Array(32),"
-        "    color: new Uint8Array(32),"
-        "    value: 5n"
-        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
-        "});"
-        ))
+  ; A source map is JSON, so the pathnames in it must be written as JSON strings.  Only the
+  ; pathnames are checked because the mappings change with the generated code.
+  (test-group
+    ((create-file "inc\"q\\b\x1;.compact"
+       '(
+         "export circuit incStore(x: Field): [] { b = disclose(x) as Bytes<32>; }"
+         )))
+    ((create-file "main.compact"
+       '(
+         "export ledger b: Bytes<32>;"
+         "include 'inc\"q\\\\b\x1;';"
+         ))
+     (custom-check
+       (lambda (pass-name x)
+         (guard (c [else #f])
+           (let ([json (read-json-file "compiler/testdir/main/contract/index.js.map")])
+             (equal?
+               (cdr (assoc "sources" json))
+               '#("compiler/testdir/main.compact" "compiler/testdir/inc\"q\\b\x1;.compact")))))))
     )
 
   ; Field addition edge cases
@@ -75741,7 +79883,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Witnesses<PS> = {"
         "}"
@@ -75799,7 +79941,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -75860,7 +80002,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -75920,7 +80062,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U32 = bigint;"
         ""
@@ -75980,7 +80122,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type S = { x: T };"
         ""
@@ -76065,7 +80207,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type U16 = bigint;"
         ""
@@ -77214,7 +81356,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type UX = bigint;"
         ""
@@ -77305,22 +81447,22 @@ groups than for single tests.
       "}"
       ""
       "export circuit initNestedCounter(b: Boolean, n: Field): [] {"
-      "  fld.lookup(b).insert(disclose(n), default<Counter>);"
+      "  fld.lookup(disclose(b)).insert(disclose(n), default<Counter>);"
       "}"
       ""
       "export circuit incrementNestedCounter1(b: Boolean, n: Field, k: Uint<16>): [] {"
-      "  fld.lookup(b).lookup(n).increment(disclose(k));"
+      "  fld.lookup(disclose(b)).lookup(disclose(n)).increment(disclose(k));"
       "}"
       ""
       "export circuit incrementNestedCounter2(b: Boolean, n: Field, k: Uint<16>): [] {"
-      "  fld.lookup(b).lookup(n) += disclose(k);"
+      "  fld.lookup(disclose(b)).lookup(disclose(n)) += disclose(k);"
       "}"
       "export circuit readNestedCounter1(b: Boolean, n: Field): Uint<64> {"
-      "  return fld.lookup(b).lookup(n).read();"
+      "  return fld.lookup(disclose(b)).lookup(disclose(n)).read();"
       "}"
       ""
       "export circuit readNestedCounter2(b: Boolean, n: Field): Uint<64> {"
-      "  return fld.lookup(b).lookup(n);"
+      "  return fld.lookup(disclose(b)).lookup(disclose(n));"
       "}"
       )
     (stage-javascript
@@ -78014,6 +82156,208 @@ groups than for single tests.
         ))
     )
 
+  ;; GitHub issue #938
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct Nested { a: Uint<8>, b: JubjubScalar, c: Boolean }"
+      "ledger bytes32: Bytes<32>;"
+      "ledger bytes34: Bytes<34>;"
+      "ledger bytes36: Bytes<36>;"
+      "ledger scalar: JubjubScalar;"
+      "ledger nested: Nested;"
+      "export circuit testJtoB(s: JubjubScalar): Bytes<32> {"
+      "  const b = s as Bytes<32>;"
+      "  bytes32 = disclose(b);"
+      "  return bytes32;"
+      "}"
+      "export circuit testBtoJ(b: Bytes<32>): JubjubScalar {"
+      "  const s = b as JubjubScalar;"
+      "  scalar = disclose(s);"
+      "  return scalar;"
+      "}"
+      "export circuit testSerialize(s: JubjubScalar): Bytes<34> {"
+      "  const b = serialize<JubjubScalar, 34>(s);"
+      "  bytes34 = disclose(b);"
+      "  return bytes34;"
+      "}"
+      "export circuit testDeserialize(b: Bytes<34>): JubjubScalar {"
+      "  const s = deserialize<JubjubScalar, 34>(b);"
+      "  scalar = disclose(s);"
+      "  return scalar;"
+      "}"
+      "export circuit testSerializeNested(n: Nested): Bytes<36> {"
+      "  const b = serialize<Nested, 36>(n);"
+      "  bytes36 = disclose(b);"
+      "  return bytes36;"
+      "}"
+      "export circuit testDeserializeNested(b: Bytes<36>): Nested {"
+      "  const n = deserialize<Nested, 36>(b);"
+      "  nested = disclose(n);"
+      "  return nested;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('JubjubScalar casts to and from Bytes<32>, serialize, and deserialize', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        ,(format "  const R = ~dn;" (1+ (max-jubjub-scalar)))
+        ,(format "  const P = ~dn;" (1+ (max-field)))
+        "  function versioned(raw: Uint8Array): Uint8Array {"
+        "    return new Uint8Array([0, 0, ...raw]);"
+        "  }"
+        "  function le(n: bigint, len: number = 32): Uint8Array {"
+        "    const a = new Uint8Array(len);"
+        "    for (let i = 0; i < len; i++) { a[i] = Number(n & 0xffn); n >>= 8n; }"
+        "    return a;"
+        "  }"
+        "  // Scalar to bytes: 32-byte little-endian encoding, for both the cast and serialize."
+        "  for (const s of [0n, 1n, 1000n, R - 1n]) {"
+        "    expect((await C.circuits.testJtoB(Ctxt, s)).result).toEqual(le(s));"
+        "    expect((await C.circuits.testSerialize(Ctxt, s)).result).toEqual(versioned(le(s)));"
+        "  }"
+        "  // Bytes to scalar: little-endian integer reduced modulo R, never failing."
+        "  // P and 2^256 - 1 distinguish a single reduction modulo R from reducing modulo P first."
+        "  for (const n of [0n, 1n, R - 1n, R, R + 5n, P - 1n, P, (1n << 256n) - 1n]) {"
+        "    const expected = n % R;"
+        "    expect((await C.circuits.testBtoJ(Ctxt, le(n))).result).toEqual(expected);"
+        "    expect((await C.circuits.testDeserialize(Ctxt, versioned(le(n)))).result).toEqual(expected);"
+        "  }"
+        "  // Round trip."
+        "  for (const s of [0n, 12345n, R - 1n]) {"
+        "    const b = (await C.circuits.testSerialize(Ctxt, s)).result;"
+        "    expect((await C.circuits.testDeserialize(Ctxt, b)).result).toEqual(s);"
+        "  }"
+        "  // JubjubScalar inside a structure: 1 + 32 + 1 bytes, fields in declaration order."
+        "  const n = { a: 7n, b: R - 2n, c: true };"
+        "  const b = versioned(new Uint8Array([7, ...le(R - 2n), 1]));"
+        "  expect((await C.circuits.testSerializeNested(Ctxt, n)).result).toEqual(b);"
+        "  expect((await C.circuits.testDeserializeNested(Ctxt, b)).result).toEqual(n);"
+        "});"
+        ))
+    )
+
+  (test
+    `(
+      "import CompactStandardLibrary;"
+      "struct Nested { a: Uint<8>, b: JubjubScalar, c: Boolean }"
+      "export ledger scalar: JubjubScalar;"
+      "export ledger bytes32: Bytes<32>;"
+      "export ledger u8: Uint<8>;"
+      "export circuit selectBtoJ(b: Boolean, x: JubjubScalar, y: Bytes<32>): JubjubScalar {"
+      "  scalar = disclose(b ? x : y as JubjubScalar);"
+      "  return scalar;"
+      "}"
+      "export circuit selectJtoB(b: Boolean, x: JubjubScalar, y: Bytes<32>): Bytes<32> {"
+      "  bytes32 = disclose(b ? y : x as Bytes<32>);"
+      "  return bytes32;"
+      "}"
+      "export circuit ifBtoJ(b: Boolean, x: JubjubScalar, y: Bytes<32>): JubjubScalar {"
+      "  if (disclose(b)) {"
+      "    scalar = disclose(y as JubjubScalar);"
+      "  } else {"
+      "    scalar = disclose(x);"
+      "  }"
+      "  return scalar;"
+      "}"
+      "export circuit ifJtoB(b: Boolean, x: JubjubScalar, y: Bytes<32>): Bytes<32> {"
+      "  if (disclose(b)) {"
+      "    bytes32 = disclose(x as Bytes<32>);"
+      "  } else {"
+      "    bytes32 = disclose(y);"
+      "  }"
+      "  return bytes32;"
+      "}"
+      "export circuit deserializeA(b: Bytes<36>): Uint<8> {"
+      "  u8 = disclose(deserialize<Nested, 36>(b).a);"
+      "  return u8;"
+      "}"
+      "export circuit unusedCast(y: Bytes<32>): Uint<8> {"
+      "  const s = y as JubjubScalar;"
+      "  u8 = 3;"
+      "  return u8;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('JubjubScalar casts under a condition and unused JubjubScalar casts', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        ,(format "  const R = ~dn;" (1+ (max-jubjub-scalar)))
+        "  function versioned(raw: Uint8Array): Uint8Array {"
+        "    return new Uint8Array([0, 0, ...raw]);"
+        "  }"
+        "  function le(n: bigint, len: number = 32): Uint8Array {"
+        "    const a = new Uint8Array(len);"
+        "    for (let i = 0; i < len; i++) { a[i] = Number(n & 0xffn); n >>= 8n; }"
+        "    return a;"
+        "  }"
+        "  const x = R - 3n;"
+        "  const y = le(R + 5n);"
+        "  // Bytes to scalar, selected by a condition."
+        "  expect((await C.circuits.selectBtoJ(Ctxt, true, x, y)).result).toEqual(x);"
+        "  expect((await C.circuits.selectBtoJ(Ctxt, false, x, y)).result).toEqual(5n);"
+        "  expect((await C.circuits.ifBtoJ(Ctxt, true, x, y)).result).toEqual(5n);"
+        "  expect((await C.circuits.ifBtoJ(Ctxt, false, x, y)).result).toEqual(x);"
+        "  // Scalar to bytes, selected by a condition."
+        "  expect((await C.circuits.selectJtoB(Ctxt, true, x, y)).result).toEqual(y);"
+        "  expect((await C.circuits.selectJtoB(Ctxt, false, x, y)).result).toEqual(le(x));"
+        "  expect((await C.circuits.ifJtoB(Ctxt, true, x, y)).result).toEqual(le(x));"
+        "  expect((await C.circuits.ifJtoB(Ctxt, false, x, y)).result).toEqual(y);"
+        "  // The JubjubScalar casts below are dead after flattening."
+        "  const b = versioned(new Uint8Array([7, ...le((1n << 256n) - 1n), 1]));"
+        "  expect((await C.circuits.deserializeA(Ctxt, b)).result).toEqual(7n);"
+        "  expect((await C.circuits.unusedCast(Ctxt, y)).result).toEqual(3n);"
+        "});"
+        ))
+    )
+
+  (test
+    `(
+      "import CompactStandardLibrary;"
+      "enum E { a, b, c }"
+      "export ledger u8: Uint<8>;"
+      "export ledger point: JubjubPoint;"
+      "export circuit selectJtoU(b: Boolean, x: JubjubScalar): Uint<8> {"
+      "  u8 = disclose(b ? x as Uint<8> : 0);"
+      "  return u8;"
+      "}"
+      "export circuit ifJtoU(b: Boolean, x: JubjubScalar): Uint<8> {"
+      "  if (disclose(b)) {"
+      "    u8 = disclose(x as Uint<8>);"
+      "  } else {"
+      "    u8 = 0;"
+      "  }"
+      "  return u8;"
+      "}"
+      "export circuit booleanToJ(b: Boolean): JubjubPoint {"
+      "  point = disclose(ecMulGenerator(b as JubjubScalar));"
+      "  return point;"
+      "}"
+      "export circuit enumToJ(e: E): JubjubPoint {"
+      "  point = disclose(ecMulGenerator(e as JubjubScalar));"
+      "  return point;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('JubjubScalar to Uint casts under a condition and Boolean and enum to JubjubScalar casts', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  // JubjubScalar to Uint, selected by a condition."
+        "  expect((await C.circuits.selectJtoU(Ctxt, true, 200n)).result).toEqual(200n);"
+        "  expect((await C.circuits.selectJtoU(Ctxt, false, 300n)).result).toEqual(0n);"
+        "  await expect(C.circuits.selectJtoU(Ctxt, true, 300n)).rejects.toThrow(runtime.CompactError);"
+        "  expect((await C.circuits.ifJtoU(Ctxt, true, 200n)).result).toEqual(200n);"
+        "  expect((await C.circuits.ifJtoU(Ctxt, false, 300n)).result).toEqual(0n);"
+        "  await expect(C.circuits.ifJtoU(Ctxt, true, 300n)).rejects.toThrow(runtime.CompactError);"
+        "  // Boolean and enum values to JubjubScalar."
+        "  expect((await C.circuits.booleanToJ(Ctxt, false)).result).toEqual(runtime.ecMulGenerator(0n));"
+        "  expect((await C.circuits.booleanToJ(Ctxt, true)).result).toEqual(runtime.ecMulGenerator(1n));"
+        "  expect((await C.circuits.enumToJ(Ctxt, 0)).result).toEqual(runtime.ecMulGenerator(0n));"
+        "  expect((await C.circuits.enumToJ(Ctxt, 2)).result).toEqual(runtime.ecMulGenerator(2n));"
+        "});"
+        ))
+    )
+
   (test ; Arithmetic and comparisons involving JubjubScalar
     '(
       "import CompactStandardLibrary;"
@@ -78370,89 +82714,93 @@ groups than for single tests.
      ; TODO(201): awaiting implementation of load/init-time checks
      (stage-javascript C2 '())
     ))
+
   (test
     '(
       "import CompactStandardLibrary;"
       "struct Pair { a: Boolean, b: Uint<8> }"
       "enum Color { RED, GREEN, BLUE }"
-      "export circuit serialize_boolean(x: Boolean): Bytes<1> {"
-      "  return serialize<Boolean, 1>(x);"
+      "export circuit serialize_boolean(x: Boolean): Bytes<3> {"
+      "  return serialize<Boolean, 3>(x);"
       "}"
-      "export circuit serialize_field(x: Field): Bytes<32> {"
-      "  return serialize<Field, 32>(x);"
+      "export circuit serialize_field(x: Field): Bytes<34> {"
+      "  return serialize<Field, 34>(x);"
       "}"
-      "export circuit serialize_uint8(x: Uint<8>): Bytes<1> {"
-      "  return serialize<Uint<8>, 1>(x);"
+      "export circuit serialize_uint8(x: Uint<8>): Bytes<3> {"
+      "  return serialize<Uint<8>, 3>(x);"
       "}"
-      "export circuit serialize_uint64(x: Uint<64>): Bytes<8> {"
-      "  return serialize<Uint<64>, 8>(x);"
+      "export circuit serialize_uint64(x: Uint<64>): Bytes<10> {"
+      "  return serialize<Uint<64>, 10>(x);"
       "}"
-      "export circuit serialize_uint128(x: Uint<128>): Bytes<16> {"
-      "  return serialize<Uint<128>, 16>(x);"
+      "export circuit serialize_uint128(x: Uint<128>): Bytes<18> {"
+      "  return serialize<Uint<128>, 18>(x);"
       "}"
-      "export circuit serialize_bytes(x: Bytes<10>): Bytes<10> {"
-      "  return serialize<Bytes<10>, 10>(x);"
+      "export circuit serialize_bytes(x: Bytes<10>): Bytes<12> {"
+      "  return serialize<Bytes<10>, 12>(x);"
       "}"
-      "export circuit serialize_tuple(x: [Boolean, Field]): Bytes<33> {"
-      "  return serialize<[Boolean, Field], 33>(x);"
+      "export circuit serialize_tuple(x: [Boolean, Field]): Bytes<35> {"
+      "  return serialize<[Boolean, Field], 35>(x);"
       "}"
-      "export circuit serialize_uints(x: [Uint<8>, Uint<16>, Uint<32>]): Bytes<7> {"
-      "  return serialize<[Uint<8>, Uint<16>, Uint<32>], 7>(x);"
+      "export circuit serialize_uints(x: [Uint<8>, Uint<16>, Uint<32>]): Bytes<9> {"
+      "  return serialize<[Uint<8>, Uint<16>, Uint<32>], 9>(x);"
       "}"
-      "export circuit serialize_vector(x: Vector<4, Uint<8>>): Bytes<4> {"
-      "  return serialize<Vector<4, Uint<8>>, 4>(x);"
+      "export circuit serialize_vector(x: Vector<4, Uint<8>>): Bytes<6> {"
+      "  return serialize<Vector<4, Uint<8>>, 6>(x);"
       "}"
-      "export circuit serialize_struct (p: Pair): Bytes<2> {"
-      "  return serialize<Pair, 2>(p);"
+      "export circuit serialize_struct (p: Pair): Bytes<4> {"
+      "  return serialize<Pair, 4>(p);"
       "}"
-      "export circuit serialize_enum (c: Color): Bytes<1> {"
-      "  return serialize<Color, 1>(c);"
+      "export circuit serialize_enum (c: Color): Bytes<3> {"
+      "  return serialize<Color, 3>(c);"
       "}"
-      "export circuit serialize_nested(x: Vector<2, [Boolean, Uint<8>]>): Bytes<4> {"
-      "  return serialize<Vector<2, [Boolean, Uint<8>]>, 4>(x);"
+      "export circuit serialize_nested(x: Vector<2, [Boolean, Uint<8>]>): Bytes<6> {"
+      "  return serialize<Vector<2, [Boolean, Uint<8>]>, 6>(x);"
       "}"
-      "export circuit deserialize_boolean(x: Bytes<1>): Boolean {"
-      "  return deserialize<Boolean, 1>(x);"
+      "export circuit deserialize_boolean(x: Bytes<3>): Boolean {"
+      "  return deserialize<Boolean, 3>(x);"
       "}"
-      "export circuit deserialize_field(x: Bytes<32>): Field {"
-      "  return deserialize<Field, 32>(x);"
+      "export circuit deserialize_field(x: Bytes<34>): Field {"
+      "  return deserialize<Field, 34>(x);"
       "}"
-      "export circuit deserialize_uint8(x: Bytes<1>): Uint<8> {"
-      "  return deserialize<Uint<8>, 1>(x);"
+      "export circuit deserialize_uint8(x: Bytes<3>): Uint<8> {"
+      "  return deserialize<Uint<8>, 3>(x);"
       "}"
-      "export circuit deserialize_uint64(x: Bytes<8>): Uint<64> {"
-      "  return deserialize<Uint<64>, 8>(x);"
+      "export circuit deserialize_uint64(x: Bytes<10>): Uint<64> {"
+      "  return deserialize<Uint<64>, 10>(x);"
       "}"
-      "export circuit deserialize_uint128(x: Bytes<16>): Uint<128> {"
-      "  return deserialize<Uint<128>, 16>(x);"
+      "export circuit deserialize_uint128(x: Bytes<18>): Uint<128> {"
+      "  return deserialize<Uint<128>, 18>(x);"
       "}"
-      "export circuit deserialize_bytes(x: Bytes<10>): Bytes<10> {"
-      "  return deserialize<Bytes<10>, 10>(x);"
+      "export circuit deserialize_bytes(x: Bytes<12>): Bytes<10> {"
+      "  return deserialize<Bytes<10>, 12>(x);"
       "}"
-      "export circuit deserialize_tuple(x: Bytes<33>): [Boolean, Field] {"
-      "  return deserialize<[Boolean, Field], 33>(x);"
+      "export circuit deserialize_tuple(x: Bytes<35>): [Boolean, Field] {"
+      "  return deserialize<[Boolean, Field], 35>(x);"
       "}"
-      "export circuit deserialize_uints(x: Bytes<7>): [Uint<8>, Uint<16>, Uint<32>] {"
-      "  return deserialize<[Uint<8>, Uint<16>, Uint<32>], 7>(x);"
+      "export circuit deserialize_uints(x: Bytes<9>): [Uint<8>, Uint<16>, Uint<32>] {"
+      "  return deserialize<[Uint<8>, Uint<16>, Uint<32>], 9>(x);"
       "}"
-      "export circuit deserialize_vector(x: Bytes<4>): Vector<4, Uint<8>> {"
-      "  return deserialize<Vector<4, Uint<8>>, 4>(x);"
+      "export circuit deserialize_vector(x: Bytes<6>): Vector<4, Uint<8>> {"
+      "  return deserialize<Vector<4, Uint<8>>, 6>(x);"
       "}"
-      "export circuit deserialize_struct(p: Bytes<2>): Pair {"
-      "  return deserialize<Pair, 2>(p);"
+      "export circuit deserialize_struct(p: Bytes<4>): Pair {"
+      "  return deserialize<Pair, 4>(p);"
       "}"
-      "export circuit deserialize_enum(c: Bytes<1>): Color {"
-      "  return deserialize<Color, 1>(c);"
+      "export circuit deserialize_enum(c: Bytes<3>): Color {"
+      "  return deserialize<Color, 3>(c);"
       "}"
-      "export circuit deserialize_nested(x: Bytes<4>): Vector<2, [Boolean, Uint<8>]> {"
-      "  return deserialize<Vector<2, [Boolean, Uint<8>]>, 4>(x);"
+      "export circuit deserialize_nested(x: Bytes<6>): Vector<2, [Boolean, Uint<8>]> {"
+      "  return deserialize<Vector<2, [Boolean, Uint<8>]>, 6>(x);"
       "}"
       )
     (stage-javascript
       '(
         "test('check 1', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
-        "  expect((await C.circuits.serialize_vector(Ctxt, [0x31n, 0x43n, 0x7fn, 0xffn])).result).toEqual(new Uint8Array([0x31, 0x43, 0x7f, 0xff]));"
+        "  function versioned(raw: Uint8Array): Uint8Array {"
+        "    return new Uint8Array([0, 0, ...raw]);"
+        "  }"
+        "  expect((await C.circuits.serialize_vector(Ctxt, [0x31n, 0x43n, 0x7fn, 0xffn])).result).toEqual(versioned(new Uint8Array([0x31, 0x43, 0x7f, 0xff])));"
         "  });"
         ))
     )
@@ -78469,142 +82817,74 @@ groups than for single tests.
       )
     (returns
       (program
-        (kernel-declaration (%kernel.299 () (Kernel)))
+        (kernel-declaration (%kernel.0 () (Kernel)))
         (public-ledger-declaration ())
-        (circuit %ping.300 () (ty () ()) (= 1 () (emit 1 9 0)) ())
-        (circuit %note.301 ((argument
-                              (%tag.0 %tag.1)
-                              (ty ((abytes 32))
-                                  ((tunsigned 255)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655))))
-                            (argument
-                              (%data.2 %data.3 %data.4 %data.5 %data.6 %data.7
-                                %data.8 %data.9 %data.10)
-                              (ty ((abytes 256))
-                                  ((tunsigned 18446744073709551615)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)
-                                    (tunsigned
-                                      452312848583266388373324160190187140051835877600158453279131187530910662655)))))
+        (circuit %ping.1 () (ty () ()) (= 1 () (emit 1 9 0)) ())
+        (circuit %note.2 ((argument
+                            (%tag.3 %tag.4)
+                            (ty ((abytes 32))
+                                ((tunsigned 255)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655))))
+                          (argument
+                            (%data.5 %data.6 %data.7 %data.8 %data.9 %data.10
+                              %data.11 %data.12 %data.13)
+                            (ty ((abytes 256))
+                                ((tunsigned 18446744073709551615)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                  (tunsigned
+                                    452312848583266388373324160190187140051835877600158453279131187530910662655)))))
              (ty () ())
-          (= 1 (%t.237) (bytes->vector %tag.0))
-          (= 1 (%t.268 %t.269 %t.270 %t.271 %t.272 %t.273 %t.274 %t.275
-                %t.276 %t.277 %t.278 %t.279 %t.280 %t.281 %t.282 %t.283
-                %t.284 %t.285 %t.286 %t.287 %t.288 %t.289 %t.290 %t.291
-                %t.292 %t.293 %t.294 %t.295 %t.296 %t.297 %t.298)
-             (bytes->vector %tag.1))
-          (= 1 (%t.12 %t.13 %t.14 %t.15 %t.16 %t.17 %t.18 %t.19)
-             (bytes->vector %data.2))
-          (= 1 (%t.21 %t.22 %t.23 %t.24 %t.25 %t.26 %t.27 %t.28 %t.29 %t.30
-                %t.31 %t.32 %t.33 %t.34 %t.35 %t.36 %t.37 %t.38 %t.39 %t.40
-                %t.41 %t.42 %t.43 %t.44 %t.45 %t.46 %t.47 %t.48 %t.49 %t.50
-                %t.11)
-             (bytes->vector %data.3))
-          (= 1 (%t.52 %t.53 %t.54 %t.55 %t.56 %t.57 %t.58 %t.59 %t.60 %t.61
-                %t.62 %t.63 %t.64 %t.65 %t.66 %t.67 %t.68 %t.69 %t.70 %t.71
-                %t.72 %t.73 %t.74 %t.75 %t.76 %t.77 %t.78 %t.79 %t.80 %t.81
-                %t.20)
-             (bytes->vector %data.4))
-          (= 1 (%t.83 %t.84 %t.85 %t.86 %t.87 %t.88 %t.89 %t.90 %t.91 %t.92
-                %t.93 %t.94 %t.95 %t.96 %t.97 %t.98 %t.99 %t.100 %t.101
-                %t.102 %t.103 %t.104 %t.105 %t.106 %t.107 %t.108 %t.109
-                %t.110 %t.111 %t.112 %t.51)
-             (bytes->vector %data.5))
-          (= 1 (%t.114 %t.115 %t.116 %t.117 %t.118 %t.119 %t.120 %t.121
-                %t.122 %t.123 %t.124 %t.125 %t.126 %t.127 %t.128 %t.129
-                %t.130 %t.131 %t.132 %t.133 %t.134 %t.135 %t.136 %t.137
-                %t.138 %t.139 %t.140 %t.141 %t.142 %t.143 %t.82)
-             (bytes->vector %data.6))
-          (= 1 (%t.145 %t.146 %t.147 %t.148 %t.149 %t.150 %t.151 %t.152
-                %t.153 %t.154 %t.155 %t.156 %t.157 %t.158 %t.159 %t.160
-                %t.161 %t.162 %t.163 %t.164 %t.165 %t.166 %t.167 %t.168
-                %t.169 %t.170 %t.171 %t.172 %t.173 %t.174 %t.113)
-             (bytes->vector %data.7))
-          (= 1 (%t.176 %t.177 %t.178 %t.179 %t.180 %t.181 %t.182 %t.183
-                %t.184 %t.185 %t.186 %t.187 %t.188 %t.189 %t.190 %t.191
-                %t.192 %t.193 %t.194 %t.195 %t.196 %t.197 %t.198 %t.199
-                %t.200 %t.201 %t.202 %t.203 %t.204 %t.205 %t.144)
-             (bytes->vector %data.8))
-          (= 1 (%t.207 %t.208 %t.209 %t.210 %t.211 %t.212 %t.213 %t.214
-                %t.215 %t.216 %t.217 %t.218 %t.219 %t.220 %t.221 %t.222
-                %t.223 %t.224 %t.225 %t.226 %t.227 %t.228 %t.229 %t.230
-                %t.231 %t.232 %t.233 %t.234 %t.235 %t.236 %t.175)
-             (bytes->vector %data.9))
-          (= 1 (%t.238 %t.239 %t.240 %t.241 %t.242 %t.243 %t.244 %t.245
-                %t.246 %t.247 %t.248 %t.249 %t.250 %t.251 %t.252 %t.253
-                %t.254 %t.255 %t.256 %t.257 %t.258 %t.259 %t.260 %t.261
-                %t.262 %t.263 %t.264 %t.265 %t.266 %t.267 %t.206)
-             (bytes->vector %data.10))
-          (= 1 %t.302
-             (vector->bytes %t.11 %t.12 %t.13 %t.14 %t.15 %t.16 %t.17
-               %t.18 %t.19))
-          (= 1 %t.303
-             (vector->bytes %t.20 %t.21 %t.22 %t.23 %t.24 %t.25 %t.26
-              %t.27 %t.28 %t.29 %t.30 %t.31 %t.32 %t.33 %t.34 %t.35 %t.36
-              %t.37 %t.38 %t.39 %t.40 %t.41 %t.42 %t.43 %t.44 %t.45 %t.46
-              %t.47 %t.48 %t.49 %t.50))
-          (= 1 %t.304
-             (vector->bytes %t.51 %t.52 %t.53 %t.54 %t.55 %t.56 %t.57
-              %t.58 %t.59 %t.60 %t.61 %t.62 %t.63 %t.64 %t.65 %t.66 %t.67
-              %t.68 %t.69 %t.70 %t.71 %t.72 %t.73 %t.74 %t.75 %t.76 %t.77
-              %t.78 %t.79 %t.80 %t.81))
-          (= 1 %t.305
-             (vector->bytes %t.82 %t.83 %t.84 %t.85 %t.86 %t.87 %t.88
-              %t.89 %t.90 %t.91 %t.92 %t.93 %t.94 %t.95 %t.96 %t.97 %t.98
-              %t.99 %t.100 %t.101 %t.102 %t.103 %t.104 %t.105 %t.106
-              %t.107 %t.108 %t.109 %t.110 %t.111 %t.112))
-          (= 1 %t.306
-             (vector->bytes %t.113 %t.114 %t.115 %t.116 %t.117 %t.118
-              %t.119 %t.120 %t.121 %t.122 %t.123 %t.124 %t.125 %t.126
-              %t.127 %t.128 %t.129 %t.130 %t.131 %t.132 %t.133 %t.134
-              %t.135 %t.136 %t.137 %t.138 %t.139 %t.140 %t.141 %t.142
-              %t.143))
-          (= 1 %t.307
-             (vector->bytes %t.144 %t.145 %t.146 %t.147 %t.148 %t.149
-              %t.150 %t.151 %t.152 %t.153 %t.154 %t.155 %t.156 %t.157
-              %t.158 %t.159 %t.160 %t.161 %t.162 %t.163 %t.164 %t.165
-              %t.166 %t.167 %t.168 %t.169 %t.170 %t.171 %t.172 %t.173
-              %t.174))
-          (= 1 %t.308
-             (vector->bytes %t.175 %t.176 %t.177 %t.178 %t.179 %t.180
-              %t.181 %t.182 %t.183 %t.184 %t.185 %t.186 %t.187 %t.188
-              %t.189 %t.190 %t.191 %t.192 %t.193 %t.194 %t.195 %t.196
-              %t.197 %t.198 %t.199 %t.200 %t.201 %t.202 %t.203 %t.204
-              %t.205))
-          (= 1 %t.309
-             (vector->bytes %t.206 %t.207 %t.208 %t.209 %t.210 %t.211
-              %t.212 %t.213 %t.214 %t.215 %t.216 %t.217 %t.218 %t.219
-              %t.220 %t.221 %t.222 %t.223 %t.224 %t.225 %t.226 %t.227
-              %t.228 %t.229 %t.230 %t.231 %t.232 %t.233 %t.234 %t.235
-              %t.236))
-          (= 1 %t.310
-             (vector->bytes %t.237 %t.238 %t.239 %t.240 %t.241 %t.242
-              %t.243 %t.244 %t.245 %t.246 %t.247 %t.248 %t.249 %t.250
-              %t.251 %t.252 %t.253 %t.254 %t.255 %t.256 %t.257 %t.258
-              %t.259 %t.260 %t.261 %t.262 %t.263 %t.264 %t.265 %t.266
-              %t.267))
-          (= 1 %t.311
-             (vector->bytes %t.268 %t.269 %t.270 %t.271 %t.272 %t.273
-              %t.274 %t.275 %t.276 %t.277 %t.278 %t.279 %t.280 %t.281
-              %t.282 %t.283 %t.284 %t.285 %t.286 %t.287 %t.288 %t.289
-              %t.290 %t.291 %t.292 %t.293 %t.294 %t.295 %t.296 %t.297
-              %t.298))
+          (= 1 (%t.14 %t.15 %t.16 %t.17 %t.18 %t.19 %t.20 %t.21 %t.22
+                 %t.23)
+             (serialize #f 288 (ty ((abytes 32) (abytes 256))
+                                   ((tunsigned 255)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                     (tunsigned 18446744073709551615)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)
+                                     (tunsigned
+                                       452312848583266388373324160190187140051835877600158453279131187530910662655)))
+               %tag.3
+               %tag.4
+               %data.5
+               %data.6
+               %data.7
+               %data.8
+               %data.9
+               %data.10
+               %data.11
+               %data.12
+               %data.13))
           (= 1 ()
-             (emit 1 10 288 %t.302 %t.303 %t.304 %t.305 %t.306 %t.307
-               %t.308 %t.309 %t.310 %t.311))
+             (emit 1 10 288 %t.14 %t.15 %t.16 %t.17 %t.18 %t.19 %t.20
+               %t.21 %t.22 %t.23))
           ())))
     )
 
@@ -78629,11 +82909,18 @@ groups than for single tests.
         (circuit %foo.2 ()
              (ty () ())
           (= 1 (%t.3 %t.4) (call %bar.1))
-          (= 1 () (emit 1 0 32 %t.3 %t.4))
+          (= 1 (%t.5 %t.6)
+             (serialize #f 32 (ty ((abytes 32))
+                                  ((tunsigned 255)
+                                    (tunsigned
+                                      452312848583266388373324160190187140051835877600158453279131187530910662655)))
+               %t.3
+               %t.4))
+          (= 1 () (emit 1 0 32 %t.5 %t.6))
           ())))
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type S = { F: bigint };"
         ""
@@ -78677,34 +82964,74 @@ groups than for single tests.
     ; lines to avoid hard-coding a specific runtime version string into the test
     (output-file "compiler/testdir/contract/index.js"
       `(
-        "import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
-         ,(format "__compactRuntime.checkRuntimeVersion('~a');" runtime-version-string)
+        "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
+         ,(format "__compactRuntime.checkRuntimeVersion('~a');" (target-runtime-version (current-target)))
         ""
         "const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);"
         ""
-        "const _descriptor_1 = new __compactRuntime.CompactTypeUnsignedInteger(18446744073709551615n, 8);"
-        ""
-        "const _descriptor_2 = __compactRuntime.CompactTypeBoolean;"
-        ""
-        "class _Either_0 {"
+        "class _ShieldedSpend_0 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_0.alignment().concat(_descriptor_0.alignment()));"
+        "    return _descriptor_0.alignment();"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_left: _descriptor_2.fromValue(value_0),"
+        "      nullifier: _descriptor_0.fromValue(value_0)"
+        "    }"
+        "  }"
+        "  toValue(value_0) {"
+        "    return _descriptor_0.toValue(value_0.nullifier);"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.nullifier, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { nullifier: val_0 };"
+        "  }"
+        "}"
+        ""
+        "const _descriptor_1 = new _ShieldedSpend_0();"
+        ""
+        "const _descriptor_2 = new __compactRuntime.CompactTypeUnsignedInteger(18446744073709551615n, 8);"
+        ""
+        "const _descriptor_3 = __compactRuntime.CompactTypeBoolean;"
+        ""
+        "class _Either_0 {"
+        "  alignment() {"
+        "    return _descriptor_3.alignment().concat(_descriptor_0.alignment().concat(_descriptor_0.alignment()));"
+        "  }"
+        "  fromValue(value_0) {"
+        "    return {"
+        "      is_left: _descriptor_3.fromValue(value_0),"
         "      left: _descriptor_0.fromValue(value_0),"
         "      right: _descriptor_0.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_left).concat(_descriptor_0.toValue(value_0.left).concat(_descriptor_0.toValue(value_0.right)));"
+        "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_0.toValue(value_0.left).concat(_descriptor_0.toValue(value_0.right)));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 65;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    _descriptor_0.serializeRaw(value_0.left, buffer_0, offset_0 + 1);"
+        "    _descriptor_0.serializeRaw(value_0.right, buffer_0, offset_0 + 33);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_0.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    const val_2 = _descriptor_0.deserializeRaw(buffer_0, offset_0 + 33);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
         "  }"
         "}"
         ""
-        "const _descriptor_3 = new _Either_0();"
+        "const _descriptor_4 = new _Either_0();"
         ""
-        "const _descriptor_4 = new __compactRuntime.CompactTypeUnsignedInteger(340282366920938463463374607431768211455n, 16);"
+        "const _descriptor_5 = new __compactRuntime.CompactTypeUnsignedInteger(340282366920938463463374607431768211455n, 16);"
         ""
         "class _ContractAddress_0 {"
         "  alignment() {"
@@ -78718,9 +83045,19 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_0.toValue(value_0.bytes);"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
-        "const _descriptor_5 = new _ContractAddress_0();"
+        "const _descriptor_6 = new _ContractAddress_0();"
         ""
         "class _UserAddress_0 {"
         "  alignment() {"
@@ -78734,48 +83071,84 @@ groups than for single tests.
         "  toValue(value_0) {"
         "    return _descriptor_0.toValue(value_0.bytes);"
         "  }"
+        "  get rawSerializedSize() {"
+        "    return 32;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_0.serializeRaw(value_0.bytes, buffer_0, offset_0);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_0.deserializeRaw(buffer_0, offset_0);"
+        "    return { bytes: val_0 };"
+        "  }"
         "}"
         ""
-        "const _descriptor_6 = new _UserAddress_0();"
+        "const _descriptor_7 = new _UserAddress_0();"
         ""
         "class _Either_1 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_5.alignment().concat(_descriptor_6.alignment()));"
+        "    return _descriptor_3.alignment().concat(_descriptor_6.alignment().concat(_descriptor_7.alignment()));"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_left: _descriptor_2.fromValue(value_0),"
-        "      left: _descriptor_5.fromValue(value_0),"
-        "      right: _descriptor_6.fromValue(value_0)"
+        "      is_left: _descriptor_3.fromValue(value_0),"
+        "      left: _descriptor_6.fromValue(value_0),"
+        "      right: _descriptor_7.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_left).concat(_descriptor_5.toValue(value_0.left).concat(_descriptor_6.toValue(value_0.right)));"
+        "    return _descriptor_3.toValue(value_0.is_left).concat(_descriptor_6.toValue(value_0.left).concat(_descriptor_7.toValue(value_0.right)));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 65;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_left, buffer_0, offset_0);"
+        "    _descriptor_6.serializeRaw(value_0.left, buffer_0, offset_0 + 1);"
+        "    _descriptor_7.serializeRaw(value_0.right, buffer_0, offset_0 + 33);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_6.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    const val_2 = _descriptor_7.deserializeRaw(buffer_0, offset_0 + 33);"
+        "    return { is_left: val_0, left: val_1, right: val_2 };"
         "  }"
         "}"
         ""
-        "const _descriptor_7 = new _Either_1();"
+        "const _descriptor_8 = new _Either_1();"
         ""
         "class _Maybe_0 {"
         "  alignment() {"
-        "    return _descriptor_2.alignment().concat(_descriptor_7.alignment());"
+        "    return _descriptor_3.alignment().concat(_descriptor_8.alignment());"
         "  }"
         "  fromValue(value_0) {"
         "    return {"
-        "      is_some: _descriptor_2.fromValue(value_0),"
-        "      value: _descriptor_7.fromValue(value_0)"
+        "      is_some: _descriptor_3.fromValue(value_0),"
+        "      value: _descriptor_8.fromValue(value_0)"
         "    }"
         "  }"
         "  toValue(value_0) {"
-        "    return _descriptor_2.toValue(value_0.is_some).concat(_descriptor_7.toValue(value_0.value));"
+        "    return _descriptor_3.toValue(value_0.is_some).concat(_descriptor_8.toValue(value_0.value));"
+        "  }"
+        "  get rawSerializedSize() {"
+        "    return 66;"
+        "  }"
+        "  serializeRaw(value_0, buffer_0, offset_0) {"
+        "    _descriptor_3.serializeRaw(value_0.is_some, buffer_0, offset_0);"
+        "    _descriptor_8.serializeRaw(value_0.value, buffer_0, offset_0 + 1);"
+        "  }"
+        "  deserializeRaw(buffer_0, offset_0) {"
+        "    const val_0 = _descriptor_3.deserializeRaw(buffer_0, offset_0);"
+        "    const val_1 = _descriptor_8.deserializeRaw(buffer_0, offset_0 + 1);"
+        "    return { is_some: val_0, value: val_1 };"
         "  }"
         "}"
         ""
-        "const _descriptor_8 = new _Maybe_0();"
+        "const _descriptor_9 = new _Maybe_0();"
         ""
-        "const _descriptor_9 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);"
+        "const _descriptor_10 = new __compactRuntime.CompactTypeUnsignedInteger(255n, 1);"
         ""
-        "const _descriptor_10 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);"
+        "const _descriptor_11 = new __compactRuntime.CompactTypeUnsignedInteger(4294967295n, 4);"
         ""
         "export class Contract {"
         "  witnesses;"
@@ -78878,12 +83251,13 @@ groups than for single tests.
         "                                             ["
         "                                              { push: { storage: false,"
         "                                                        value: __compactRuntime.StateValue.newArray()"
-        "                                                                 .arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_10.toValue(1n),"
-        "                                                                                                                  alignment: _descriptor_10.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_9.toValue(0n),"
-        "                                                                                                                                                                                                            alignment: _descriptor_9.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_0.toValue({ nullifier:"
-        "                                                                                                                                                                                                                                                                                                                                      this._bar_0(context,"
-        "                                                                                                                                                                                                                                                                                                                                                  partialProofData) }.nullifier),"
-        "                                                                                                                                                                                                                                                                                                     alignment: _descriptor_0.alignment() }))"
+        "                                                                 .arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_11.toValue(1n),"
+        "                                                                                                                  alignment: _descriptor_11.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_10.toValue(0n),"
+        "                                                                                                                                                                                                            alignment: _descriptor_10.alignment() })).arrayPush(__compactRuntime.StateValue.newCell({ value: _descriptor_0.toValue(__compactRuntime.serializeRaw(_descriptor_1,"
+        "                                                                                                                                                                                                                                                                                                                                                                 { nullifier:"
+        "                                                                                                                                                                                                                                                                                                                                                                     this._bar_0(context,"
+        "                                                                                                                                                                                                                                                                                                                                                                                 partialProofData) })),"
+        "                                                                                                                                                                                                                                                                                                      alignment: _descriptor_0.alignment() }))"
         "                                                                 .encode() } },"
         "                                              'log']);"
         "  }"
@@ -79053,31 +83427,34 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
-      "export circuit deserialize_ShieldedSpend (x: Bytes<32>) : ShieldedSpend {"
-      "  return deserialize<ShieldedSpend, 32>(x);"
+      "export circuit deserialize_ShieldedSpend (x: Bytes<34>) : ShieldedSpend {"
+      "  return deserialize<ShieldedSpend, 34>(x);"
       "}"
-      "export circuit serialize_ShieldedSpend (x: ShieldedSpend) : Bytes<32> {"
-      "  return serialize<ShieldedSpend, 32>(x);"
+      "export circuit serialize_ShieldedSpend (x: ShieldedSpend) : Bytes<34> {"
+      "  return serialize<ShieldedSpend, 34>(x);"
       "}"
       "export circuit roundtrip_ShieldedSpend(orig: ShieldedSpend): Boolean {"
-      "  const bytes = serialize<ShieldedSpend, 32>(orig);"
-      "  const restored = deserialize<ShieldedSpend, 32>(bytes);"
+      "  const bytes = serialize<ShieldedSpend, 34>(orig);"
+      "  const restored = deserialize<ShieldedSpend, 34>(bytes);"
       "  return orig.nullifier == restored.nullifier;"
       "}"
       )
     (stage-javascript
       '(
-        "test('serialize_ShieldedSpend returns the nullifier bytes verbatim', async () => {"
+        "function versioned(raw: Uint8Array): Uint8Array {"
+        "  return new Uint8Array([0, 0, ...raw]);"
+        "}"
+        "test('serialize_ShieldedSpend serializes as its nullifier', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const nullifier = new Uint8Array(32).fill(0x42);"
         "  const r = await C.circuits.serialize_ShieldedSpend(Ctxt, { nullifier });"
-        "  expect(r.result).toEqual(nullifier);"
+        "  expect(r.result).toEqual(versioned(nullifier));"
         "});"
         ""
         "test('deserialize_ShieldedSpend reconstructs the struct from bytes', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const bytes = new Uint8Array(32).fill(0x55);"
-        "  const r = await C.circuits.deserialize_ShieldedSpend(Ctxt, bytes);"
+        "  const r = await C.circuits.deserialize_ShieldedSpend(Ctxt, versioned(bytes));"
         "  expect(r.result.nullifier).toEqual(bytes);"
         "});"
         ""
@@ -79115,15 +83492,15 @@ groups than for single tests.
         "  const orig = { nullifier: new Uint8Array(32).fill(0x7E) };"
         "  const ser = await C.circuits.serialize_ShieldedSpend(Ctxt, orig);"
         "  expect(ser.result).toBeInstanceOf(Uint8Array);"
-        "  expect(ser.result.length).toBe(32);"
+        "  expect(ser.result.length).toBe(34);"
         "  const deser = await C.circuits.deserialize_ShieldedSpend(Ctxt, ser.result);"
         "  expect(deser.result.nullifier).toEqual(orig.nullifier);"
         "});"
         ""
         "test('deserialize then serialize recovers the original bytes', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
-        "  const bytes = new Uint8Array(32);"
-        "  for (let i = 0; i < 32; i++) bytes[i] = i * 8;"
+        "  const bytes = versioned(new Uint8Array(32));"
+        "  for (let i = 0; i < 32; i++) bytes[i+2] = i * 8;"
         "  const deser = await C.circuits.deserialize_ShieldedSpend(Ctxt, bytes);"
         "  const ser = await C.circuits.serialize_ShieldedSpend(Ctxt, deser.result);"
         "  expect(ser.result).toEqual(bytes);"
@@ -79176,15 +83553,15 @@ groups than for single tests.
       "export circuit no_emit(n: Bytes<32>): Bytes<32> {"
       "  return n;"
       "}"
-      "export circuit serialize_ShieldedReceive(x: ShieldedReceive): Bytes<578> {"
-      "  return serialize<ShieldedReceive, 578>(x);"
+      "export circuit serialize_ShieldedReceive(x: ShieldedReceive): Bytes<580> {"
+      "  return serialize<ShieldedReceive, 580>(x);"
       "}"
-      "export circuit deserialize_ShieldedReceive(x: Bytes<578>): ShieldedReceive {"
-      "  return deserialize<ShieldedReceive, 578>(x);"
+      "export circuit deserialize_ShieldedReceive(x: Bytes<580>): ShieldedReceive {"
+      "  return deserialize<ShieldedReceive, 580>(x);"
       "}"
       "export circuit roundtrip_ShieldedReceive(orig: ShieldedReceive): ShieldedReceive {"
-      "  const bytes = serialize<ShieldedReceive, 578>(orig);"
-      "  return deserialize<ShieldedReceive, 578>(bytes);"
+      "  const bytes = serialize<ShieldedReceive, 580>(orig);"
+      "  return deserialize<ShieldedReceive, 580>(bytes);"
       "}"
       )
     (stage-javascript
@@ -79231,7 +83608,7 @@ groups than for single tests.
         "  expect(r.context.events).toEqual([]);"
         "});"
         ""
-        "test('serialize_ShieldedReceive returns 578-byte payload', async () => {"
+        "test('serialize_ShieldedReceive returns 580-byte payload', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const orig = {"
         "    commitment: N32(),"
@@ -79240,7 +83617,7 @@ groups than for single tests.
         "  };"
         "  const r = await C.circuits.serialize_ShieldedReceive(Ctxt, orig);"
         "  expect(r.result).toBeInstanceOf(Uint8Array);"
-        "  expect(r.result.length).toBe(578);"
+        "  expect(r.result.length).toBe(580);"
         "});"
         ""
         "test('serialize is structural: inactive-variant payload is preserved verbatim', async () => {"
@@ -79294,15 +83671,15 @@ groups than for single tests.
       "export circuit no_emit(n: Bytes<32>): Bytes<32> {"
       "  return n;"
       "}"
-      "export circuit serialize_ShieldedMint(x: ShieldedMint): Bytes<81> {"
-      "  return serialize<ShieldedMint, 81>(x);"
+      "export circuit serialize_ShieldedMint(x: ShieldedMint): Bytes<83> {"
+      "  return serialize<ShieldedMint, 83>(x);"
       "}"
-      "export circuit deserialize_ShieldedMint(x: Bytes<81>): ShieldedMint {"
-      "  return deserialize<ShieldedMint, 81>(x);"
+      "export circuit deserialize_ShieldedMint(x: Bytes<83>): ShieldedMint {"
+      "  return deserialize<ShieldedMint, 83>(x);"
       "}"
       "export circuit roundtrip_ShieldedMint(orig: ShieldedMint): ShieldedMint {"
-      "  const bytes = serialize<ShieldedMint, 81>(orig);"
-      "  return deserialize<ShieldedMint, 81>(bytes);"
+      "  const bytes = serialize<ShieldedMint, 83>(orig);"
+      "  return deserialize<ShieldedMint, 83>(bytes);"
       "}"
       )
     (stage-javascript
@@ -79345,7 +83722,7 @@ groups than for single tests.
         "  expect(r.context.events).toEqual([]);"
         "});"
         ""
-        "test('serialize_ShieldedMint returns 81-byte payload', async () => {"
+        "test('serialize_ShieldedMint returns 83-byte payload', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const orig = {"
         "    commitment: N32(),"
@@ -79353,7 +83730,7 @@ groups than for single tests.
         "    amount: { is_some: true, value: 999n }"
         "  };"
         "  const r = await C.circuits.serialize_ShieldedMint(Ctxt, orig);"
-        "  expect(r.result.length).toBe(81);"
+        "  expect(r.result.length).toBe(83);"
         "});"
         ""
         "test('roundtrip preserves ShieldedMint struct', async () => {"
@@ -79402,15 +83779,15 @@ groups than for single tests.
       "export circuit no_emit(n: Bytes<32>): Bytes<32> {"
       "  return n;"
       "}"
-      "export circuit serialize_ShieldedBurn(x: ShieldedBurn): Bytes<49> {"
-      "  return serialize<ShieldedBurn, 49>(x);"
+      "export circuit serialize_ShieldedBurn(x: ShieldedBurn): Bytes<51> {"
+      "  return serialize<ShieldedBurn, 51>(x);"
       "}"
-      "export circuit deserialize_ShieldedBurn(x: Bytes<49>): ShieldedBurn {"
-      "  return deserialize<ShieldedBurn, 49>(x);"
+      "export circuit deserialize_ShieldedBurn(x: Bytes<51>): ShieldedBurn {"
+      "  return deserialize<ShieldedBurn, 51>(x);"
       "}"
       "export circuit roundtrip_ShieldedBurn(orig: ShieldedBurn): ShieldedBurn {"
-      "  const bytes = serialize<ShieldedBurn, 49>(orig);"
-      "  return deserialize<ShieldedBurn, 49>(bytes);"
+      "  const bytes = serialize<ShieldedBurn, 51>(orig);"
+      "  return deserialize<ShieldedBurn, 51>(bytes);"
       "}"
       )
     (stage-javascript
@@ -79453,11 +83830,11 @@ groups than for single tests.
         "  expect(r.context.events).toEqual([]);"
         "});"
         ""
-        "test('serialize_ShieldedBurn returns 49-byte payload', async () => {"
+        "test('serialize_ShieldedBurn returns 51-byte payload', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const orig = { nullifier: N32(), amount: { is_some: true, value: 100n } };"
         "  const r = await C.circuits.serialize_ShieldedBurn(Ctxt, orig);"
-        "  expect(r.result.length).toBe(49);"
+        "  expect(r.result.length).toBe(51);"
         "});"
         ""
         "test('roundtrip preserves ShieldedBurn struct', async () => {"
@@ -79526,15 +83903,15 @@ groups than for single tests.
       "export circuit no_emit(n: Bytes<32>): Bytes<32> {"
       "  return n;"
       "}"
-      "export circuit serialize_UnshieldedSpend(x: UnshieldedSpend): Bytes<145> {"
-      "  return serialize<UnshieldedSpend, 145>(x);"
+      "export circuit serialize_UnshieldedSpend(x: UnshieldedSpend): Bytes<147> {"
+      "  return serialize<UnshieldedSpend, 147>(x);"
       "}"
-      "export circuit deserialize_UnshieldedSpend(x: Bytes<145>): UnshieldedSpend {"
-      "  return deserialize<UnshieldedSpend, 145>(x);"
+      "export circuit deserialize_UnshieldedSpend(x: Bytes<147>): UnshieldedSpend {"
+      "  return deserialize<UnshieldedSpend, 147>(x);"
       "}"
       "export circuit roundtrip_UnshieldedSpend(orig: UnshieldedSpend): UnshieldedSpend {"
-      "  const bytes = serialize<UnshieldedSpend, 145>(orig);"
-      "  return deserialize<UnshieldedSpend, 145>(bytes);"
+      "  const bytes = serialize<UnshieldedSpend, 147>(orig);"
+      "  return deserialize<UnshieldedSpend, 147>(bytes);"
       "}"
       )
     (stage-javascript
@@ -79582,11 +83959,11 @@ groups than for single tests.
         "  expect(r.context.events).toEqual([]);"
         "});"
         ""
-        "test('serialize_UnshieldedSpend returns 145-byte payload', async () => {"
+        "test('serialize_UnshieldedSpend returns 147-byte payload', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const orig = { sender: senderL(), domainSep: N32(), tokenType: N32(), amount: 777n };"
         "  const r = await C.circuits.serialize_UnshieldedSpend(Ctxt, orig);"
-        "  expect(r.result.length).toBe(145);"
+        "  expect(r.result.length).toBe(147);"
         "});"
         ""
         "test('serialize is structural: UnshieldedSpend inactive-variant payload is preserved verbatim', async () => {"
@@ -79655,15 +84032,15 @@ groups than for single tests.
       "export circuit no_emit(n: Bytes<32>): Bytes<32> {"
       "  return n;"
       "}"
-      "export circuit serialize_UnshieldedReceive(x: UnshieldedReceive): Bytes<145> {"
-      "  return serialize<UnshieldedReceive, 145>(x);"
+      "export circuit serialize_UnshieldedReceive(x: UnshieldedReceive): Bytes<147> {"
+      "  return serialize<UnshieldedReceive, 147>(x);"
       "}"
-      "export circuit deserialize_UnshieldedReceive(x: Bytes<145>): UnshieldedReceive {"
-      "  return deserialize<UnshieldedReceive, 145>(x);"
+      "export circuit deserialize_UnshieldedReceive(x: Bytes<147>): UnshieldedReceive {"
+      "  return deserialize<UnshieldedReceive, 147>(x);"
       "}"
       "export circuit roundtrip_UnshieldedReceive(orig: UnshieldedReceive): UnshieldedReceive {"
-      "  const bytes = serialize<UnshieldedReceive, 145>(orig);"
-      "  return deserialize<UnshieldedReceive, 145>(bytes);"
+      "  const bytes = serialize<UnshieldedReceive, 147>(orig);"
+      "  return deserialize<UnshieldedReceive, 147>(bytes);"
       "}"
       )
     (stage-javascript
@@ -79711,11 +84088,11 @@ groups than for single tests.
         "  expect(r.context.events).toEqual([]);"
         "});"
         ""
-        "test('serialize_UnshieldedReceive returns 145-byte payload', async () => {"
+        "test('serialize_UnshieldedReceive returns 147-byte payload', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const orig = { recipient: recipL(), domainSep: N32(), tokenType: N32(), amount: 777n };"
         "  const r = await C.circuits.serialize_UnshieldedReceive(Ctxt, orig);"
-        "  expect(r.result.length).toBe(145);"
+        "  expect(r.result.length).toBe(147);"
         "});"
         ""
         "test('serialize is structural: UnshieldedReceive inactive-variant payload is preserved verbatim', async () => {"
@@ -79768,15 +84145,15 @@ groups than for single tests.
       "export circuit no_emit(n: Bytes<32>): Bytes<32> {"
       "  return n;"
       "}"
-      "export circuit serialize_UnshieldedMint(x: UnshieldedMint): Bytes<80> {"
-      "  return serialize<UnshieldedMint, 80>(x);"
+      "export circuit serialize_UnshieldedMint(x: UnshieldedMint): Bytes<82> {"
+      "  return serialize<UnshieldedMint, 82>(x);"
       "}"
-      "export circuit deserialize_UnshieldedMint(x: Bytes<80>): UnshieldedMint {"
-      "  return deserialize<UnshieldedMint, 80>(x);"
+      "export circuit deserialize_UnshieldedMint(x: Bytes<82>): UnshieldedMint {"
+      "  return deserialize<UnshieldedMint, 82>(x);"
       "}"
       "export circuit roundtrip_UnshieldedMint(orig: UnshieldedMint): UnshieldedMint {"
-      "  const bytes = serialize<UnshieldedMint, 80>(orig);"
-      "  return deserialize<UnshieldedMint, 80>(bytes);"
+      "  const bytes = serialize<UnshieldedMint, 82>(orig);"
+      "  return deserialize<UnshieldedMint, 82>(bytes);"
       "}"
       )
     (stage-javascript
@@ -79819,11 +84196,11 @@ groups than for single tests.
         "  expect(r.context.events).toEqual([]);"
         "});"
         ""
-        "test('serialize_UnshieldedMint returns 80-byte payload', async () => {"
+        "test('serialize_UnshieldedMint returns 82-byte payload', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const orig = { domainSep: N32(), tokenType: N32(), amount: 999n };"
         "  const r = await C.circuits.serialize_UnshieldedMint(Ctxt, orig);"
-        "  expect(r.result.length).toBe(80);"
+        "  expect(r.result.length).toBe(82);"
         "});"
         ""
         "test('roundtrip preserves UnshieldedMint struct', async () => {"
@@ -79854,15 +84231,15 @@ groups than for single tests.
       "export circuit no_emit(n: Bytes<32>): Bytes<32> {"
       "  return n;"
       "}"
-      "export circuit serialize_Paused(x: Paused): Bytes<0> {"
-      "  return serialize<Paused, 0>(x);"
+      "export circuit serialize_Paused(x: Paused): Bytes<3> {"
+      "  return serialize<Paused, 3>(x);"
       "}"
-      "export circuit deserialize_Paused(x: Bytes<0>): Paused {"
-      "  return deserialize<Paused, 0>(x);"
+      "export circuit deserialize_Paused(x: Bytes<3>): Paused {"
+      "  return deserialize<Paused, 3>(x);"
       "}"
       "export circuit roundtrip_Paused(orig: Paused): Paused {"
-      "  const bytes = serialize<Paused, 0>(orig);"
-      "  return deserialize<Paused, 0>(bytes);"
+      "  const bytes = serialize<Paused, 3>(orig);"
+      "  return deserialize<Paused, 3>(bytes);"
       "}"
       )
     (stage-javascript
@@ -79905,10 +84282,10 @@ groups than for single tests.
         "  expect(r.context.events).toEqual([]);"
         "});"
         ""
-        "test('serialize_Paused returns 0-byte payload', async () => {"
+        "test('serialize_Paused returns 3-byte payload', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const r = await C.circuits.serialize_Paused(Ctxt, {});"
-        "  expect(r.result.length).toBe(0);"
+        "  expect(r.result.length).toBe(3);"
         "});"
         ""
         "test('roundtrip preserves empty Paused struct', async () => {"
@@ -79938,15 +84315,15 @@ groups than for single tests.
       "export circuit no_emit(n: Bytes<32>): Bytes<32> {"
       "  return n;"
       "}"
-      "export circuit serialize_Misc(x: Misc): Bytes<288> {"
-      "  return serialize<Misc, 288>(x);"
+      "export circuit serialize_Misc(x: Misc): Bytes<290> {"
+      "  return serialize<Misc, 290>(x);"
       "}"
-      "export circuit deserialize_Misc(x: Bytes<288>): Misc {"
-      "  return deserialize<Misc, 288>(x);"
+      "export circuit deserialize_Misc(x: Bytes<290>): Misc {"
+      "  return deserialize<Misc, 290>(x);"
       "}"
       "export circuit roundtrip_Misc(orig: Misc): Misc {"
-      "  const bytes = serialize<Misc, 288>(orig);"
-      "  return deserialize<Misc, 288>(bytes);"
+      "  const bytes = serialize<Misc, 290>(orig);"
+      "  return deserialize<Misc, 290>(bytes);"
       "}"
       )
     (stage-javascript
@@ -79990,11 +84367,11 @@ groups than for single tests.
         "  expect(r.context.events).toEqual([]);"
         "});"
         ""
-        "test('serialize_Misc returns 288-byte payload', async () => {"
+        "test('serialize_Misc returns 290-byte payload', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
         "  const orig = { name: N32(), payload: N256() };"
         "  const r = await C.circuits.serialize_Misc(Ctxt, orig);"
-        "  expect(r.result.length).toBe(288);"
+        "  expect(r.result.length).toBe(290);"
         "});"
         ""
         "test('roundtrip preserves Misc struct', async () => {"
@@ -80063,6 +84440,106 @@ groups than for single tests.
         "  expect((await C.circuits.go(Ctxt, [s0c, s1a])).result).toEqual([false, true, false, true]);"
         "  expect((await C.circuits.go(Ctxt, [s0d, s1a])).result).toEqual([false, true, false, true]);"
         "  });"
+        ))
+    )
+
+  (test ; equality of values containing Secp256k1Point, Secp256r1Point, and contract values
+    '(
+      "import CompactStandardLibrary;"
+      "contract Other { circuit get(): Field; }"
+      "struct K1 { p: Secp256k1Point, amount: Uint<64> }"
+      "struct R1 { p: Secp256r1Point, amount: Uint<64> }"
+      "struct HasContract { c: Other, amount: Uint<64> }"
+      "export ledger result: Boolean;"
+      "export circuit eqK1(a: K1, b: K1): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit eqR1(a: R1, b: R1): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit eqK1Tuple(a: [Secp256k1Point, Uint<64>], b: [Secp256k1Point, Uint<64>]): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit eqK1Vector(a: Vector<2, Secp256k1Point>, b: Vector<2, Secp256k1Point>): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit eqContract(a: Other, b: Other): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export circuit neContract(a: Other, b: Other): Boolean {"
+      "  result = disclose(a != b);"
+      "  return result;"
+      "}"
+      "export circuit eqHasContract(a: HasContract, b: HasContract): Boolean {"
+      "  result = disclose(a == b);"
+      "  return result;"
+      "}"
+      "export pure circuit assertEqK1(a: K1, b: K1): [] {"
+      "  assert(a == b, 'not equal');"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('equality of values containing curve points and contract values', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const k1Identity0 = { x: 0n, y: 0n, identity: true };"
+        "  const k1Identity1 = { x: 4n, y: 4n, identity: true };"
+        "  const k1Point = { ...runtime.secp256k1MulGenerator(7n), identity: false };"
+        "  const r1Identity = { x: 0n, y: 0n, identity: true };"
+        "  const r1Point = { ...runtime.secp256r1MulGenerator(7n), identity: false };"
+        "  // Fields after an identity point are compared."
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Identity0, amount: 1n }, { p: k1Identity1, amount: 1n })).result).toEqual(true);"
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Identity0, amount: 1n }, { p: k1Identity1, amount: 2n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Identity0, amount: 1n }, { p: k1Point, amount: 1n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Point, amount: 1n }, { p: k1Identity0, amount: 1n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1(Ctxt, { p: k1Point, amount: 1n }, { p: k1Point, amount: 1n })).result).toEqual(true);"
+        "  expect((await C.circuits.eqR1(Ctxt, { p: r1Identity, amount: 1n }, { p: r1Identity, amount: 2n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqR1(Ctxt, { p: r1Identity, amount: 1n }, { p: r1Point, amount: 1n })).result).toEqual(false);"
+        "  expect((await C.circuits.eqR1(Ctxt, { p: r1Point, amount: 2n }, { p: r1Point, amount: 2n })).result).toEqual(true);"
+        "  expect((await C.circuits.eqK1Tuple(Ctxt, [k1Identity0, 1n], [k1Identity1, 2n])).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1Tuple(Ctxt, [k1Identity0, 1n], [k1Identity1, 1n])).result).toEqual(true);"
+        "  expect((await C.circuits.eqK1Vector(Ctxt, [k1Identity0, k1Identity0], [k1Identity0, k1Point])).result).toEqual(false);"
+        "  expect((await C.circuits.eqK1Vector(Ctxt, [k1Identity0, k1Point], [k1Identity1, k1Point])).result).toEqual(true);"
+        "  expect(() => contractCode.pureCircuits.assertEqK1({ p: k1Identity0, amount: 1n }, { p: k1Identity1, amount: 2n })).toThrow('not equal');"
+        "  contractCode.pureCircuits.assertEqK1({ p: k1Identity0, amount: 1n }, { p: k1Identity1, amount: 1n });"
+        "  // Contract values are compared by address, not by object identity."
+        "  const a1 = { bytes: new Uint8Array(32).fill(0x42) };"
+        "  const a2 = { bytes: new Uint8Array(32).fill(0x42) };"
+        "  const b = { bytes: new Uint8Array(32).fill(0x43) };"
+        "  expect((await C.circuits.eqContract(Ctxt, a1, a2)).result).toEqual(true);"
+        "  expect((await C.circuits.eqContract(Ctxt, a1, b)).result).toEqual(false);"
+        "  expect((await C.circuits.neContract(Ctxt, a1, a2)).result).toEqual(false);"
+        "  expect((await C.circuits.neContract(Ctxt, a1, b)).result).toEqual(true);"
+        "  expect((await C.circuits.eqHasContract(Ctxt, { c: a1, amount: 1n }, { c: a2, amount: 1n })).result).toEqual(true);"
+        "  expect((await C.circuits.eqHasContract(Ctxt, { c: a1, amount: 1n }, { c: a2, amount: 2n })).result).toEqual(false);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger fld: List<Opaque<'Uint8Array'>>;"
+      "export circuit pushAndHead(x: Opaque<'Uint8Array'>): Maybe<Opaque<'Uint8Array'>> {"
+      "  fld.pushFront(disclose(x));"
+      "  return fld.head();"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('List<Opaque<Uint8Array>>.head on elements of various sizes', async () => {"
+        "  for (const n of [0, 1, 31, 32, 33, 34, 100, 1000]) {"
+        "    const [contract, context] = await startContract(contractCode, {}, 0);"
+        "    const a = new Uint8Array(n).fill(0xff);"
+        "    expect((await contract.circuits.pushAndHead(context, a)).result)"
+        "      .toEqual({ is_some: true, value: a });"
+        "  }"
+        "});"
         ))
     )
 
@@ -80450,7 +84927,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type JubjubScalar = bigint;"
         ""
@@ -80498,31 +84975,215 @@ groups than for single tests.
     '(
       "import CompactStandardLibrary;"
       "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
-      "export circuit d1(bv: Bytes<1>): Boolean {"
+      "export circuit d1(bv: Bytes<3>): Boolean {"
       "  forceProof();"
-      "  return deserialize<Boolean, 1>(bv);"
+      "  return deserialize<Boolean, 3>(bv);"
       "}"
       "struct S { a: Boolean, b: Uint<16>, c: Boolean, d: Uint<8>, e: Boolean};"
-      "export circuit d2(bv: Bytes<6>): S {"
+      "export circuit d2(bv: Bytes<8>): S {"
       "  forceProof();"
-      "  return deserialize<S, 6>(bv);"
+      "  return deserialize<S, 8>(bv);"
       "}"
       )
     (stage-javascript
       '(
         "test('Deserializing a Boolean asserts when presented with the serialization of a non-boolean value', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
-        "  expect((await C.circuits.d1(Ctxt, new Uint8Array([0]))).result).toEqual(false);"
-        "  expect((await C.circuits.d1(Ctxt, new Uint8Array([1]))).result).toEqual(true);"
-        "  await expect(C.circuits.d1(Ctxt, new Uint8Array([2]))).rejects.toThrow(runtime.CompactError);"
-        "  await expect(C.circuits.d1(Ctxt, new Uint8Array([3]))).rejects.toThrow(runtime.CompactError);"
-        "  await expect(C.circuits.d1(Ctxt, new Uint8Array([32]))).rejects.toThrow(runtime.CompactError);"
-        "  await expect(C.circuits.d1(Ctxt, new Uint8Array([255]))).rejects.toThrow(runtime.CompactError);"
-        "  expect((await C.circuits.d2(Ctxt, new Uint8Array([0x01, 0x07, 0xff, 0x00, 0xc1, 0x01]))).result)"
+        "  function versioned(raw: Uint8Array): Uint8Array {"
+        "    return new Uint8Array([0, 0, ...raw]);"
+        "  }"
+        "  expect((await C.circuits.d1(Ctxt, versioned(new Uint8Array([0])))).result).toEqual(false);"
+        "  expect((await C.circuits.d1(Ctxt, versioned(new Uint8Array([1])))).result).toEqual(true);"
+        "  await expect(C.circuits.d1(Ctxt, versioned(new Uint8Array([2])))).rejects.toThrow(runtime.CompactError);"
+        "  await expect(C.circuits.d1(Ctxt, versioned(new Uint8Array([3])))).rejects.toThrow(runtime.CompactError);"
+        "  await expect(C.circuits.d1(Ctxt, versioned(new Uint8Array([32])))).rejects.toThrow(runtime.CompactError);"
+        "  await expect(C.circuits.d1(Ctxt, versioned(new Uint8Array([255])))).rejects.toThrow(runtime.CompactError);"
+        "  expect((await C.circuits.d2(Ctxt, versioned(new Uint8Array([0x01, 0x07, 0xff, 0x00, 0xc1, 0x01])))).result)"
         "              .toEqual({a: true, b: 0xff07n, c: false, d: 0xc1n, e: true});"
-        "  await expect(C.circuits.d2(Ctxt, new Uint8Array([0x03, 0x07, 0xff, 0x00, 0xc1, 0x01]))).rejects.toThrow(runtime.CompactError);"
-        "  await expect(C.circuits.d2(Ctxt, new Uint8Array([0x01, 0x07, 0xff, 0x32, 0xc1, 0x01]))).rejects.toThrow(runtime.CompactError);"
-        "  await expect(C.circuits.d2(Ctxt, new Uint8Array([0x01, 0x07, 0xff, 0x00, 0xc1, 0xff]))).rejects.toThrow(runtime.CompactError);"
+        "  await expect(C.circuits.d2(Ctxt, versioned(new Uint8Array([0x03, 0x07, 0xff, 0x00, 0xc1, 0x01])))).rejects.toThrow(runtime.CompactError);"
+        "  await expect(C.circuits.d2(Ctxt, versioned(new Uint8Array([0x01, 0x07, 0xff, 0x32, 0xc1, 0x01])))).rejects.toThrow(runtime.CompactError);"
+        "  await expect(C.circuits.d2(Ctxt, versioned(new Uint8Array([0x01, 0x07, 0xff, 0x00, 0xc1, 0xff])))).rejects.toThrow(runtime.CompactError);"
+        "});"
+        ))
+    )
+
+  ;; serialize and deserialize in untaken branches: invalid encodings and out-of-range inputs
+  ;; must not cause failures in either backend when the branch is not taken.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "enum E { x, y, z }"
+      "struct S { a: Boolean, b: Uint<0..1000>, c: Field, e: E }"
+      "export circuit dBool(g: Boolean, bv: Bytes<3>): Boolean {"
+      "  forceProof();"
+      "  return g ? deserialize<Boolean, 3>(bv) : false;"
+      "}"
+      "export circuit dField(g: Boolean, bv: Bytes<34>): Field {"
+      "  forceProof();"
+      "  return g ? deserialize<Field, 34>(bv) : 0 as Field;"
+      "}"
+      "export circuit dS(g: Boolean, bv: Bytes<39>): S {"
+      "  forceProof();"
+      "  return g ? deserialize<S, 39>(bv) : default<S>;"
+      "}"
+      "export circuit sNarrow(g: Boolean, x: Uint<16>): Bytes<4> {"
+      "  forceProof();"
+      "  return g ? serialize<Uint<8>, 4>(x as Uint<8>) : default<Bytes<4>>;"
+      "}"
+      "export circuit sRound(g: Boolean, bv: Bytes<39>): Bytes<39> {"
+      "  forceProof();"
+      "  return g ? serialize<S, 39>(deserialize<S, 39>(bv)) : default<Bytes<39>>;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "describe('serialization in untaken branches', () => {"
+        "  function versioned(raw: Uint8Array): Uint8Array {"
+        "    return new Uint8Array([0, 0, ...raw]);"
+        "  }"
+        "  function le(v: bigint, n: number): Uint8Array {"
+        "    const bytes = new Uint8Array(n);"
+        "    for (let i = 0; i < n; i++) {"
+        "      bytes[i] = Number((v >> BigInt(8 * i)) & 0xffn);"
+        "    }"
+        "    return bytes;"
+        "  }"
+        "  // S = { a: true, b: 999, c: 5, e: z } followed by one byte of non-zero padding."
+        "  const sBytes = new Uint8Array([1, 0xe7, 0x03, ...le(5n, 32), 2, 0xaa]);"
+        "  const sValue = { a: true, b: 999n, c: 5n, e: 2 };"
+        "  const invalid = new Uint8Array(37).fill(0xff);"
+        "  test('Boolean', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.dBool(Ctxt, false, versioned(new Uint8Array([2])))).result).toEqual(false);"
+        "    expect((await C.circuits.dBool(Ctxt, true, versioned(new Uint8Array([1])))).result).toEqual(true);"
+        "    await expect(C.circuits.dBool(Ctxt, true, versioned(new Uint8Array([2])))).rejects.toThrow();"
+        "  });"
+        "  test('Field', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    const p = versioned(le(runtime.FIELD_MODULUS, 32));"
+        "    expect((await C.circuits.dField(Ctxt, false, p)).result).toEqual(0n);"
+        "    expect((await C.circuits.dField(Ctxt, true, versioned(le(runtime.MAX_FIELD, 32)))).result).toEqual(runtime.MAX_FIELD);"
+        "    await expect(C.circuits.dField(Ctxt, true, p)).rejects.toThrow();"
+        "  });"
+        "  test('struct', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.dS(Ctxt, false, versioned(invalid))).result).toEqual({ a: false, b: 0n, c: 0n, e: 0 });"
+        "    expect((await C.circuits.dS(Ctxt, true, versioned(sBytes))).result).toEqual(sValue);"
+        "    await expect(C.circuits.dS(Ctxt, true, versioned(invalid))).rejects.toThrow();"
+        "  });"
+        "  test('serialize of a failed downcast', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.sNarrow(Ctxt, false, 300n)).result).toEqual(versioned(new Uint8Array(2)));"
+        "    expect((await C.circuits.sNarrow(Ctxt, true, 200n)).result).toEqual(versioned(new Uint8Array([200, 0])));"
+        "    await expect(C.circuits.sNarrow(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
+        "  test('round trip', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.sRound(Ctxt, false, versioned(invalid))).result).toEqual(versioned(new Uint8Array(37)));"
+        "    expect((await C.circuits.sRound(Ctxt, true, versioned(sBytes))).result).toEqual(versioned(new Uint8Array([...sBytes.slice(0, 36), 0])));"
+        "  });"
+        "});"
+        ))
+    )
+
+  ;; deserialize rejects a wrong version, in both backends.  Only the version bytes are wrong, the
+  ;; payload is a valid encoding, so the version check is the only thing that can reject it.  JS
+  ;; is tested by calling the circuits.  ZKIR is tested by rerunning a valid call's proof data with
+  ;; the input swapped, as JS would throw before producing proof data for a wrong version.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct S { a: Boolean, b: Uint<16> }"
+      "struct Empty { }"
+      "ledger flag: Boolean;"
+      "export circuit checkS(bv: Bytes<5>): [] {"
+      "  deserialize<S, 5>(disclose(bv));"
+      "  flag = true;"
+      "}"
+      "export circuit checkEmpty(bv: Bytes<2>): [] {"
+      "  deserialize<Empty, 2>(disclose(bv));"
+      "  flag = true;"
+      "}"
+      "export circuit checkUnderIf(g: Boolean, bv: Bytes<5>): [] {"
+      "  if (disclose(g)) {"
+      "    deserialize<S, 5>(disclose(bv));"
+      "  }"
+      "  flag = true;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "describe('deserialize with a wrong version', () => {"
+        "  // S { a: true, b: 0xbeef }, and the wrong versions: major, minor, both, and the high bit."
+        "  const payload = new Uint8Array([1, 0xef, 0xbe]);"
+        "  const wrong = [[1, 0], [0, 1], [0xff, 0xff], [0x80, 0]];"
+        "  const withVersion = (v: number[], raw: Uint8Array) => new Uint8Array([...v, ...raw]);"
+        "  test('is rejected by JS', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    await C.circuits.checkS(Ctxt, withVersion([0, 0], payload));"
+        "    await C.circuits.checkEmpty(Ctxt, withVersion([0, 0], new Uint8Array(0)));"
+        "    for (const v of wrong) {"
+        "      await expect(C.circuits.checkS(Ctxt, withVersion(v, payload)), `S ${v}`)"
+        "        .rejects.toThrow(/deserialization version mismatch/);"
+        "      await expect(C.circuits.checkEmpty(Ctxt, withVersion(v, new Uint8Array(0))), `Empty ${v}`)"
+        "        .rejects.toThrow(/deserialization version mismatch/);"
+        "    }"
+        "  });"
+        "  test('is rejected by ZKIR', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    for (const [circuit, len, raw] of [['checkS', 5, payload], ['checkEmpty', 2, new Uint8Array(0)]] as const) {"
+        "      const B = new runtime.CompactTypeBytes(len);"
+        "      const good = (await (C.circuits as any)[circuit](Ctxt, withVersion([0, 0], raw))).context.callProofDataTrace.at(-1);"
+        "      const swap = (x: Uint8Array) => ({ ...good, input: { value: B.toValue(x), alignment: B.alignment() } });"
+        "      // Control: the proof data with the right version is accepted."
+        "      await checkProofData(contractCode.contractDir, circuit, swap(withVersion([0, 0], raw)));"
+        "      for (const v of wrong) {"
+        "        await expect(checkProofData(contractCode.contractDir, circuit, swap(withVersion(v, raw))), `${circuit} ${v}`)"
+        "          .rejects.toThrow();"
+        "      }"
+        "    }"
+        "  });"
+        "  test('is ignored in an untaken branch', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    // The harness also checks this call's proof data against the ZKIR."
+        "    await C.circuits.checkUnderIf(Ctxt, false, withVersion([1, 0], payload));"
+        "    await expect(C.circuits.checkUnderIf(Ctxt, true, withVersion([1, 0], payload)))"
+        "      .rejects.toThrow(/deserialization version mismatch/);"
+        "  });"
+        "});"
+        ))
+    )
+
+  ;; Casts of out-of-range values (from failing downcasts) in untaken branches.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit castUint(g: Boolean, x: Uint<16>): Bytes<1> {"
+      "  forceProof();"
+      "  return g ? (x as Uint<8>) as Bytes<1> : default<Bytes<1>>;"
+      "}"
+      "export circuit castVector(g: Boolean, x: Uint<16>): Bytes<2> {"
+      "  forceProof();"
+      "  return g ? [x as Uint<8>, 1] as Bytes<2> : default<Bytes<2>>;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "describe('casts in untaken branches', () => {"
+        "  test('Uint to Bytes', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.castUint(Ctxt, false, 300n)).result).toEqual(new Uint8Array(1));"
+        "    expect((await C.circuits.castUint(Ctxt, true, 200n)).result).toEqual(new Uint8Array([200]));"
+        "    await expect(C.circuits.castUint(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
+        "  test('Vector to Bytes', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    expect((await C.circuits.castVector(Ctxt, false, 300n)).result).toEqual(new Uint8Array(2));"
+        "    expect((await C.circuits.castVector(Ctxt, true, 200n)).result).toEqual(new Uint8Array([200, 1]));"
+        "    await expect(C.circuits.castVector(Ctxt, true, 300n)).rejects.toThrow();"
+        "  });"
         "});"
         ))
     )
@@ -80533,12 +85194,12 @@ groups than for single tests.
       "type frob = [Uint<32>, Boolean];"
       "new type blob = Bytes<8>;"
       "ledger F: [frob, blob];"
-      "export circuit foo(x: frob, y: blob): Bytes<16> {"
+      "export circuit foo(x: frob, y: blob): Bytes<18> {"
       "  F = disclose([x, y]);"
-      "  return serialize<[frob, blob], 16>(F);"
+      "  return serialize<[frob, blob], 18>(F);"
       "}"
-      "export circuit unfoo(bv: Bytes<16>): [frob, blob] {"
-      "  F = deserialize<[frob, blob], 16>(disclose(bv));"
+      "export circuit unfoo(bv: Bytes<18>): [frob, blob] {"
+      "  F = deserialize<[frob, blob], 18>(disclose(bv));"
       "  return F;"
       "}"
       )
@@ -80546,10 +85207,147 @@ groups than for single tests.
       '(
         "test('Serializing and deserializing through nominal and structural type aliases', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  function versioned(raw: Uint8Array): Uint8Array {"
+        "    return new Uint8Array([0, 0, ...raw]);"
+        "  }"
         "  expect((await C.circuits.foo(Ctxt, [0xa7b6c5d4n, true], new Uint8Array([0x11, 0x17, 0x1d, 0x1f, 0x25, 0x29, 0x2b, 0x2f]))).result)"
-        "    .toEqual(new Uint8Array([0xd4, 0xc5, 0xb6, 0xa7, 0x1, 0x11, 0x17, 0x1d, 0x1f, 0x25, 0x29, 0x2b, 0x2f, 0, 0, 0]));"
+        "    .toEqual(versioned(new Uint8Array([0xd4, 0xc5, 0xb6, 0xa7, 0x1, 0x11, 0x17, 0x1d, 0x1f, 0x25, 0x29, 0x2b, 0x2f, 0, 0, 0])));"
         "  expect((await C.circuits.unfoo(Ctxt, (await C.circuits.foo(Ctxt, [0xa7b6c5d4n, true], new Uint8Array([0x11, 0x17, 0x1d, 0x1f, 0x25, 0x29, 0x2b, 0x2f]))).result)).result)"
         "    .toEqual([[0xa7b6c5d4n, true], new Uint8Array([0x11, 0x17, 0x1d, 0x1f, 0x25, 0x29, 0x2b, 0x2f])]);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct Pair { a: Uint<16>, b: Uint<16> }"
+      "export ledger n: Counter;"
+      "circuit bump(): Uint<16> {"
+      "  n.increment(1);"
+      "  return n.read() as Uint<16>;"
+      "}"
+      "circuit mk(a: Uint<16>, b: Uint<16>): Pair { return Pair { a: a, b: b }; }"
+      "export circuit named(): Pair { return Pair { b: bump(), a: bump() }; }"
+      "export circuit namedInOrder(): Pair { return Pair { a: bump(), b: bump() }; }"
+      "export circuit positional(): Pair { return Pair { bump(), bump() }; }"
+      "export circuit args(): Pair { return mk(bump(), bump()); }"
+      "export circuit tuple(): [Uint<16>, Uint<16>] { return [bump(), bump()]; }"
+      )
+    (stage-javascript
+      '(
+        "test('named initializers out of declaration order run in source order', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const r = await C.circuits.named(Ctxt);"
+        "  expect(r.result).toEqual({ a: 2n, b: 1n });"
+        "  expect(contractCode.ledger(r.context.callContext.currentQueryContext.state).n).toEqual(2n);"
+        "});"
+        "test('controls: in-order named, positional, call arguments and tuples', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.namedInOrder(Ctxt)).result).toEqual({ a: 1n, b: 2n });"
+        "  expect((await C.circuits.positional(Ctxt)).result).toEqual({ a: 1n, b: 2n });"
+        "  expect((await C.circuits.args(Ctxt)).result).toEqual({ a: 1n, b: 2n });"
+        "  expect((await C.circuits.tuple(Ctxt)).result).toEqual([1n, 2n]);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct Writes { restore: Uint<8>, grant: Uint<8> }"
+      "export ledger controller: Bytes<32>;"
+      "circuit setController(v: Bytes<32>): Uint<8> {"
+      "  controller = disclose(v);"
+      "  return 0;"
+      "}"
+      "export circuit update(requested: Bytes<32>): Writes {"
+      "  return Writes { grant: setController(requested), restore: setController(pad(32, \"trusted\")) };"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('the source-order last write to the ledger field wins', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const r = await C.circuits.update(Ctxt, new Uint8Array(32).fill(0x41));"
+        "  const trusted = new Uint8Array(32);"
+        "  trusted.set(new TextEncoder().encode('trusted'));"
+        "  expect(contractCode.ledger(r.context.callContext.currentQueryContext.state).controller).toEqual(trusted);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct Pair { a: Uint<8>, b: Uint<8> }"
+      "export ledger calls: Counter;"
+      "witness probe(tag: Uint<8>): Uint<8>;"
+      "export circuit order(): Pair {"
+      "  calls.increment(1);"
+      "  return Pair { b: disclose(probe(2)), a: disclose(probe(1)) };"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "const calls: bigint[] = [];"
+        "const witnesses = { probe({privateState}: runtime.WitnessContext<{}, number>, tag: bigint): [number, bigint] { calls.push(tag); return [privateState, tag]; } };"
+        "test('witnesses are called in source order', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, witnesses, 0);"
+        "  calls.length = 0;"
+        "  expect((await C.circuits.order(Ctxt)).result).toEqual({ a: 1n, b: 2n });"
+        "  expect(calls).toEqual([2n, 1n]);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct Pair { a: Uint<8>, b: Uint<8> }"
+      "export ledger calls: Counter;"
+      "circuit checkA(ok: Boolean): Uint<8> { assert(ok, \"a failed\"); return 1; }"
+      "circuit checkB(ok: Boolean): Uint<8> { assert(ok, \"b failed\"); return 2; }"
+      "export circuit firstFailure(x: Boolean, y: Boolean): Pair {"
+      "  calls.increment(1);"
+      "  return Pair { b: checkB(disclose(x)), a: checkA(disclose(y)) };"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('the source-order first failing initializer reports its assertion', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  await expect(C.circuits.firstFailure(Ctxt, false, false)).rejects.toThrow('b failed');"
+        "  await expect(C.circuits.firstFailure(Ctxt, true, false)).rejects.toThrow('a failed');"
+        "  expect((await C.circuits.firstFailure(Ctxt, true, true)).result).toEqual({ a: 1n, b: 2n });"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct Triple { a: Uint<16>, b: Uint<16>, c: Uint<16> }"
+      "struct Inner { p: Uint<16>, q: Uint<16> }"
+      "struct Outer { x: Uint<16>, y: Inner }"
+      "export ledger n: Counter;"
+      "circuit bump(): Uint<16> {"
+      "  n.increment(1);"
+      "  return n.read() as Uint<16>;"
+      "}"
+      "circuit base(): Triple { return Triple { a: 0, b: bump(), c: 0 }; }"
+      "export circuit spread(): Triple { return Triple { ...base(), c: bump(), a: bump() }; }"
+      "export circuit nested(): Outer { return Outer { y: Inner { q: bump(), p: bump() }, x: bump() }; }"
+      )
+    (stage-javascript
+      '(
+        "test('spread first, then named initializers in source order', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.spread(Ctxt)).result).toEqual({ a: 3n, b: 1n, c: 2n });"
+        "});"
+        "test('nested structure creations evaluate in source order', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.nested(Ctxt)).result).toEqual({ x: 3n, y: { p: 2n, q: 1n } });"
         "});"
         ))
     )
@@ -81340,6 +86138,18 @@ groups than for single tests.
   (test
     '(
       "import CompactStandardLibrary;"
+      "ledger hash: Bytes<64>;"
+      "export circuit test(s: Opaque<'string'>): [] {"
+      "  hash = disclose(sha512<Opaque<'string'>>(s));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 19" "~a cannot be applied to a first argument containing opaque JavaScript values, received ~a" (sha512 "Opaque<\"string\">"))))
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
       "export ledger base: Secp256k1Base;"
       "export ledger scalar: Secp256k1Scalar;"
       "export circuit test(b: Bytes<32>, s: Bytes<32>): [] {"
@@ -81798,6 +86608,136 @@ groups than for single tests.
         "  await contract.circuits.test(context, p0, p1);"
         "});"
         ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "struct Test {"
+      "  b: Boolean;"
+      "  u8: Uint<8>;"
+      "  u16: Uint<16>;"
+      "  u32: Uint<32>;"
+      "  u64: Uint<64>;"
+      "  f: Field;"
+      "}"
+      "ledger transientHashA: Field;"
+      "ledger transientHashB: Field;"
+      "ledger transientCommitA: Field;"
+      "ledger transientCommitB: Field;"
+      "ledger persistentHashA: Bytes<32>;"
+      "ledger persistentHashB: Bytes<32>;"
+      "ledger persistentCommitA: Bytes<32>;"
+      "ledger persistentCommitB: Bytes<32>;"
+      "ledger keccak256A: Bytes<32>;"
+      "ledger keccak256B: Bytes<32>;"
+      "ledger sha512A: Bytes<64>;"
+      "ledger sha512B: Bytes<64>;"
+      "export circuit testTransientHash(t: Test): [] {"
+      "  transientHashA = disclose(transientHash<Test>(t));"
+      "  transientHashB = disclose(transientHash<Bytes<48>>(slice<48>(serialize<Test, 50>(t), 2)));"
+      "  // They won't necessarily be equal because the onchain runtime does not hash trailing zeros."
+      "}"
+      "export circuit testTransientCommit(t: Test, rand: Field): [] {"
+      "  transientCommitA = transientCommit<Test>(t, rand);"
+      "  transientCommitB = transientCommit<Bytes<48>>(slice<48>(serialize<Test, 50>(t), 2), rand);"
+      "  // They won't necessarily be equal because the onchain runtime does not hash trailing zeros."
+      "}"
+      "export circuit testPersistentHash(t: Test): Boolean {"
+      "  persistentHashA = disclose(persistentHash<Test>(t));"
+      "  persistentHashB = disclose(persistentHash<Bytes<48>>(slice<48>(serialize<Test, 50>(t), 2)));"
+      "  return persistentHashA == persistentHashB;"
+      "}"
+      "export circuit testPersistentCommit(t: Test, rand: Field): Boolean {"
+      "  persistentCommitA = persistentCommit<Test>(t, rand as Bytes<32>);"
+      "  persistentCommitB ="
+      "      persistentCommit<Bytes<48>>(slice<48>(serialize<Test, 50>(t), 2), rand as Bytes<32>);"
+      "  return persistentCommitA == persistentCommitB;"
+      "}"
+      "export circuit testKeccak256(t: Test): Boolean {"
+      "  keccak256A = disclose(keccak256<Test>(t));"
+      "  keccak256B = disclose(keccak256<Bytes<48>>(slice<48>(serialize<Test, 50>(t), 2)));"
+      "  return keccak256A == keccak256B;"
+      "}"
+      "export circuit testSha512(t: Test): Boolean {"
+      "  sha512A = disclose(sha512<Test>(t));"
+      "  sha512B = disclose(sha512<Bytes<48>>(slice<48>(serialize<Test, 50>(t), 2)));"
+      "  return sha512A == sha512B;"
+      "}"
+      )
+    (stage-javascript
+      '("test('struct type hashing', async () => {"
+        "  const [contract, context] = await startContract(contractCode, {}, 0);"
+        "  const struct = {"
+        "    b: false,"
+        "    u8: 102n,"
+        "    u16: 11467n,"
+        "    u32: 62247509n,"
+        "    u64: 5542868983642700375n,"
+        "    f: 31539273894986534576153218058021806275669404350983312743706952958104888269295n,"
+        "  };"
+        "  const rand = 25965859308859075234850714631468286265307118732805068201886722510178869035414n;"
+        "  expect((await contract.circuits.testTransientHash(context, struct)).result).toEqual([]);"
+        "  expect((await contract.circuits.testTransientCommit(context, struct, rand)).result).toEqual([]);"
+        "  expect((await contract.circuits.testPersistentHash(context, struct)).result).toEqual(true);"
+        "  expect((await contract.circuits.testPersistentCommit(context, struct, rand)).result)"
+        "      .toEqual(true);"
+        "  expect((await contract.circuits.testKeccak256(context, struct)).result).toEqual(true);"
+        "  expect((await contract.circuits.testSha512(context, struct)).result).toEqual(true);"
+        "});"))
+    )
+
+  ;; Types whose format 0.0 raw serialized representation differs from their padded ledger bytes,
+  ;; so hashing the raw bytes gives a different result.  Format 1.0 is intended to make these agree.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "enum One { only }"
+      "ledger forceField: Field; circuit forceProof(): [] { forceField = 7 as Field; }"
+      "export circuit secp256k1Base(x: Secp256k1Base): Boolean {"
+      "  forceProof();"
+      "  return persistentHash<Secp256k1Base>(x) == persistentHash<Bytes<32>>(slice<32>(serialize<Secp256k1Base, 34>(x), 2));"
+      "}"
+      "export circuit secp256k1Scalar(x: Secp256k1Scalar): Boolean {"
+      "  forceProof();"
+      "  return persistentHash<Secp256k1Scalar>(x) == persistentHash<Bytes<32>>(slice<32>(serialize<Secp256k1Scalar, 34>(x), 2));"
+      "}"
+      "export circuit secp256r1Base(x: Secp256r1Base): Boolean {"
+      "  forceProof();"
+      "  return persistentHash<Secp256r1Base>(x) == persistentHash<Bytes<32>>(slice<32>(serialize<Secp256r1Base, 34>(x), 2));"
+      "}"
+      "export circuit secp256r1Scalar(x: Secp256r1Scalar): Boolean {"
+      "  forceProof();"
+      "  return persistentHash<Secp256r1Scalar>(x) == persistentHash<Bytes<32>>(slice<32>(serialize<Secp256r1Scalar, 34>(x), 2));"
+      "}"
+      "export circuit curve25519Base(x: Curve25519Base): Boolean {"
+      "  forceProof();"
+      "  return persistentHash<Curve25519Base>(x) == persistentHash<Bytes<32>>(slice<32>(serialize<Curve25519Base, 34>(x), 2));"
+      "}"
+      "export circuit uint0(x: Uint<0..1>): Boolean {"
+      "  forceProof();"
+      "  return persistentHash<Uint<0..1>>(x) == persistentHash<Bytes<0>>(slice<0>(serialize<Uint<0..1>, 2>(x), 2));"
+      "}"
+      "export circuit one(x: One): Boolean {"
+      "  forceProof();"
+      "  return persistentHash<One>(x) == persistentHash<Bytes<0>>(slice<0>(serialize<One, 2>(x), 2));"
+      "}"
+      )
+    (stage-javascript
+      '("test('hashing disagrees with format 0.0 raw serialization for some types', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  // Format 0.0 encodes a foreign field value v; the ledger encodes v - 1."
+        "  for (const circuit of [C.circuits.secp256k1Base, C.circuits.secp256k1Scalar,"
+        "                         C.circuits.secp256r1Base, C.circuits.secp256r1Scalar,"
+        "                         C.circuits.curve25519Base]) {"
+        "    for (const v of [0n, 1n, 12345n]) {"
+        "      expect((await circuit(Ctxt, v)).result).toEqual(false);"
+        "    }"
+        "  }"
+        "  // Format 0.0 encodes these in zero bytes; the ledger uses one byte."
+        "  expect((await C.circuits.uint0(Ctxt, 0n)).result).toEqual(false);"
+        "  expect((await C.circuits.one(Ctxt, 0)).result).toEqual(false);"
+        "});"))
     )
 
   (test
@@ -84860,7 +89800,7 @@ groups than for single tests.
       )
     (output-file "compiler/testdir/contract/index.d.ts"
       '(
-        "import type * as __compactRuntime from '@midnight-ntwrk/compact-runtime';"
+        "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
         ""
         "export type Spam = bigint;"
         ""
@@ -84991,14 +89931,17 @@ groups than for single tests.
         "const curves = ["
         "  { name: 'k1', curve: secp256k1, mulGenerator: runtime.secp256k1MulGenerator },"
         "  { name: 'r1', curve: p256, mulGenerator: runtime.secp256r1MulGenerator },"
-        "];"
+        "] as const;"
+        "type Signature = { r: bigint, s: bigint };"
         "for (const { name, curve, mulGenerator } of curves) {"
+        "  type Point = ReturnType<typeof mulGenerator>;"
+        "  type Auth = { msg: Uint8Array, sig: Signature, pk: Point };"
         "  const Fn = curve.Point.Fn;"
         "  const SK = 7n;"
         "  const pk = mulGenerator(SK);"
         "  const msg = new Uint8Array(32).fill(0xab);"
         "  const z = msg.reduce((acc, byte) => (acc << 8n) | BigInt(byte), 0n) % Fn.ORDER;"
-        "  const sign = (digest: Uint8Array) => {"
+        "  const sign = (digest: Uint8Array): Signature => {"
         "    const parsed = curve.Signature.fromBytes("
         "      curve.sign(digest, Fn.toBytes(SK), { prehash: false }));"
         "    return { r: parsed.r, s: parsed.s };"
@@ -85006,25 +89949,36 @@ groups than for single tests.
         "  const sig = sign(msg);"
         "  // Every call writes its result to the ledger, so each one is also checked"
         "  // against the circuit's ZKIR."
-        "  const start = async (auth: unknown) => {"
-        "    const witnesses = {"
-        "      k1Auth: (context: any) => [context.privateState, auth],"
-        "      r1Auth: (context: any) => [context.privateState, auth],"
+        "  const start = async (auth?: Auth) => {"
+        "    const witness = ({ privateState }: { privateState: number }): [number, Auth] => {"
+        "      if (auth === undefined) throw new Error('the test supplies no witness value');"
+        "      return [privateState, auth];"
         "    };"
-        "    const [contract, context] = await startContract(contractCode, witnesses as any, 0);"
-        "    const circuits = contract.circuits as any;"
-        "    const verify = async (...args: unknown[]): Promise<boolean> =>"
-        "      (await circuits[name](context, ...args)).result;"
+        "    const [contract, context] = await startContract(contractCode, { k1Auth: witness, r1Auth: witness }, 0);"
+        "    const { k1, k1Guarded, k1Settle, r1, r1Guarded, r1Settle } = contract.circuits;"
+        "    const circuits = {"
+        "      k1: { verify: k1, guarded: k1Guarded, settle: k1Settle },"
+        "      r1: { verify: r1, guarded: r1Guarded, settle: r1Settle },"
+        "    }[name];"
+        "    const verify = async (msg: Uint8Array, sig: Signature, pk: Point): Promise<boolean> =>"
+        "      (await circuits.verify(context, msg, sig, pk)).result;"
         "    const guarded = async (check: boolean): Promise<boolean> =>"
-        "      (await circuits[`${name}Guarded`](context, check)).result;"
-        "    const settle = async (...args: unknown[]): Promise<bigint> => {"
-        "      const r = await circuits[`${name}Settle`](context, ...args);"
+        "      (await circuits.guarded(context, check)).result;"
+        "    const settle = async (msg: Uint8Array, sig: Signature, pk: Point): Promise<bigint> => {"
+        "      const r = await circuits.settle(context, msg, sig, pk);"
         "      return contractCode.ledger(r.context.callContext.currentQueryContext.state).outcome;"
         "    };"
         "    return { verify, guarded, settle };"
         "  };"
+        "  // The point that stands in for the identity is `ecMulGenerator` of a constant, therefore"
+        "  // a second multiplication here means that the compiler no longer loads it as one."
+        "  test(`${name}: a verification multiplies the generator once`, () => {"
+        "    for (const circuit of [name, `${name}Guarded`, `${name}Settle`]) {"
+        "      expect(zkirOperations(contractCode, circuit).filter((op) => op === 'ec_mul_generator')).toHaveLength(1);"
+        "    }"
+        "  });"
         "  test(`${name}: a zero r or s is rejected`, async () => {"
-        "    const { verify } = await start(undefined);"
+        "    const { verify } = await start();"
         "    expect(await verify(msg, sig, pk)).toEqual(true);"
         "    expect(await verify(msg, { r: 1n, s: 0n }, pk)).toEqual(false);"
         "    expect(await verify(msg, { r: sig.r, s: 0n }, pk)).toEqual(false);"
@@ -85032,13 +89986,13 @@ groups than for single tests.
         "    expect(await verify(msg, { r: 0n, s: 0n }, pk)).toEqual(false);"
         "  });"
         "  test(`${name}: a caller reaches its fallback`, async () => {"
-        "    const { settle } = await start(undefined);"
+        "    const { settle } = await start();"
         "    expect(await settle(msg, sig, pk)).toEqual(1n);"
         "    expect(await settle(msg, { r: 1n, s: 0n }, pk)).toEqual(2n);"
         "    expect(await settle(msg, { r: Fn.neg(Fn.mul(z, Fn.inv(SK))), s: 1n }, pk)).toEqual(2n);"
         "  });"
         "  test(`${name}: a digest of the group order or more is reduced`, async () => {"
-        "    const { verify } = await start(undefined);"
+        "    const { verify } = await start();"
         "    const bytes = (x: bigint) =>"
         "      Uint8Array.from({ length: 32 }, (_, i) => Number((x >> BigInt(8 * (31 - i))) & 0xffn));"
         "    for (const digest of [bytes(Fn.ORDER), bytes((1n << 256n) - 1n)]) {"
@@ -85046,7 +90000,7 @@ groups than for single tests.
         "    }"
         "  });"
         "  test(`${name}: a signature whose point is the identity is rejected`, async () => {"
-        "    const { verify } = await start(undefined);"
+        "    const { verify } = await start();"
         "    // u1 * G + u2 * pk is the identity when z + r * SK is zero, which the"
         "    // holder of SK can arrange for any s."
         "    const r = Fn.neg(Fn.mul(z, Fn.inv(SK)));"
@@ -85079,6 +90033,103 @@ groups than for single tests.
         "    expect(await invalid.guarded(false)).toEqual(false);"
         "  });"
         "}"
+        ))
+    )
+
+  ;; Each constant that the circuit loads is the value that the runtime computes, which
+  ;; the check of every call against its ZKIR establishes.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger k1s: Secp256k1Scalar;"
+      "export ledger k1b: Secp256k1Base;"
+      "export ledger k1p: Secp256k1Point;"
+      "export ledger r1s: Secp256r1Scalar;"
+      "export ledger r1b: Secp256r1Base;"
+      "export ledger r1p: Secp256r1Point;"
+      "export ledger c5s: Curve25519Scalar;"
+      "export ledger c5b: Curve25519Base;"
+      "export ledger c5p: Curve25519Point;"
+      "export circuit defaults(): [] {"
+      "  k1s = default<Secp256k1Scalar>; k1b = default<Secp256k1Base>; k1p = default<Secp256k1Point>;"
+      "  r1s = default<Secp256r1Scalar>; r1b = default<Secp256r1Base>; r1p = default<Secp256r1Point>;"
+      "  c5s = default<Curve25519Scalar>; c5b = default<Curve25519Base>; c5p = default<Curve25519Point>;"
+      "}"
+      "export circuit ones(): [] {"
+      "  k1s = 1 as Bytes<32> as Secp256k1Scalar; k1b = 1 as Bytes<32> as Secp256k1Base;"
+      "  r1s = 1 as Bytes<32> as Secp256r1Scalar; r1b = 1 as Bytes<32> as Secp256r1Base;"
+      "  c5s = 1 as Bytes<32> as Curve25519Scalar; c5b = 1 as Bytes<32> as Curve25519Base;"
+      "}"
+      "// 2^256 - 1 exceeds every one of these field orders, therefore each cast reduces it."
+      "circuit ones32(): Bytes<32> {"
+      "  return Bytes[255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255];"
+      "}"
+      "export circuit reduced(): [] {"
+      "  k1s = ones32() as Secp256k1Scalar; k1b = ones32() as Secp256k1Base;"
+      "  r1s = ones32() as Secp256r1Scalar; r1b = ones32() as Secp256r1Base;"
+      "  c5s = ones32() as Curve25519Scalar; c5b = ones32() as Curve25519Base;"
+      "}"
+      "export circuit identities(): [] {"
+      "  k1p = ecMulGenerator(default<Secp256k1Scalar>);"
+      "  r1p = ecMulGenerator(default<Secp256r1Scalar>);"
+      "  c5p = ecMulGenerator(default<Curve25519Scalar>);"
+      "}"
+      "export circuit generators(): [] {"
+      "  k1p = ecMulGenerator(1 as Bytes<32> as Secp256k1Scalar);"
+      "  r1p = ecMulGenerator(1 as Bytes<32> as Secp256r1Scalar);"
+      "  c5p = ecMulGenerator(1 as Bytes<32> as Curve25519Scalar);"
+      "}"
+      "// A sum of constants is not itself a constant that the compiler loads."
+      "export circuit doubled(): [] {"
+      "  const one = (1 as Bytes<32>) as Secp256k1Scalar;"
+      "  k1p = ecMulGenerator(one + one);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('constants of the foreign fields and curves', async () => {"
+        "  const [contract, context] = await startContract(contractCode, {}, 0);"
+        "  const ledger = async (circuit: keyof typeof contract.circuits) =>"
+        "    contractCode.ledger("
+        "      (await contract.circuits[circuit](context)).context.callContext.currentQueryContext.state);"
+        "  const fields = (l: Awaited<ReturnType<typeof ledger>>) =>"
+        "    [l.k1s, l.k1b, l.r1s, l.r1b, l.c5s, l.c5b];"
+        "  const points = (l: Awaited<ReturnType<typeof ledger>>) => [l.k1p, l.r1p, l.c5p];"
+        "  const orders = ["
+        "    secp256k1.Point.Fn.ORDER, secp256k1.Point.Fp.ORDER,"
+        "    p256.Point.Fn.ORDER, p256.Point.Fp.ORDER,"
+        "    ed25519.Point.Fn.ORDER, ed25519.Point.Fp.ORDER,"
+        "  ];"
+        "  const identities = ["
+        "    runtime.secp256k1MulGenerator(0n),"
+        "    runtime.secp256r1MulGenerator(0n),"
+        "    runtime.curve25519MulGenerator(0n),"
+        "  ];"
+        "  const defaults = await ledger('defaults');"
+        "  expect(fields(defaults)).toEqual([0n, 0n, 0n, 0n, 0n, 0n]);"
+        "  expect(points(defaults)).toEqual(identities);"
+        "  expect(fields(await ledger('ones'))).toEqual([1n, 1n, 1n, 1n, 1n, 1n]);"
+        "  const max = (1n << 256n) - 1n;"
+        "  expect(fields(await ledger('reduced'))).toEqual(orders.map((order) => max % order));"
+        "  expect(points(await ledger('identities'))).toEqual(identities);"
+        "  expect(points(await ledger('generators'))).toEqual(["
+        "    runtime.secp256k1MulGenerator(1n),"
+        "    runtime.secp256r1MulGenerator(1n),"
+        "    runtime.curve25519MulGenerator(1n),"
+        "  ]);"
+        "  expect((await ledger('doubled')).k1p).toEqual(runtime.secp256k1MulGenerator(2n));"
+        "});"
+        "test('a constant of a foreign field or curve is loaded rather than computed', () => {"
+        "  const computed = ['from_bytes', 'bytes_from_natives', 'ec_mul_generator', 'from_coordinates'];"
+        "  const count = (circuit: string, ...ops: string[]) =>"
+        "    zkirOperations(contractCode, circuit).filter((op) => ops.includes(op)).length;"
+        "  for (const [circuit, constants] of"
+        "    [['defaults', 9], ['ones', 6], ['reduced', 6], ['identities', 3], ['generators', 3]] as const) {"
+        "    expect(count(circuit, 'load_constant'), circuit).toBeGreaterThanOrEqual(constants);"
+        "    expect(count(circuit, ...computed), circuit).toEqual(0);"
+        "  }"
+        "  expect(count('doubled', 'ec_mul_generator')).toEqual(1);"
+        "});"
         ))
     )
 
@@ -85205,7 +90256,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("<standard library>" "serialization is not yet supported for curve type ~a" ("Curve25519Point")))
+      irritants: '("<standard library>" "~a is not a serializable type" ("Curve25519Point")))
     )
 
   (test
@@ -85229,7 +90280,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("<standard library>" "deserialization is not yet supported for curve type ~a" ("Curve25519Point")))
+      irritants: '("<standard library>" "~a is not a serializable type" ("Curve25519Point")))
     )
 
   (test
@@ -85259,6 +90310,1232 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("<standard library>" "expected ~a type to be an ordinary Compact type but received ADT type ~a" ("circuit return" "Map<Boolean, Set<Boolean>>")))
     )
+
+  ;; Differential test of the current serialization format.
+  ;; Each call is compared with an independent reference implementation in TypeScript,
+  ;; and with ZKIR's off-circuit execution: through the harness for successful calls,
+  ;; and through checkProofData with swapped inputs for rejected ones.
+  (test
+    `(
+      "import CompactStandardLibrary;"
+      "export enum E3 { a, b, c }"
+      "export struct S { a: Boolean, b: Uint<12>, c: Field, d: E3 }"
+      "export enum E1 { only }"
+      "export struct Empty { }"
+      "ledger flag: Boolean;"
+      ,@(fold-right
+          (lambda (t acc)
+            (let ([name (car t)]
+                  [type (cadr t)]
+                  [size (+ 2 (caddr t))]) ; The raw size plus two version bytes.
+              (fold-right
+                (lambda (fmt acc)
+                  ;; Chez Scheme `format` requires the arguments to be consumed.
+                  (cons (format (string-append fmt "~3@*") name type size) acc))
+                acc
+                '("ledger lb_~a: Bytes<~2@*~a>;"
+                  "ledger lv_~a: ~a;"
+                  "export circuit serialize_~a(x: ~a): Bytes<~a> {"
+                  "  lb_~a = disclose(serialize<~a, ~a>(x));"
+                  "  return lb_~a;"
+                  "}"
+                  "export circuit deserialize_~a(b: Bytes<~2@*~a>): ~1@*~a {"
+                  "  lv_~a = disclose(deserialize<~a, ~a>(b));"
+                  "  return lv_~a;"
+                  "}"
+                  "export circuit check_~a(b: Bytes<~2@*~a>): [] {"
+                  "  deserialize<~1@*~a, ~a>(disclose(b));"
+                  "  flag = true;"
+                  "}"))))
+          '()
+          '(("bool" "Boolean" 1)
+            ("u8" "Uint<8>" 1)
+            ("u12" "Uint<12>" 2)
+            ("u1000" "Uint<0..1000>" 2)
+            ("u128" "Uint<128>" 16)
+            ("field" "Field" 32)
+            ("b5" "Bytes<5>" 5)
+            ("e3" "E3" 1)
+            ("jjs" "JubjubScalar" 32)
+            ("k1b" "Secp256k1Base" 32)
+            ("c25s" "Curve25519Scalar" 32)
+            ("s" "S" 36)
+            ("spad" "S" 39)
+            ("v" "Vector<3, Uint<16>>" 6)
+            ("u0" "Uint<0..1>" 0)
+            ("e1" "E1" 0)
+            ("b0" "Bytes<0>" 0)
+            ("v0" "Vector<0, Field>" 0)
+            ("empty" "Empty" 0)
+            ("t" "[Boolean, Uint<16>, Field]" 35)
+            ("t0" "[]" 0)))
+      )
+    (stage-javascript
+      `(
+        "test('serialize and deserialize agree with a reference implementation and with ZKIR', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        ,(format "  const P = ~dn;" (1+ (max-field)))
+        ,(format "  const R = ~dn;" (1+ (max-jubjub-scalar)))
+        ,(format "  const Q = ~dn;" (1+ (max-secp256k1-base)))
+        ,(format "  const L = ~dn;" (1+ (max-curve25519-scalar)))
+        "  // The reference implementation of the current serialization format for one Compact type,"
+        "  // with generators for its test inputs."
+        "  type Reference<T> = {"
+        "    size: number,"
+        "    encode: (v: T) => Uint8Array,"
+        "    decode: (b: Uint8Array) => T,"
+        "    randomValue: () => T,"
+        "    edgeCases: Uint8Array[],"
+        "  };"
+        "  // Deterministic xorshift64, so failures are reproducible."
+        "  const M64 = (1n << 64n) - 1n;"
+        "  let seed = 0x9E3779B97F4A7C15n;"
+        "  function rnd64(): bigint {"
+        "    seed = (seed ^ (seed << 13n)) & M64;"
+        "    seed ^= seed >> 7n;"
+        "    seed = (seed ^ (seed << 17n)) & M64;"
+        "    return seed;"
+        "  }"
+        "  function rndBytes(n: number): Uint8Array {"
+        "    const a = new Uint8Array(n);"
+        "    for (let i = 0; i < n; i++) a[i] = Number(rnd64() & 0xffn);"
+        "    return a;"
+        "  }"
+        "  function versioned(raw: Uint8Array): Uint8Array {"
+        "    return new Uint8Array([0, 0, ...raw]);"
+        "  }"
+        "  function le(n: bigint, len: number): Uint8Array {"
+        "    const a = new Uint8Array(len);"
+        "    for (let i = 0; i < len; i++) { a[i] = Number(n & 0xffn); n >>= 8n; }"
+        "    return a;"
+        "  }"
+        "  function unle(b: Uint8Array): bigint {"
+        "    let n = 0n;"
+        "    for (let i = b.length - 1; i >= 0; i--) n = n * 256n + BigInt(b[i]);"
+        "    return n;"
+        "  }"
+        "  function concat(as: Uint8Array[]): Uint8Array {"
+        "    const r = new Uint8Array(as.reduce((s, a) => s + a.length, 0));"
+        "    let o = 0;"
+        "    for (const a of as) { r.set(a, o); o += a.length; }"
+        "    return r;"
+        "  }"
+        "  function ones(n: number): Uint8Array { return new Uint8Array(n).fill(0xff); }"
+        "  function fail(): never { throw new Error('reject'); }"
+        "  // A numeric atom of `size` bytes with values below `bound`;"
+        "  // out-of-range encodings are rejected, or reduced modulo `bound` if `reduce` is set."
+        "  function num(size: number, bound: bigint, reduce: boolean, extra: bigint[] = []): Reference<bigint> {"
+        "    return {"
+        "      size,"
+        "      encode: (v) => le(v, size),"
+        "      decode: (b) => {"
+        "        const n = unle(b);"
+        "        return reduce ? n % bound : (n < bound ? n : fail());"
+        "      },"
+        "      randomValue: () => unle(rndBytes(size)) % bound,"
+        "      edgeCases: ["
+        "        le(0n, size),"
+        "        le(bound - 1n, size),"
+        "        ...[bound, ...extra].filter((n) => n < 256n ** BigInt(size)).map((n) => le(n, size)),"
+        "        ones(size),"
+        "      ],"
+        "    };"
+        "  }"
+        "  const bool: Reference<boolean> = {"
+        "    size: 1,"
+        "    encode: (v) => new Uint8Array([v ? 1 : 0]),"
+        "    decode: (b) => (b[0] === 0 ? false : b[0] === 1 ? true : fail()),"
+        "    randomValue: () => (rnd64() & 1n) === 1n,"
+        "    edgeCases: [new Uint8Array([0]), new Uint8Array([1]), new Uint8Array([2]), ones(1)],"
+        "  };"
+        "  function bytes(size: number): Reference<Uint8Array> {"
+        "    return {"
+        "      size,"
+        "      encode: (v) => v,"
+        "      decode: (b) => b,"
+        "      randomValue: () => rndBytes(size),"
+        "      edgeCases: [new Uint8Array(size), ones(size)],"
+        "    };"
+        "  }"
+        "  // The number of bytes needed for unsigned integers up to `max`: 0 when `max` is 0."
+        "  function unsignedSize(max: bigint): number {"
+        "    let size = 0;"
+        "    while (max > 0n) { max >>= 8n; size++; }"
+        "    return size;"
+        "  }"
+        "  // An enumeration with `n` elements, serialized as its index."
+        "  function enumOf(n: number): Reference<number> {"
+        "    const r = num(unsignedSize(BigInt(n - 1)), BigInt(n), false);"
+        "    return {"
+        "      ...r,"
+        "      encode: (v) => r.encode(BigInt(v)),"
+        "      decode: (b) => Number(r.decode(b)),"
+        "      randomValue: () => Number(r.randomValue()),"
+        "    };"
+        "  }"
+        "  const e3 = enumOf(3);"
+        "  // A tuple of the given element types, represented in JavaScript as an array."
+        "  function tuple(ts: Reference<any>[]): Reference<any[]> {"
+        "    const s = struct(ts.map((t, i): [string, Reference<any>] => [String(i), t]));"
+        "    return {"
+        "      ...s,"
+        "      encode: (v) => s.encode({ ...v }),"
+        "      decode: (b) => Object.values(s.decode(b)),"
+        "      randomValue: () => Object.values(s.randomValue()),"
+        "    };"
+        "  }"
+        "  function vector<T>(n: number, t: Reference<T>): Reference<T[]> {"
+        "    return tuple(Array(n).fill(t));"
+        "  }"
+        "  function struct(fields: [string, Reference<any>][]): Reference<any> {"
+        "    const size = fields.reduce((s, [, t]) => s + t.size, 0);"
+        "    return {"
+        "      size,"
+        "      encode: (v) => concat(fields.map(([k, t]) => t.encode(v[k]))),"
+        "      decode: (b) => {"
+        "        let o = 0;"
+        "        const r: any = {};"
+        "        for (const [k, t] of fields) { r[k] = t.decode(b.slice(o, o + t.size)); o += t.size; }"
+        "        return r;"
+        "      },"
+        "      randomValue: () => Object.fromEntries(fields.map(([k, t]) => [k, t.randomValue()])),"
+        "      edgeCases: [new Uint8Array(size), ones(size)],"
+        "    };"
+        "  }"
+        "  // `t` serialized into `extra` more bytes: zeros when encoding, any bytes when decoding."
+        "  function padded<T>(t: Reference<T>, extra: number): Reference<T> {"
+        "    return {"
+        "      size: t.size + extra,"
+        "      encode: (v) => concat([t.encode(v), new Uint8Array(extra)]),"
+        "      decode: (b) => t.decode(b.slice(0, t.size)),"
+        "      randomValue: t.randomValue,"
+        "      edgeCases: [...t.edgeCases, t.encode(t.randomValue()), t.encode(t.randomValue())]"
+        "        .map((e) => concat([e, rndBytes(extra)])),"
+        "    };"
+        "  }"
+        "  const S = struct(["
+        "    ['a', bool],"
+        "    ['b', num(2, 4096n, false)],"
+        "    ['c', num(32, P, false)],"
+        "    ['d', e3],"
+        "  ]);"
+        "  const types: Record<string, Reference<any>> = {"
+        "    bool,"
+        "    u8: num(1, 256n, false),"
+        "    u12: num(2, 4096n, false),"
+        "    u1000: num(2, 1000n, false),"
+        "    u128: num(16, 1n << 128n, false),"
+        "    field: num(32, P, false),"
+        "    b5: bytes(5),"
+        "    e3,"
+        "    jjs: num(32, R, true, [P]),"
+        "    k1b: num(32, Q, true),"
+        "    c25s: num(32, L, true),"
+        "    s: S,"
+        "    spad: padded(S, 3),"
+        "    v: vector(3, num(2, 65536n, false)),"
+        "    u0: num(0, 1n, false),"
+        "    e1: enumOf(1),"
+        "    b0: bytes(0),"
+        "    v0: vector(0, num(32, P, false)),"
+        "    empty: struct([]),"
+        "    t: tuple([bool, num(2, 65536n, false), num(32, P, false)]),"
+        "    t0: tuple([]),"
+        "  };"
+        "  const K = 8;"
+        "  function call(kind: string, name: string, arg: any): Promise<any> {"
+        "    return (C.circuits as any)[`${kind}_${name}`](Ctxt, arg);"
+        "  }"
+        "  for (const [name, t] of Object.entries(types)) {"
+        "    // Values: serialize matches the reference, and deserialize inverts it."
+        "    for (let i = 0; i < K; ++i) {"
+        "      const v = t.randomValue();"
+        "      const b = (await call('serialize', name, v)).result;"
+        "      expect(b, `serialize_${name}`).toEqual(versioned(t.encode(v)));"
+        "      expect((await call('deserialize', name, b)).result, `deserialize_${name}`).toEqual(v);"
+        "    }"
+        "    // Byte vectors: deserialize accepts, rejects, or reduces exactly as the reference does."
+        "    const B = new runtime.CompactTypeBytes(t.size + 2);"
+        "    const vectors = [...t.edgeCases, ...Array.from({ length: K }, () => rndBytes(t.size))];"
+        "    for (const b of vectors) {"
+        "      let expected: { v: any } | undefined;"
+        "      try { expected = { v: t.decode(b) }; } catch { expected = undefined; }"
+        "      if (expected) {"
+        "        expect((await call('deserialize', name, versioned(b))).result, `deserialize_${name}`).toEqual(expected.v);"
+        "      } else {"
+        "        await expect(call('deserialize', name, versioned(b)), `deserialize_${name}`).rejects.toThrow();"
+        "        // ZKIR must reject too: rerun a valid check_ call's proof data with the input swapped."
+        "        const good = (await call('check', name, versioned(t.encode(t.randomValue())))).context.callProofDataTrace.at(-1);"
+        "        const swap = (x: Uint8Array) => ({ ...good, input: { value: B.toValue(versioned(x)), alignment: B.alignment() } });"
+        "        await expect(checkProofData(contractCode.contractDir, `check_${name}`, swap(b)), `check_${name}`)"
+        "          .rejects.toThrow();"
+        "        // Control: swapping in another valid encoding is accepted."
+        "        await checkProofData(contractCode.contractDir, `check_${name}`, swap(t.encode(t.randomValue())));"
+        "      }"
+        "    }"
+        "  }"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger counter: Counter;"
+      "export circuit checkedZero(allowed: Boolean): Uint<0..1> {"
+      "  assert(allowed, \"not allowed\");"
+      "  counter.increment(1);"
+      "  return 0;"
+      "}"
+      "export circuit affected(allowed: Boolean): Boolean {"
+      "  counter.increment(2);"
+      "  return checkedZero(allowed) as Boolean;"
+      "}"
+      "export circuit control(allowed: Boolean): Boolean {"
+      "  counter.increment(2);"
+      "  const result = checkedZero(allowed);"
+      "  return result as Boolean;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Boolean cast of explicit Uint<0..1> operand keeps its effects', async () => {"
+        "  const [A1, ACtxt1] = await startContract(contractCode, {}, 0);"
+        "  const a1 = await A1.circuits.affected(ACtxt1, true);"
+        "  expect(a1.result).toEqual(false);"
+        "  expect(contractCode.ledger(a1.context.callContext.currentQueryContext.state).counter).toEqual(3n);"
+        "  const [A2, ACtxt2] = await startContract(contractCode, {}, 0);"
+        "  await expect(A2.circuits.affected(ACtxt2, false)).rejects.toThrow('not allowed');"
+        "  const [K1, KCtxt1] = await startContract(contractCode, {}, 0);"
+        "  const k1 = await K1.circuits.control(KCtxt1, true);"
+        "  expect(k1.result).toEqual(false);"
+        "  expect(contractCode.ledger(k1.context.callContext.currentQueryContext.state).counter).toEqual(3n);"
+        "  const [K2, KCtxt2] = await startContract(contractCode, {}, 0);"
+        "  await expect(K2.circuits.control(KCtxt2, false)).rejects.toThrow('not allowed');"
+        "  const [Z1, ZCtxt1] = await startContract(contractCode, {}, 0);"
+        "  const z1 = await Z1.circuits.checkedZero(ZCtxt1, true);"
+        "  expect(z1.result).toEqual(0n);"
+        "  expect(contractCode.ledger(z1.context.callContext.currentQueryContext.state).counter).toEqual(1n);"
+        "  const [Z2, ZCtxt2] = await startContract(contractCode, {}, 0);"
+        "  await expect(Z2.circuits.checkedZero(ZCtxt2, false)).rejects.toThrow('not allowed');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger callerIsSome: Boolean;"
+      "export ledger nativeBalance: Uint<128>;"
+      "constructor() {"
+      "  callerIsSome = kernel.caller().is_some;"
+      "  nativeBalance = kernel.balance(left<Bytes<32>, Bytes<32>>(nativeToken()));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('caller and balance in a constructor', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  const L = contractCode.ledger(ctxt.callContext.currentQueryContext.state);"
+        "  expect(L.callerIsSome).toEqual(false);"
+        "  expect(L.nativeBalance).toEqual(0n);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger counter: Counter;"
+      "circuit quota(q: Uint<64>): Uint<64> {"
+      "  assert(q < 10, \"over\");"
+      "  counter.increment(1);"
+      "  return q;"
+      "}"
+      "circuit priced<#PRICE>(q: Uint<64>): Boolean {"
+      "  return (quota(q) * PRICE) as Boolean;"
+      "}"
+      "export circuit generic(q: Uint<64>): Boolean {"
+      "  counter.increment(5);"
+      "  return priced<0>(q);"
+      "}"
+      "export circuit nonzero(q: Uint<64>): Boolean {"
+      "  counter.increment(5);"
+      "  return priced<1>(q);"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Boolean cast of a product with a generic parameter specialized to 0 keeps its effects', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const r = await C.circuits.generic(Ctxt, 3n);"
+        "  expect(r.result).toEqual(false);"
+        "  expect(contractCode.ledger(r.context.callContext.currentQueryContext.state).counter).toEqual(6n);"
+        "  const [C2, Ctxt2] = await startContract(contractCode, {}, 0);"
+        "  await expect(C2.circuits.generic(Ctxt2, 50n)).rejects.toThrow('over');"
+        "  const [C3, Ctxt3] = await startContract(contractCode, {}, 0);"
+        "  const r3 = await C3.circuits.nonzero(Ctxt3, 3n);"
+        "  expect(r3.result).toEqual(true);"
+        "  expect(contractCode.ledger(r3.context.callContext.currentQueryContext.state).counter).toEqual(6n);"
+        "  const [C4, Ctxt4] = await startContract(contractCode, {}, 0);"
+        "  await expect(C4.circuits.nonzero(Ctxt4, 50n)).rejects.toThrow('over');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger counter: Counter;"
+      "circuit checkedWide(allowed: Boolean): Uint<1> {"
+      "  assert(allowed, \"not allowed\");"
+      "  counter.increment(1);"
+      "  return 0;"
+      "}"
+      "export circuit affectedWide(allowed: Boolean): Boolean {"
+      "  counter.increment(2);"
+      "  return checkedWide(allowed) as Boolean;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Boolean cast of a Uint<1> operand keeps its effects', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const r = await C.circuits.affectedWide(Ctxt, true);"
+        "  expect(r.result).toEqual(false);"
+        "  expect(contractCode.ledger(r.context.callContext.currentQueryContext.state).counter).toEqual(3n);"
+        "  const [C2, Ctxt2] = await startContract(contractCode, {}, 0);"
+        "  await expect(C2.circuits.affectedWide(Ctxt2, false)).rejects.toThrow('not allowed');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger log: Map<Uint<8>, Uint<8>>;"
+      "export ledger cell: Uint<8>;"
+      "circuit record<#N>(k: Uint<8>): Uint<0..N> {"
+      "  log.insert(disclose(k), 1);"
+      "  cell = disclose(k);"
+      "  return 0;"
+      "}"
+      "export circuit narrow(k: Uint<8>): Boolean {"
+      "  return record<1>(k) as Boolean;"
+      "}"
+      "export circuit wide(k: Uint<8>): Boolean {"
+      "  return record<2>(k) as Boolean;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Boolean cast of a generically sized Uint operand keeps its ledger updates', async () => {"
+        "  const [N, NCtxt] = await startContract(contractCode, {}, 0);"
+        "  const n = await N.circuits.narrow(NCtxt, 7n);"
+        "  expect(n.result).toEqual(false);"
+        "  expect(contractCode.ledger(n.context.callContext.currentQueryContext.state).log.member(7n)).toEqual(true);"
+        "  expect(contractCode.ledger(n.context.callContext.currentQueryContext.state).cell).toEqual(7n);"
+        "  const [W, WCtxt] = await startContract(contractCode, {}, 0);"
+        "  const w = await W.circuits.wide(WCtxt, 7n);"
+        "  expect(w.result).toEqual(false);"
+        "  expect(contractCode.ledger(w.context.callContext.currentQueryContext.state).log.member(7n)).toEqual(true);"
+        "  expect(contractCode.ledger(w.context.callContext.currentQueryContext.state).cell).toEqual(7n);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness probe(k: Uint<8>): Uint<0..1>;"
+      "circuit wrapped<#N>(k: Uint<8>): Uint<0..N> {"
+      "  return probe(k);"
+      "}"
+      "export circuit direct(k: Uint<8>): Boolean {"
+      "  return disclose(probe(k) as Boolean);"
+      "}"
+      "export circuit narrow(k: Uint<8>): Boolean {"
+      "  return disclose(wrapped<1>(k) as Boolean);"
+      "}"
+      "export circuit wide(k: Uint<8>): Boolean {"
+      "  return disclose(wrapped<2>(k) as Boolean);"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Boolean cast of a Uint operand with a zero maximum keeps its witness calls', async () => {"
+        "  let calls = 0;"
+        "  const witnesses = { probe({privateState}: runtime.WitnessContext<{}, number>, k: bigint): [number, bigint] { calls++; return [privateState, 0n]; } };"
+        "  const [D, DCtxt] = await startContract(contractCode, witnesses, 0);"
+        "  expect((await D.circuits.direct(DCtxt, 7n)).result).toEqual(false);"
+        "  expect(calls).toEqual(1);"
+        "  const [N, NCtxt] = await startContract(contractCode, witnesses, 0);"
+        "  expect((await N.circuits.narrow(NCtxt, 7n)).result).toEqual(false);"
+        "  expect(calls).toEqual(2);"
+        "  const [W, WCtxt] = await startContract(contractCode, witnesses, 0);"
+        "  expect((await W.circuits.wide(WCtxt, 7n)).result).toEqual(false);"
+        "  expect(calls).toEqual(3);"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger ctorKey: Bytes<32>;"
+      "constructor() {"
+      "  ctorKey = ownPublicKey().bytes;"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('ownPublicKey in a constructor', async () => {"
+        "  const key = 'ab'.repeat(32);"
+        "  const contract = new contractCode.Contract({});"
+        "  const result = await contract.initialState(runtime.createConstructorContext(undefined, key));"
+        "  const L = contractCode.ledger(result.currentContractState.data);"
+        "  expect(L.ctorKey).toEqual(Uint8Array.from(Buffer.from(key, 'hex')));"
+        "});"
+        ))
+    )
 )
 
 (run-javascript)
+)
+
+;;; QualifiedShieldedCoinInfo and the operations that store one exist for ledger 9 only,
+;;; so the tests of them are run for ledger 9 only.
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for lists', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for lists when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for maps', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for maps when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for sets', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for sets when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for cells', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for cells when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "constructor(c: ShieldedCoinInfo) {"
+      "  coins.insertCoin(disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Set insertCoin in a constructor', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "constructor(c: ShieldedCoinInfo) {"
+      "  coins.insertCoin(1 as Field, disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('Map insertCoin in a constructor', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "constructor(c: ShieldedCoinInfo) {"
+      "  coins.pushFrontCoin(disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('List pushFrontCoin in a constructor', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, Set<QualifiedShieldedCoinInfo>>;"
+      "constructor(c: ShieldedCoinInfo) {"
+      "  coins.lookup(1 as Field).insertCoin(disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('nested Map-to-Set insertCoin in a constructor', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  await expect(startContract(contractCode, {}, undefined, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "circuit store(c: ShieldedCoinInfo): [] {"
+      "  coin.writeCoin(disclose(c), left<ZswapCoinPublicKey, ContractAddress>(default<ZswapCoinPublicKey>));"
+      "}"
+      "constructor(c: ShieldedCoinInfo, write: Boolean) {"
+      "  if (disclose(write)) { store(c); }"
+      "}"
+      "export circuit storeFromCircuit(c: ShieldedCoinInfo): [] {"
+      "  store(c);"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('writeCoin in a constructor', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  await expect(startContract(contractCode, {}, undefined, c, true)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        "test('writeCoin in a circuit', async () => {"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined, c, false);"
+        "  await expect(C.circuits.storeFromCircuit(ctxt, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for lists', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for lists when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for maps', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.insertCoin(0 as Field, disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for maps when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for sets', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coins.insertCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for sets when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(dust));"
+      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion succeeds for cells', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).resolves.toBeDefined();"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger coin: QualifiedShieldedCoinInfo;"
+      "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+      "  coin.writeCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('coin insertion fails informatively for cells when coin commitment does not exit in query context', async () => {"
+        "  const [C, ctxt] = await startContract(contractCode, {}, undefined);"
+        "  await expect(C.circuits.receiveToken(ctxt, {"
+        "    nonce: new Uint8Array(32),"
+        "    color: new Uint8Array(32),"
+        "    value: 5n"
+        "  })).rejects.toThrow(new runtime.CompactError(`testfile.compact line 4 char 3: Coin commitment not found. Check the coin has been received (or call 'createZswapOutput')`));"
+        "});"
+        ))
+    )
+
+  ; Source locations include file and directory names, so they must be emitted as
+  ; string literals rather than inserted into JavaScript string or template literals.
+  (test-group
+    ((create-file "d'+(globalThis.injected=1)+'${(globalThis.injected=1)}/Util.compact"
+       '(
+         "module Util {"
+         "  import CompactStandardLibrary;"
+         "  export circuit dirToBytes(x: Field): Bytes<32> { return x as Bytes<32>; }"
+         "  export circuit dirToU8(x: Field): Uint<8> { return x as Uint<8>; }"
+         "}"
+         )))
+    ((create-file "b/Util.compact"
+       '(
+         "module Util { export circuit one(): Field { return 1 as Field; } }"
+         )))
+    ((create-file "inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact"
+       '(
+         "export ledger coins: List<QualifiedShieldedCoinInfo>;"
+         "export circuit incStore(x: Field): [] { b = disclose(x) as Bytes<32>; }"
+         "export circuit incNarrow(x: Field): [] { u = disclose(x) as Uint<8>; }"
+         "export circuit receiveToken(dust: ShieldedCoinInfo): [] {"
+         "  coins.pushFrontCoin(disclose(dust), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+         "}"
+         )))
+    ((create-file "main.compact"
+       '(
+         "import CompactStandardLibrary;"
+         "import \"d'+(globalThis.injected=1)+'${(globalThis.injected=1)}/Util\";"
+         "import \"b/Util\" prefix B_;"
+         "export ledger b: Bytes<32>;"
+         "export ledger u: Uint<8>;"
+         "include \"inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}\";"
+         "export circuit dirStore(x: Field): [] { b = dirToBytes(disclose(x) + B_one()); }"
+         "export circuit dirNarrow(x: Field): [] { u = dirToU8(disclose(x)); }"
+         ))
+     (stage-javascript
+       '(
+         "test('source locations containing quotes and template substitutions', async () => {"
+         "  const g = globalThis as any;"
+         "  delete g.injected;"
+         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+         "  await C.circuits.incStore(Ctxt, 5n);"
+         "  await C.circuits.dirStore(Ctxt, 5n);"
+         "  await expect(C.circuits.incNarrow(Ctxt, 300n)).rejects.toThrow(\"inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact line \");"
+         "  await expect(C.circuits.dirNarrow(Ctxt, 300n)).rejects.toThrow(\"d'+(globalThis.injected=1)+'${(globalThis.injected=1)}/Util.compact line \");"
+         "  await expect(C.circuits.incStore(Ctxt, 'x' as any)).rejects.toThrow(\"inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact line \");"
+         "  await expect(C.circuits.receiveToken(Ctxt, {"
+         "    nonce: new Uint8Array(32),"
+         "    color: new Uint8Array(32),"
+         "    value: 5n"
+         "  })).rejects.toThrow(\"inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact line 5 char 3: Coin commitment not found\");"
+         "  expect(g.injected).toBeUndefined();"
+         "});"
+         )))
+    )
+)
+
+(run-javascript)
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests print-typescript
+  ;; prepareVerification on the runtime's real inner proofs, with the runtime's inner-proof
+  ;; check restored (useRealInnerProofs).  C.circuits runs the harness's ZKIR proof check, so
+  ;; each call's recorded inner proofs must be the ones its ZKIR verifies, in the same order.
+  ;; The two keys take differently shaped proofs, so a proof handed to the other key fails.
+ (with-compact-path '("runtime/compact-runtime-v2/test/fixtures/inner-proofs")
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness scalarProof(): Opaque<'Uint8Array'>;"
+      "witness recursiveProof(): Opaque<'Uint8Array'>;"
+      "witness carried(): Accumulator;"
+      "// 123 is the public input both fixtures were made with; the recursive proof's instance"
+      "// follows it with the accumulator that proof carries"
+      "circuit scalar(): Accumulator {"
+      "  return prepareVerification(\"scalar/key.verifier\", [123 as Field], disclose(scalarProof()));"
+      "}"
+      "circuit recursive(): Accumulator {"
+      "  return prepareVerification(\"recursive/key.verifier\", [123 as Field, disclose(carried())], disclose(recursiveProof()));"
+      "}"
+      "circuit checkScalar(): Boolean {"
+      "  verifyAccumulator(scalar());"
+      "  return true;"
+      "}"
+      "circuit verifyBoth(): [] {"
+      "  verifyProof(\"scalar/key.verifier\", [123 as Field], disclose(scalarProof()));"
+      "  verifyProof(\"recursive/key.verifier\", [123 as Field, disclose(carried())], disclose(recursiveProof()));"
+      "}"
+      "export circuit ifElse(c: Boolean): [] {"
+      "  if (disclose(c)) { verifyAccumulator(scalar()); } else { verifyAccumulator(recursive()); }"
+      "}"
+      "export circuit conditional(c: Boolean): [] {"
+      "  verifyAccumulator(disclose(c) ? scalar() : recursive());"
+      "}"
+      "export circuit and(c: Boolean): Boolean {"
+      "  return disclose(c) && checkScalar();"
+      "}"
+      "export circuit earlyReturn(c: Boolean): [] {"
+      "  if (disclose(c)) { return; }"
+      "  verifyAccumulator(recursive());"
+      "}"
+      "export circuit loop(v: Vector<3, Boolean>): [] {"
+      "  for (const b of v) { if (disclose(b)) { verifyAccumulator(scalar()); } else { verifyAccumulator(recursive()); } }"
+      "}"
+      "export circuit mapped(v: Vector<3, Boolean>): [] {"
+      "  const r = map((b: Boolean): [] => { if (disclose(b)) { verifyAccumulator(scalar()); } else { verifyAccumulator(recursive()); } return []; }, v);"
+      "}"
+      "export circuit folded(v: Vector<3, Boolean>): [] {"
+      "  const n = fold((n: Field, b: Boolean): Field => { if (disclose(b)) { verifyAccumulator(scalar()); } else { verifyAccumulator(recursive()); } return n + 1; }, 0 as Field, v);"
+      "}"
+      "export circuit nested(c: Boolean): [] {"
+      "  if (disclose(c)) { verifyBoth(); }"
+      "}"
+      "export circuit scalarThenRecursive(): [] {"
+      "  verifyAccumulator(accumulate(scalar(), recursive()));"
+      "}"
+      "export circuit recursiveThenScalar(): [] {"
+      "  const r = recursive();"
+      "  const s = scalar();"
+      "  verifyAccumulator(accumulate(s, r));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "const start = async () => {"
+        "  const { scalar, recursive } = await useRealInnerProofs();"
+        "  const carried = runtime.Accumulator.fromPublicInputs(recursive.instance.slice(-runtime.ACCUMULATOR_PUBLIC_INPUTS));"
+        "  const [C, Ctxt] = await startContract(contractCode, {"
+        "    scalarProof(wc: runtime.WitnessContext<{}, number>): [number, Uint8Array] { return [wc.privateState, scalar.proof]; },"
+        "    recursiveProof(wc: runtime.WitnessContext<{}, number>): [number, Uint8Array] { return [wc.privateState, recursive.proof]; },"
+        "    carried(wc: runtime.WitnessContext<{}, number>): [number, runtime.Accumulator] { return [wc.privateState, carried]; },"
+        "  }, 0);"
+        "  return { C, Ctxt, s: scalar.proof, r: recursive.proof };"
+        "};"
+        "// C.circuits checks each call's proof data against the circuit's ZKIR, which hands the"
+        "// recorded inner proofs, in order, to the verifications it runs"
+        "const innerProofs = (result: runtime.CircuitResults<number, unknown>) => result.context.callProofDataTrace.at(-1)?.innerProofs;"
+        "test('if and else', async () => {"
+        "  const { C, Ctxt, s, r } = await start();"
+        "  expect(innerProofs(await C.circuits.ifElse(Ctxt, true))).toEqual([s]);"
+        "  expect(innerProofs(await C.circuits.ifElse(Ctxt, false))).toEqual([r]);"
+        "});"
+        "test('?:', async () => {"
+        "  const { C, Ctxt, s, r } = await start();"
+        "  expect(innerProofs(await C.circuits.conditional(Ctxt, true))).toEqual([s]);"
+        "  expect(innerProofs(await C.circuits.conditional(Ctxt, false))).toEqual([r]);"
+        "});"
+        "test('&&', async () => {"
+        "  const { C, Ctxt, s } = await start();"
+        "  const on = await C.circuits.and(Ctxt, true);"
+        "  expect(on.result).toBe(true);"
+        "  expect(innerProofs(on)).toEqual([s]);"
+        "  const off = await C.circuits.and(Ctxt, false);"
+        "  expect(off.result).toBe(false);"
+        "  expect(innerProofs(off)).toEqual([]);"
+        "});"
+        "test('an early return', async () => {"
+        "  const { C, Ctxt, r } = await start();"
+        "  expect(innerProofs(await C.circuits.earlyReturn(Ctxt, true))).toEqual([]);"
+        "  expect(innerProofs(await C.circuits.earlyReturn(Ctxt, false))).toEqual([r]);"
+        "});"
+        "test('a loop', async () => {"
+        "  const { C, Ctxt, s, r } = await start();"
+        "  expect(innerProofs(await C.circuits.loop(Ctxt, [true, false, true]))).toEqual([s, r, s]);"
+        "  expect(innerProofs(await C.circuits.loop(Ctxt, [false, false, true]))).toEqual([r, r, s]);"
+        "});"
+        "test('map', async () => {"
+        "  const { C, Ctxt, s, r } = await start();"
+        "  expect(innerProofs(await C.circuits.mapped(Ctxt, [true, false, true]))).toEqual([s, r, s]);"
+        "  expect(innerProofs(await C.circuits.mapped(Ctxt, [false, false, true]))).toEqual([r, r, s]);"
+        "});"
+        "test('fold', async () => {"
+        "  const { C, Ctxt, s, r } = await start();"
+        "  expect(innerProofs(await C.circuits.folded(Ctxt, [true, false, true]))).toEqual([s, r, s]);"
+        "  expect(innerProofs(await C.circuits.folded(Ctxt, [false, false, true]))).toEqual([r, r, s]);"
+        "});"
+        "test('verifyProof in a nested circuit call', async () => {"
+        "  const { C, Ctxt, s, r } = await start();"
+        "  expect(innerProofs(await C.circuits.nested(Ctxt, true))).toEqual([s, r]);"
+        "  expect(innerProofs(await C.circuits.nested(Ctxt, false))).toEqual([]);"
+        "});"
+        "test('both keys, in both orders', async () => {"
+        "  const { C, Ctxt, s, r } = await start();"
+        "  expect(innerProofs(await C.circuits.scalarThenRecursive(Ctxt))).toEqual([s, r]);"
+        "  expect(innerProofs(await C.circuits.recursiveThenScalar(Ctxt))).toEqual([r, s]);"
+        "});"
+        ))
+    ))
+)
+;; the tests above stage JavaScript after the last run-javascript of the groups run for
+;; each target
+(run-javascript)
+)
+
+;;; Proof verification is in ledger 10's standard library only, so its tests are run for
+;;; ledger 10.
+(parameterize ([feature-ledger-10 #t])
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit foo(a: Accumulator): Bytes<32> {"
+      "  return serialize<Accumulator, 32>(a);"
+      "}"
+      "circuit baz(bv: Bytes<32>): Bytes<32> {"
+      "  return foo(deserialize<Accumulator, 32>(bv));"
+      "}"
+      "export circuit bar(bv: Bytes<32>): [] {"
+      "  baz(disclose(bv));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Accumulator")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "circuit foo(bv: Bytes<32>): Accumulator {"
+      "  return deserialize<Accumulator, 32>(bv);"
+      "}"
+      "export circuit bar(bv: Bytes<32>): [] {"
+      "  foo(disclose(bv));"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("<standard library>" "~a is not a serializable type" ("Accumulator")))
+    )
+))
+
+;;; What a target determines, written out for each target.  The expected output above is
+;;; retargeted by the test driver from the targets' own fields, so it cannot tell that a
+;;; field is wrong; these tests can.  The runtime version is each package's own, which
+;;; tells the two targets apart only while the packages' versions differ.
+(define (output-has-lines? path . line*)
+  (let ([actual* (call-with-port (open-input-file path)
+                   (lambda (ip)
+                     (let f ()
+                       (let ([line (get-line ip)])
+                         (if (eof-object? line) '() (cons line (f)))))))])
+    (andmap (lambda (line) (and (member line actual*) #t)) line*)))
+
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "export circuit bump(): [] { n.increment(1); }"
+      )
+    (custom-check
+      (lambda (pass-name x)
+        (and (output-has-lines? "compiler/testdir/zkir/bump.zkir"
+               "  \"version\": { \"major\": 3, \"minor\": 1 },")
+             (output-has-lines? "compiler/testdir/contract/index.js"
+               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';"
+               (format "__compactRuntime.checkRuntimeVersion('~a');" runtime-v1-version-string))
+             (output-has-lines? "compiler/testdir/contract/index.d.ts"
+               "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v1';")
+             (output-has-lines? "compiler/testdir/compiler/contract-manifest.json"
+               (format "  \"runtime-version\": \"~a\"," runtime-v1-version-string)
+               "  \"onchain-runtime-version\": \"4.0\","
+               "  \"zkir-version\": \"3.2\","))))
+    )
+)
+
+(parameterize ([feature-ledger-10 #t])
+(run-tests save-manifest
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger n: Counter;"
+      "export circuit bump(): [] { n.increment(1); }"
+      )
+    (custom-check
+      (lambda (pass-name x)
+        (and (output-has-lines? "compiler/testdir/zkir/bump.zkir"
+               "  \"version\": { \"major\": 4, \"minor\": 0 },")
+             (output-has-lines? "compiler/testdir/contract/index.js"
+               "import * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';"
+               (format "__compactRuntime.checkRuntimeVersion('~a');" runtime-v2-version-string))
+             (output-has-lines? "compiler/testdir/contract/index.d.ts"
+               "import type * as __compactRuntime from '@midnightntwrk/compact-runtime-v2';")
+             (output-has-lines? "compiler/testdir/compiler/contract-manifest.json"
+               (format "  \"runtime-version\": \"~a\"," runtime-v2-version-string)
+               "  \"onchain-runtime-version\": \"5.0\","
+               "  \"zkir-version\": \"4.0\","))))
+    )
+)
+)

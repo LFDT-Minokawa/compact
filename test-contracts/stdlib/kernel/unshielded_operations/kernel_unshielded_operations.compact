@@ -1,0 +1,44 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+// The unshielded mint, spend claim and input/output counters each record their effect
+// in the transaction.
+export circuit mint_unshielded(domain_sep: Bytes<32>, amount: Uint<64>): [] {
+  kernel.mintUnshielded(disclose(domain_sep), disclose(amount));
+}
+
+export circuit claim_unshielded_coin_spend(
+                 token_type: Either<Bytes<32>, Bytes<32>>,
+                 recipient: Either<ContractAddress, UserAddress>,
+                 amount: Uint<128>
+                 ): [] {
+  kernel.claimUnshieldedCoinSpend(disclose(token_type), disclose(recipient), disclose(amount));
+}
+
+export circuit inc_unshielded_outputs(
+                 token_type: Either<Bytes<32>, Bytes<32>>,
+                 amount: Uint<128>
+                 ): [] {
+  kernel.incUnshieldedOutputs(disclose(token_type), disclose(amount));
+}
+
+export circuit inc_unshielded_inputs(
+                 token_type: Either<Bytes<32>, Bytes<32>>,
+                 amount: Uint<128>
+                 ): [] {
+  kernel.incUnshieldedInputs(disclose(token_type), disclose(amount));
+}

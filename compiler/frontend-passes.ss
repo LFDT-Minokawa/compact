@@ -40,6 +40,8 @@
 
   (include "frontend-passes/reject-duplicate-bindings.ss")
 
+  (include "frontend-passes/rename-block-locals.ss")
+
   (include "frontend-passes/eliminate-statements.ss")
 
   (include "frontend-passes/eliminate-boolean-connectives.ss")
@@ -54,6 +56,7 @@
     (report-unreachable              Lnopattern)
     (hoist-local-variables           Lhoisted)
     (reject-duplicate-bindings       Lhoisted)
+    (rename-block-locals             Lhoisted)
     (eliminate-statements            Lexpr)
     (eliminate-boolean-connectives   Lnoandornot)
     (prepare-for-expand              Lpreexpand))
