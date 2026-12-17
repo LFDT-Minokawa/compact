@@ -127,7 +127,7 @@
     "rimraf": "^6.1.4",
     "serialize-javascript": "^7.1.5",
     "ts-jest": "^29.4.15",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   },
   "scripts": {
     "package": "yarn build && vsce package --no-yarn",
