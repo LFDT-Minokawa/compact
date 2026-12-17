@@ -2554,12 +2554,19 @@
     [(statement-expression (tuple ,src))
      (guard (not return?))
      ""]
-    [(statement-expression ,[Expr : expr (precedence add1 none) outer-pure? -> * expr])
+    [(statement-expression ,expr)
      (if return?
-         (make-Qconcat "return " expr ";")
-         (make-Qconcat expr ";"))])
+         (make-Qconcat "return " (Expr expr (precedence add1 none) outer-pure?) ";")
+         ; level none means the value is discarded
+         (make-Qconcat (Expr expr (precedence none) outer-pure?) ";"))])
   (Expr : Expression (ir level outer-pure?) -> * (Q)
     (definitions
+      ; a query that reads nothing returns undefined rather than the empty tuple
+      (define (add-empty-tuple q)
+        (if (eqv? level (precedence none))
+            q
+            (parenthesize level (precedence comma)
+              ((make-Qsep ",") q "[]"))))
       (define (make-tuple tuple-arg*)
         (make-Qconcat
           "["
@@ -2793,13 +2800,14 @@
                             (emit-tag     . ,event-tag)
                             (emit-payload . ,(make-vmref bytes-type expr)))
                           (vm-code-code vm-code))])
-       (make-Qconcat
-         "__compactRuntime.queryLedgerState("
-         ((make-Qsep ",")
-          "context"
-          "partialProofData"
-          (vminstr->q-array src vminstr*))
-         ")"))]
+       (add-empty-tuple
+         (make-Qconcat
+           "__compactRuntime.queryLedgerState("
+           ((make-Qsep ",")
+            "context"
+            "partialProofData"
+            (vminstr->q-array src vminstr*))
+           ")")))]
     [(enum-ref ,src ,type ,elt-name^)
      (parenthesize level (precedence call)
        (nanopass-case (Ltypescript Type) (de-alias type)
@@ -3260,7 +3268,7 @@
                   ".fromValue("
                   q
                   ".value)")
-                q)))])]
+                (add-empty-tuple q))))])]
     [(contract-call ,src ,elt-name (,[Expr : expr (precedence add1 comma) outer-pure? -> * expr] ,type) ,[Expr : expr* (precedence add1 comma) outer-pure? -> * expr*] ...)
      ;; Lower a cross-contract call to:
      ;;   await __compactRuntime.crossContractCall({

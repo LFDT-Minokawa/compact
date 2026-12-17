@@ -63902,6 +63902,83 @@ groups than for single tests.
         ))
     )
 
+  ; the value of a ledger update is []
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger counter: Counter;"
+      "export ledger field: Field;"
+      "export circuit returned(): [] {"
+      "  return counter.increment(1);"
+      "}"
+      "export circuit bound(): [] {"
+      "  const r: [] = field = 5 as Field;"
+      "  return r;"
+      "}"
+      "export circuit compound(): [] {"
+      "  return counter += 1;"
+      "}"
+      "export circuit in_tuple(): [[], Field] {"
+      "  return [counter.increment(1), 1 as Field];"
+      "}"
+      "export circuit in_conditional(b: Boolean): [] {"
+      "  return disclose(b) ? counter.increment(1) : [];"
+      "}"
+      "export circuit in_comma(): [[], Field] {"
+      "  return [(counter.increment(1), counter.increment(1)), 1 as Field];"
+      "}"
+      "export circuit in_lambda(): Vector<2, []> {"
+      "  return map((n) => counter.increment(n), [1, 2]);"
+      "}"
+      "export circuit statement(): [] {"
+      "  counter.increment(1);"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const check = async (name: string, args: any[], result: any, count: bigint, field = 0n) => {"
+        "    const r = await C.circuits[name](Ctxt, ...args);"
+        "    expect(r.result).toEqual(result);"
+        "    const L = contractCode.ledger(r.context.callContext.currentQueryContext.state);"
+        "    expect(L.counter).toEqual(count);"
+        "    expect(L.field).toEqual(field);"
+        "  };"
+        "  await check('returned', [], [], 1n);"
+        "  await check('bound', [], [], 0n, 5n);"
+        "  await check('compound', [], [], 1n);"
+        "  await check('in_tuple', [], [[], 1n], 1n);"
+        "  await check('in_conditional', [true], [], 1n);"
+        "  await check('in_conditional', [false], [], 0n);"
+        "  await check('in_comma', [], [[], 1n], 2n);"
+        "  await check('in_lambda', [], [[], []], 3n);"
+        "  await check('statement', [], [], 1n);"
+        "});"
+        ))
+    )
+
+  ; the value of an emit is []
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit returned(): [] {"
+      "  return emit(Paused {});"
+      "}"
+      "export circuit in_tuple(): [[], Field] {"
+      "  return [emit(Paused {}), 1 as Field];"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.returned(Ctxt)).result).toEqual([]);"
+        "  expect((await C.circuits.in_tuple(Ctxt)).result).toEqual([[], 1n]);"
+        "});"
+        ))
+    )
+
   (test
     '(
       "module M<T, #N> {"
@@ -83259,7 +83336,8 @@ groups than for single tests.
         "                                                                                                                                                                                                                                                                                                                                                                                 partialProofData) })),"
         "                                                                                                                                                                                                                                                                                                      alignment: _descriptor_0.alignment() }))"
         "                                                                 .encode() } },"
-        "                                              'log']);"
+        "                                              'log']),"
+        "           [];"
         "  }"
         "}"
         "export function ledger(stateOrChargedState) {"
