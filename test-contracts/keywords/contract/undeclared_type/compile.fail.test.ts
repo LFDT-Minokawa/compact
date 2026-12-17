@@ -14,7 +14,13 @@
 // limitations under the License.
 
 import { defineCompileTest } from '@test/compact-test';
+import { counter } from '@test/contract';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError: /unbound identifier A\b/,
+    compilerArgs: ['--skip-zk'],
+    precompile: { A: counter },
+    expectedError: ({ stdout, stderr }) =>
+        stdout === '' &&
+        stderr ===
+            'Exception: contract_undeclared_type.compact line 16 char 26:\n  unbound identifier A\n',
 });

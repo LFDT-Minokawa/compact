@@ -237,6 +237,7 @@ async function compileFixtureForTypecheck(
         contractPath,
         outputDir,
         [...(compileDefinition.options.compilerArgs ?? []), skipZkArg],
+        compileDefinition.options.precompile,
     );
 
     if (result.exitCode !== 0) {

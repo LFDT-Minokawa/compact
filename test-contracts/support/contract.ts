@@ -22,6 +22,13 @@ import {
     type Module,
 } from '@midnightntwrk/compact-runtime-v1';
 
+// The same implementation can be compiled under different contract names.
+export const counter = new URL('./contracts/counter.compact', import.meta.url);
+export const calculator = new URL(
+    './contracts/calculator.compact',
+    import.meta.url,
+);
+
 // Each address runs a separate instance of this fixture's generated module.
 export async function createCrossContractContext(
     metaUrl: string,

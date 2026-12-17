@@ -41,6 +41,7 @@ describe('[Composable contracts direct] Compiler', () => {
         contractsDir = createTempFolder();
         copyFiles(buildPathTo(`${FIXTURES}/*.compact`), contractsDir);
         dependencyFilePath = contractsDir + `${DEPENDENCY_CONTRACT_NAME}.compact`;
+        fs.copyFileSync(buildPathTo('support/contracts/calculator.compact', 'test-contracts'), dependencyFilePath);
         dependencyFileJsonPath = contractsDir + `${DEPENDENCY_CONTRACT_NAME}/compiler/contract-info.json`;
     });
 

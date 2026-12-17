@@ -18,7 +18,7 @@ import CompactStandardLibrary;
 ledger square: Map<Field, Field>;
 
 constructor() {
-  for (const i of 0..101) square.insert(i as Field, (i*i) as Field);
+  for (const i of 0..101) square.insert(i as Field, (i * i) as Field);
 }
 
 export circuit get_square(i: Field): Field {
@@ -26,5 +26,5 @@ export circuit get_square(i: Field): Field {
 }
 
 export circuit get_cube(i: Field): Field {
-    return square.lookup(disclose(i)) * i;
+  return square.lookup(disclose(i)) * i;
 }
