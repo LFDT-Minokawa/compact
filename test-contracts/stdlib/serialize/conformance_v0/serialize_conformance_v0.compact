@@ -277,3 +277,15 @@ export circuit ser_Outer(x: Outer): Bytes<71> {
 export circuit de_Outer(b: Bytes<71>): Outer {
   return disclose(deserialize<Outer, 71>(b));
 }
+
+export circuit ser_Maybe_Uint16(x: Maybe<Uint<16>>): Bytes<5> {
+  return disclose(serialize<Maybe<Uint<16>>, 5>(x));
+}
+
+export circuit de_Maybe_Uint16(b: Bytes<5>): Maybe<Uint<16>> {
+  return disclose(deserialize<Maybe<Uint<16>>, 5>(b));
+}
+
+export circuit de_Maybe_Boolean(b: Bytes<4>): Maybe<Boolean> {
+  return disclose(deserialize<Maybe<Boolean>, 4>(b));
+}

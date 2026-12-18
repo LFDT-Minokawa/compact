@@ -1087,6 +1087,115 @@
                 ],
                 "flag": true
             }
+        },
+        {
+            "id": "maybe/some",
+            "since": "0.0",
+            "operation": "round_trip",
+            "type": {
+                "kind": "struct",
+                "name": "Maybe",
+                "fields": [
+                    [
+                        "is_some",
+                        {
+                            "kind": "boolean"
+                        }
+                    ],
+                    [
+                        "value",
+                        {
+                            "kind": "uint",
+                            "max": "65535"
+                        }
+                    ]
+                ]
+            },
+            "value": {
+                "is_some": true,
+                "value": "513"
+            },
+            "bytes": "0000010102"
+        },
+        {
+            "id": "maybe/none-keeps-value",
+            "since": "0.0",
+            "operation": "round_trip",
+            "type": {
+                "kind": "struct",
+                "name": "Maybe",
+                "fields": [
+                    [
+                        "is_some",
+                        {
+                            "kind": "boolean"
+                        }
+                    ],
+                    [
+                        "value",
+                        {
+                            "kind": "uint",
+                            "max": "65535"
+                        }
+                    ]
+                ]
+            },
+            "value": {
+                "is_some": false,
+                "value": "7"
+            },
+            "bytes": "0000000700"
+        },
+        {
+            "id": "maybe/none-bad-value",
+            "since": "0.0",
+            "operation": "deserialize",
+            "type": {
+                "kind": "struct",
+                "name": "Maybe",
+                "fields": [
+                    [
+                        "is_some",
+                        {
+                            "kind": "boolean"
+                        }
+                    ],
+                    [
+                        "value",
+                        {
+                            "kind": "boolean"
+                        }
+                    ]
+                ]
+            },
+            "bytes": "00000002",
+            "error": "invalid_value"
+        },
+        {
+            "id": "maybe/bad-is-some",
+            "since": "0.0",
+            "operation": "deserialize",
+            "type": {
+                "kind": "struct",
+                "name": "Maybe",
+                "fields": [
+                    [
+                        "is_some",
+                        {
+                            "kind": "boolean"
+                        }
+                    ],
+                    [
+                        "value",
+                        {
+                            "kind": "uint",
+                            "max": "65535"
+                        }
+                    ]
+                ]
+            },
+            "bytes": "0000020000",
+            "error": "invalid_value"
         }
     ]
 }
