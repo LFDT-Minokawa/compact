@@ -1,0 +1,210 @@
+# Compact serialization format 0.x
+
+This document specifies version 0.x of the format in which the Compact standard library's
+`serialize` and `deserialize` circuits represent values as bytes.
+It is the format that these circuits use in this release of the Compact toolchain,
+and the format of the payloads of emitted events.
+
+## Terms
+
+A *format version* is a pair *major*`.`*minor* naming one fixed specification of the format.
+A format version is *immutable*: once published, the encodings it defines never change.
+This document specifies format major version 0, whose only minor version is 0.0.
+
+A format version may be *supported* by a release of the Compact toolchain,
+meaning that `serialize` and `deserialize` in programs compiled by that release
+write and accept values in that format version.
+Support is a property of a release, not of the format:
+a later release may stop supporting format 0.x, but format 0.0 itself does not change.
+
+The *raw serialized representation* of a value is a sequence of bytes determined by the
+value and its type, as specified [below](#raw-serialized-representations).
+The *raw serialized size* of a type is the length of the raw serialized representation of
+every value of that type.
+It depends on the type alone.
+
+The *version of a type* is the format version in which values of the type are serialized.
+In format 0.x, the version of every serializable type is 0.0.
+
+The *serialized value* of a value of type *T* is the two version bytes of *T*,
+followed by the raw serialized representation of the value.
+The *serialized size* of *T* is the length of a serialized value of type *T*,
+which is two more than the raw serialized size of *T*.
+
+## Serialized values
+
+The two version bytes of a type whose version is *major*`.`*minor* are *major* followed by *minor*.
+In format 0.x, they are always `[0x00, 0x00]`.
+
+`serialize<`*T*`, `*N*`>(`*v*`)` returns the serialized value of *v*,
+followed by zero bytes to make up length *N*.
+*N* must be at least the serialized size of *T*.
+
+`deserialize<`*T*`, `*N*`>(`*b*`)` fails if the first two bytes of *b* are not the version bytes of *T*.
+Otherwise, it decodes a value of type *T* from the raw serialized representation that follows,
+as specified for each type below, and ignores any bytes after the serialized size of *T*,
+whatever their values.
+
+Every value of a serializable type has exactly one serialized value.
+Deserialization can nevertheless accept more than one byte sequence for the same value,
+because some types reduce integers that are out of range (see [`JubjubScalar`](#jubjubscalar)
+and [the foreign field types](#foreign-field-types)), and because bytes after the serialized size are ignored.
+Code that hashes, signs, or compares serialized bytes received from elsewhere should therefore
+use the deserialized value, or the serialized value that `serialize` produces from it,
+rather than the bytes it received.
+
+## Raw serialized representations
+
+Integers are written in little-endian byte order: least significant byte first.
+The integer encoded by a sequence of bytes *b*<sub>0</sub>, ⋯, *b*<sub>*n*−1</sub> is
+*b*<sub>0</sub> + 256 *b*<sub>1</sub> + ⋯ + 256<sup>*n*−1</sup> *b*<sub>*n*−1</sub>.
+
+### `Boolean`
+
+One byte: `0x00` for `false` and `0x01` for `true`.
+Deserialization fails for any other byte.
+
+### `Uint<0..`*n*`>` and `Uint<`*k*`>`
+
+Let *m* be the type's maximum value: *n* − 1 for `Uint<0..`*n*`>`, and 2<sup>*k*</sup> − 1 for `Uint<`*k*`>`.
+A value is written as an integer in the fewest bytes that can hold *m*:
+the smallest *s* with *m* < 256<sup>*s*</sup>.
+In particular, `Uint<0..1>`, whose only value is 0, has a raw serialized size of 0.
+
+Deserialization fails if the encoded integer is greater than *m*.
+
+### `Field`
+
+32 bytes, holding the value as an integer.
+Deserialization fails if the encoded integer is not less than the order of the field,
+*p* = `0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001`.
+
+### `JubjubScalar`
+
+32 bytes, holding the value as an integer.
+Deserialization reduces the encoded integer modulo the order of the Jubjub scalar field,
+*r* = `0x0e7db4ea6533afa906673b0101343b00a6682093ccc81082d0970e5ed6f72cb7`,
+so it never fails.
+
+### Foreign field types
+
+`Secp256k1Base`, `Secp256k1Scalar`, `Secp256r1Base`, `Secp256r1Scalar`,
+`Curve25519Base`, and `Curve25519Scalar` are each 32 bytes, holding the value as an integer.
+Deserialization reduces the encoded integer modulo the order of the field, so it never fails.
+The orders are:
+
+| Type | Order |
+|---|---|
+| `Secp256k1Base` | 2<sup>256</sup> − 2<sup>32</sup> − 977 |
+| `Secp256k1Scalar` | `0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141` |
+| `Secp256r1Base` | 2<sup>256</sup> − 2<sup>224</sup> + 2<sup>192</sup> + 2<sup>96</sup> − 1 |
+| `Secp256r1Scalar` | `0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551` |
+| `Curve25519Base` | 2<sup>255</sup> − 19 |
+| `Curve25519Scalar` | 2<sup>252</sup> + 27742317777372353535851937790883648493 |
+
+### `Bytes<`*n*`>`
+
+The *n* bytes themselves.
+Deserialization never fails.
+
+### Enumerations
+
+An enumeration with *k* elements is written as the index of the value's element,
+counting from 0 in declaration order, encoded as a value of `Uint<0..`*k*`>`.
+In particular, an enumeration with one element has a raw serialized size of 0.
+
+Deserialization fails if the encoded index is not less than *k*.
+
+### Vectors, tuples, and structures
+
+A `Vector<`*n*`, `*T*`>` is written as its *n* elements in order,
+a tuple as its elements in order,
+and a structure as its fields in declaration order,
+each element or field written as the raw serialized representation of its type,
+with nothing between or around them.
+Deserialization fails if it fails for any element or field.
+
+The raw serialized size of such a type is the sum of the raw serialized sizes of its elements or fields.
+A type alias is serialized as the type it names.
+
+### Types that cannot be serialized
+
+Types containing contract types, `Opaque` types, the curve point types
+(`JubjubPoint`, `Secp256k1Point`, `Secp256r1Point`, and `Curve25519Point`),
+or `Accumulator` cannot be serialized.
+Calls to `serialize` or `deserialize` with such a type are rejected at compile time.
+
+## Event payloads
+
+The payload of an emitted event is the raw serialized representation of the event,
+without version bytes and without padding.
+The format of an emitted event is identified by the `version` field of the emitted item,
+not by version bytes in its payload.
+
+To decode an event payload with `deserialize`, prepend the version bytes of the event's type.
+
+## Serialization and hashing
+
+The following is an observation about format 0.0, not a guarantee.
+`persistentHash`, `persistentCommit`, `keccak256`, and `sha512` are defined by the ledger
+encoding of a value, not by its serialized representation, and the two need not agree.
+
+For values of these types, `persistentHash(`*v*`)` equals `persistentHash` of the raw serialized
+representation of *v*, taken as a value of type `Bytes<`*n*`>` where *n* is the raw serialized size:
+`Boolean`, `Field`, `JubjubScalar`, `Bytes<`*n*`>`,
+`Uint` types whose maximum value is at least 1, and enumerations with at least two elements,
+and vectors, tuples, and structures built only from these.
+The same holds for `persistentCommit`, `keccak256`, and `sha512`.
+
+It does not hold for the foreign field types, whose ledger encoding differs from their raw serialized
+representation, or for `Uint<0..1>` and enumerations with one element, whose ledger encoding
+is one byte long, or for vectors, tuples, and structures containing any of them.
+
+## Conformance vectors
+
+`serialization-v0.json` contains test vectors for format 0.x.
+An implementation conforms to format 0.x if it passes every case.
+
+The file is a JSON object with these members:
+
+- `format`: always `"compact-serialization-conformance"`.
+- `major`: the format major version, `0`.
+- `errors`: the error categories that cases may expect, each with a description.
+- `cases`: an array of cases.
+
+Each case is self-contained and has these members:
+
+- `id`: a unique name for the case.
+- `since`: the format version in which the case's type became serializable, here always `"0.0"`.
+- `operation`: `"round_trip"`, `"serialize"`, or `"deserialize"`.
+- `type`: the type, as described below.
+- `bytes`: a serialized value, in hexadecimal, of exactly the serialized size of the type.
+- `value`: the value, as described below, unless the case has `error`.
+- `error`: for a `"deserialize"` case that must fail, the category of the failure.
+
+A `"round_trip"` case requires both that serializing `value` gives `bytes`
+and that deserializing `bytes` gives `value`.
+A `"serialize"` case requires only the first, and a `"deserialize"` case only the second,
+or, with `error`, that deserializing `bytes` fails.
+
+Types are written as objects whose `kind` member names the kind of type:
+
+| `kind` | Other members | Compact type |
+|---|---|---|
+| `"boolean"` | | `Boolean` |
+| `"uint"` | `max`: the maximum value, as a decimal string | `Uint<0..`*max*+1`>` |
+| `"field"` | | `Field` |
+| `"jubjub_scalar"` | | `JubjubScalar` |
+| `"secp256k1_base"`, `"secp256k1_scalar"`, `"secp256r1_base"`, `"secp256r1_scalar"`, `"curve25519_base"`, `"curve25519_scalar"` | | the foreign field type of the same name |
+| `"bytes"` | `length` | `Bytes<`*length*`>` |
+| `"enum"` | `name`, `elements`: the element names in order | an enumeration |
+| `"vector"` | `length`, `element`: the element type | `Vector<`*length*`, `*element*`>` |
+| `"tuple"` | `elements`: the element types in order | a tuple type |
+| `"struct"` | `name`, `fields`: an array of `[`*name*`, `*type*`]` pairs in declaration order | a structure type |
+
+Values are written as follows: a `Boolean` as `true` or `false`;
+a `Uint`, `Field`, `JubjubScalar`, or foreign field value as a decimal string;
+a `Bytes<`*n*`>` value as a hexadecimal string of *n* bytes;
+an enumeration value as the name of its element;
+a vector or tuple as an array of its elements;
+and a structure as an object with a member for each field.
