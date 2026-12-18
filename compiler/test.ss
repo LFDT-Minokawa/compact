@@ -85188,6 +85188,62 @@ groups than for single tests.
         ))
     )
 
+  ;; Partial natives (inversion, Jubjub point construction, and Weierstrass coordinate
+  ;; extraction) must not fail in an untaken branch, even when their operands are bound by
+  ;; ledger reads.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "// Every ledger field starts at its default: 0, or the identity for points."
+      "export ledger x: Field;"
+      "export ledger y: Field;"
+      "export ledger k1b: Secp256k1Base;"
+      "export ledger k1s: Secp256k1Scalar;"
+      "export ledger r1b: Secp256r1Base;"
+      "export ledger r1s: Secp256r1Scalar;"
+      "export ledger c5b: Curve25519Base;"
+      "export ledger c5s: Curve25519Scalar;"
+      "export ledger k1p: Secp256k1Point;"
+      "export ledger r1p: Secp256r1Point;"
+      "export ledger jp: JubjubPoint;"
+      "export circuit construct(b: Boolean): [] {"
+      "  const px = x;"
+      "  const py = y;"
+      "  if (disclose(b)) { jp = constructJubjubPoint(px, py); }"
+      "}"
+      "export circuit invK1b(b: Boolean): [] { const v = k1b; if (disclose(b)) { k1b = inv(v); } }"
+      "export circuit invK1s(b: Boolean): [] { const v = k1s; if (disclose(b)) { k1s = inv(v); } }"
+      "export circuit invR1b(b: Boolean): [] { const v = r1b; if (disclose(b)) { r1b = inv(v); } }"
+      "export circuit invR1s(b: Boolean): [] { const v = r1s; if (disclose(b)) { r1s = inv(v); } }"
+      "export circuit invC5b(b: Boolean): [] { const v = c5b; if (disclose(b)) { c5b = inv(v); } }"
+      "export circuit invC5s(b: Boolean): [] { const v = c5s; if (disclose(b)) { c5s = inv(v); } }"
+      "export circuit k1X(b: Boolean): [] { const p = k1p; if (disclose(b)) { k1b = secp256k1PointX(p); } }"
+      "export circuit k1Y(b: Boolean): [] { const p = k1p; if (disclose(b)) { k1b = secp256k1PointY(p); } }"
+      "export circuit r1X(b: Boolean): [] { const p = r1p; if (disclose(b)) { r1b = secp256r1PointX(p); } }"
+      "export circuit r1Y(b: Boolean): [] { const p = r1p; if (disclose(b)) { r1b = secp256r1PointY(p); } }"
+      )
+    (stage-javascript
+      '(
+        "describe('partial natives in untaken branches', () => {"
+        "  const names = ['construct', 'invK1b', 'invK1s', 'invR1b', 'invR1s', 'invC5b', 'invC5s',"
+        "                 'k1X', 'k1Y', 'r1X', 'r1Y'];"
+        "  test('untaken partial natives are provable', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    // Each call is also checked against the circuit's ZKIR."
+        "    for (const name of names) {"
+        "      expect((await C.circuits[name](Ctxt, false)).result).toEqual([]);"
+        "    }"
+        "  });"
+        "  test('taken partial natives reject invalid operands', async () => {"
+        "    const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "    for (const name of names) {"
+        "      await expect(C.circuits[name](Ctxt, true)).rejects.toThrow();"
+        "    }"
+        "  });"
+        "});"
+        ))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
