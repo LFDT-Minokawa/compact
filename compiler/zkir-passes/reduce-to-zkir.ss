@@ -198,7 +198,20 @@
              (cons `(verify_accumulator ,(car triv*)) instr*)]
             [(constructJubjubPoint)
              (assert (= (length var-name*) 1))
-             (cons `(from_coordinates ,(car var-name*) ,(car triv*) ,(cadr triv*)) instr*)]
+             (let-values
+                 ([(x y instr*)
+                   (if (eqv? test 1)
+                       (values (car triv*) (cadr triv*) instr*)
+                       ;; Missing guard workaround:
+                       ;; The coordinates might not be valid, so use the identity (0, 1).
+                       (let* ([x (make-temp-id src 'x)]
+                              [y (make-temp-id src 'y)])
+                         (values x y
+                           (cons*
+                             `(cond_select ,y ,test ,(cadr triv*) 1)
+                             `(cond_select ,x ,test ,(car triv*) 0)
+                             instr*))))])
+               (cons `(from_coordinates ,(car var-name*) ,x ,y) instr*))]
             [(degradeToTransient)
              (assert (= (length var-name*) 1))
              (cons `(copy ,(car var-name*) ,(cadr triv*)) instr*)]
@@ -241,7 +254,27 @@
                (cons `(hash_to_curve ,(car var-name*) ,triv* ...) instr*))]
             [(inv)
              (assert (= (length var-name*) 1))
-             (cons `(inv ,(car var-name*) ,(car triv*)) instr*)]
+             (let-values
+                 ([(v instr*)
+                   (if (eqv? test 1)
+                       (values (car triv*) instr*)
+                       ;; Missing guard workaround:
+                       ;; The operand might be 0 which has no inverse, so use 1.
+                       (let* ([field (nanopass-case (Lflattened Alignment) (car (arg->alignment arg* 0))
+                                       [(anative ,zkir-type)
+                                        (cdr (assert (assoc zkir-type foreign-field-alist)))]
+                                       [else
+                                         ;; The standard library's `inv` is only defined for foreign fields.
+                                         (assert cannot-happen)])]
+                              [one (make-temp-id src 'one)]
+                              [v (make-temp-id src 'v)])
+                         (values v
+                           (cons*
+                             `(cond_select ,v ,test ,(car triv*) ,one)
+                             `(load_constant ,(foreign-field->zkir-type-name field) ,one
+                                ,(encode-foreign-field field 1) ...)
+                             instr*))))])
+               (cons `(inv ,(car var-name*) ,v) instr*))]
             [(jubjubPointX)
              (assert (= (length var-name*) 1))
              (let ([y (make-temp-id src 'ignore)])
@@ -291,11 +324,35 @@
                    `(bytes_into_natives (,(reverse var-name*) ...) ,bytes)
                    `(persistent_hash ,bytes (,alignment* ...) ,triv* ...)
                    instr*)))]
-            [(secp256k1PointX secp256r1PointX curve25519PointX)
+            [(secp256k1PointX secp256r1PointX secp256k1PointY secp256r1PointY)
+             (assert (= (length var-name*) 1))
+             (let-values
+                 ([(pt instr*)
+                   (if (eqv? test 1)
+                       (values (car triv*) instr*)
+                       ;; Missing guard workaround:
+                       ;; The point might be the identity, which has no affine coordinates, so use
+                       ;; the generator.
+                       (let* ([curve (nanopass-case (Lflattened Alignment) (car (arg->alignment arg* 0))
+                                       [(anative ,zkir-type)
+                                        (cdr (assert (assoc zkir-type foreign-curve-alist)))]
+                                       [else (assert cannot-happen)])]
+                              [g (make-temp-id src 'g)]
+                              [pt (make-temp-id src 'pt)])
+                         (values pt
+                           (cons
+                             `(cond_select ,pt ,test ,(car triv*) ,g)
+                             (load-foreign-curve-point curve g #f instr*)))))])
+               (let ([ignore (make-temp-id src 'ignore)])
+                 (cons (if (or (eq? name 'secp256k1PointX) (eq? name 'secp256r1PointX))
+                           `(into_coordinates ,(car var-name*) ,ignore ,pt)
+                           `(into_coordinates ,ignore ,(car var-name*) ,pt))
+                       instr*)))]
+            [(curve25519PointX)
              (assert (= (length var-name*) 1))
              (let ([y (make-temp-id src 'ignore)])
                (cons `(into_coordinates ,(car var-name*) ,y ,(car triv*)) instr*))]
-            [(secp256k1PointY secp256r1PointY curve25519PointY)
+            [(curve25519PointY)
              (assert (= (length var-name*) 1))
              (let ([x (make-temp-id src 'ignore)])
                (cons `(into_coordinates ,x ,(car var-name*) ,(car triv*)) instr*))]

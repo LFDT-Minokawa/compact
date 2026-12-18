@@ -589,11 +589,8 @@ and (hexadecimal)
 This is a native circuit.
 
 This function constructs a [`JubjubPoint`](#jubjubpoint) from its x- and
-y-coordinates.  Neither the standard library nor the Compact JavaScript runtime
-package will actually verify that a constructed point actually lies on the
-Jubjub curve.  The behavior of constructing or operating on an invalid Jubjub
-curve point is undefined.  You will not normally be able to construct proofs
-involving invalid Jubjub curve points.
+y-coordinates.  The coordinates must be those of a point on the Jubjub curve
+that lies in its prime-order subgroup; otherwise, the circuit fails.
 
 ```compact
 circuit constructJubjubPoint(x: Field, y: Field): JubjubPoint;
