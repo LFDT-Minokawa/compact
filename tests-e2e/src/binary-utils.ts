@@ -18,28 +18,22 @@ import fs from 'fs';
 import path from 'path';
 import { isRelease } from './test-utils';
 import { execa, Result } from 'execa';
-import { expectCompilerResult } from './result-assertions';
-import { expectFiles } from './files-assertions';
+import { Compilation, CompilationPaths } from './types';
 
 export enum Arguments {
     SKIP_ZK = '--skip-zk',
-    FEATURE_V3 = '--feature-zkir-v3',
+    NO_COMMUNICATIONS_COMMITMENT = '--no-communications-commitment',
     TRACE_PASSES = '--trace-passes',
     HELP = '--help',
     VERSION = '--version',
+    VERBOSE = '--verbose',
     LANGUAGE_VERSION = '--language-version',
     LEDGER_VERSION = '--ledger-version',
     RUNTIME_VERSION = '--runtime-version',
+    FEATURE_LEDGER_10 = '--feature-ledger-10',
     VSCODE = '--vscode',
     LINES_LENGTH = '--line-length',
 }
-
-type FailedContract = {
-    stderr: string;
-    stdout: string;
-    exitCode: number;
-    contract: string;
-};
 
 function getBinary(local: string, system: string): string {
     if (isRelease()) {
@@ -67,22 +61,23 @@ export function getFixupBinary(): string {
     return getBinary('../result/bin/fixup-compact', 'fixup-compact');
 }
 
-export function extractCompilerVersion(): string {
-    const filePath = '../compiler/compiler-version.ss';
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const versionMatch = content.match(/\(make-version 'compiler (\d+) (\d+) (\d+)\)/);
-
-    if (versionMatch) {
-        const [, major, minor, patch] = versionMatch;
-        return `${major}.${minor}.${patch}`;
-    }
-    throw new Error(`Could not extract compiler version from: ${filePath}`);
+export async function getCompilerVersion(): Promise<string> {
+    return (await compactcOutput(Arguments.VERSION)).split(' ')[0];
 }
 
-export async function getCompilerVersion(): Promise<string> {
-    const result = await execa(getCompactcBinary(), [Arguments.VERSION], { reject: false });
+// `--version` abbreviates the commit, but contract-info.json records it in
+// full, so read the verbose form. `unknown` there is the empty string here,
+// because that is what contract-info.json records for an unstamped build.
+export async function getCompilerCommit(): Promise<string> {
+    const output = await compactcOutput(Arguments.VERSION, Arguments.VERBOSE);
+    const commit = output.match(/^commit-hash: +(.*)$/m)?.[1].trim() ?? '';
+    return commit === 'unknown' ? '' : commit;
+}
+
+async function compactcOutput(...args: string[]): Promise<string> {
+    const result = await execa(getCompactcBinary(), args, { reject: false });
     if (result.exitCode !== 0) {
-        throw new Error(`Failed to get compiler version: ${result.stderr}`);
+        throw new Error(`Failed to run compactc ${args.join(' ')}: ${result.stderr}`);
     }
     return result.stdout.trim();
 }
@@ -95,62 +90,29 @@ export async function getLanguageVersion(): Promise<string> {
     return result.stdout.trim();
 }
 
-/*
- * Compile, format and fixup
- */
-export function compile(args: string[], folderPath?: string): Promise<Result> {
-    return execa(getCompactcBinary(), args, {
+function compiledPaths(args: string[], cwd: string | undefined): CompilationPaths {
+    // filter out flags
+    const values = args.filter((argument) => !argument.startsWith('-'));
+    if (values.length < 2) {
+        return {};
+    }
+
+    const base = cwd ?? process.cwd();
+    return {
+        contractPath: path.resolve(base, values[values.length - 2]),
+        outputDir: path.resolve(base, values[values.length - 1]),
+    };
+}
+
+export async function compile(args: string[], folderPath?: string): Promise<Compilation> {
+    const cwd = folderPath !== undefined && folderPath.length > 0 ? folderPath : undefined;
+
+    const result = await execa(getCompactcBinary(), args, {
         reject: false,
-        ...(folderPath !== undefined && folderPath.length > 0 && { cwd: folderPath }),
+        ...(cwd !== undefined && { cwd }),
     });
-}
 
-export function compileWithContractName(
-    contractName: string,
-    contractsDir: string,
-    formatErrors: boolean = false,
-): Promise<Result> {
-    const args = [Arguments.SKIP_ZK, contractsDir + `${contractName}.compact`, contractsDir + `${contractName}`];
-
-    if (formatErrors) {
-        args.unshift(Arguments.VSCODE);
-    }
-    return compile(args);
-}
-
-export function compileWithContractPath(path: string, outputDirName: string, contractsDir: string): Promise<Result> {
-    return compile([Arguments.VSCODE, Arguments.SKIP_ZK, `${path}`, `${contractsDir}${outputDirName}`]);
-}
-
-export async function compileQueue(contractsDir: string, contractNames: string[]): Promise<void> {
-    for (const contractName of contractNames) {
-        expectCompilerResult(await compileWithContractName(contractName, contractsDir)).toCompileWithoutErrors();
-        expectFiles(`${contractsDir}${contractName}`).thatGeneratedJSCodeIsValid();
-    }
-}
-
-export async function compileQueueWithFailures(
-    contractsDir: string,
-    contractNames: string[],
-    failed: FailedContract[],
-    formatErrors: boolean = false,
-): Promise<void> {
-    for (const contractName of contractNames) {
-        const match = failed.find((item) => item.contract === contractName);
-        if (match !== undefined) {
-            logger.info(`found failed contract: ${contractName}`);
-            expectCompilerResult(await compileWithContractName(contractName, contractsDir, formatErrors)).toReturn(
-                match.stderr,
-                match.stdout,
-                match.exitCode,
-            );
-            expectFiles(`${contractsDir}${contractName}`).thatNoFilesAreGenerated();
-        } else {
-            logger.info(`performing default check: ${contractName}`);
-            expectCompilerResult(await compileWithContractName(contractName, contractsDir)).toCompileWithoutErrors();
-            expectFiles(`${contractsDir}${contractName}`).thatGeneratedJSCodeIsValid();
-        }
-    }
+    return { ...result, ...compiledPaths(args, cwd) };
 }
 
 export function format(args: string[]): Promise<Result> {

@@ -1,0 +1,71 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger s: NumberedSet<Uint<64>>;
+
+// insert numbers each new key with the counter and advances it; remove, increment and
+// raiseTo leave existing numbers alone.
+export circuit numbered_set_operations(): [] {
+  assert(s.read() == 0, "initial value is 0");
+  assert(!s.member(1), "the set is empty");
+  assert(s.isEmpty(), "initially empty");
+  assert(s.size() == 0, "initial size is 0");
+
+  s.increment(3);
+  assert(s.isEmpty(), "a nonzero counter with no keys is still empty");
+  s.resetToDefault();
+
+  s.insert(1);
+  assert(!s.isEmpty(), "no longer empty");
+  assert(s.size() == 1, "one key");
+  assert(s.member(1), "key 1 is in the set");
+  assert(s.lookup(1) == 0, "key 1 was numbered 0");
+  assert(s.read() == 1, "inserting a new key advances the counter");
+
+  s.increment(5);
+  assert(s.read() == 6, "value is 6");
+  assert(s.lookup(1) == 0, "the number does not move");
+
+  s.insert(2);
+  assert(s.lookup(2) == 6, "key 2 was numbered 6");
+  assert(s.size() == 2, "two keys");
+  assert(s.read() == 7, "value is 7");
+  s.insert(2);
+  assert(s.size() == 2, "inserting a present key does not add one");
+  assert(s.lookup(2) == 6, "inserting a present key keeps its number");
+  assert(s.read() == 7, "inserting a present key does not advance the counter");
+  s.remove(2);
+  assert(s.read() == 7, "removing a key does not move the counter");
+  s.insert(2);
+  assert(s.lookup(2) == 7, "removing and inserting renumbers");
+  assert(s.read() == 8, "value is 8");
+
+  s.raiseTo(3);
+  assert(s.read() == 8, "raising below the value is a no-op");
+  s.raiseTo(12);
+  assert(s.read() == 12, "raising above the value takes the threshold");
+
+  s.remove(1);
+  assert(!s.member(1), "key 1 is no longer in the set");
+  assert(s.member(2), "key 2 still is");
+  assert(s.size() == 1, "one key left");
+
+  s.resetToDefault();
+  assert(s.read() == 0, "value is 0");
+  assert(!s.member(2), "the set is empty");
+  assert(s.isEmpty(), "empty again");
+}

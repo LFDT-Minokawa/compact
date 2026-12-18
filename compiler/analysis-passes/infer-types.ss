@@ -48,11 +48,29 @@
       (nanopass-case (Ltypes Argument) arg
         [(,var-name ,type) type]))
     (define (format-field-type ftype)
-      (nanopass-case (Ltypes Field-Type) ftype
+      (strict-nanopass-case (Ltypes Field-Type) ftype
         [(field-native) "Field"]
-        [(field-scalar (curve-jubjub)) "JubjubScalar"]
-        [(field-base (curve-secp256k1)) "Secp256k1Base"]
-        [(field-scalar (curve-secp256k1)) "Secp256k1Scalar"]))
+        [(field-base ,ctype)
+         (strict-nanopass-case (Ltypes Curve-Type) ctype
+           [(curve-curve25519) "Curve25519Base"]
+           [(curve-jubjub)
+            ;; The base field of Jubjub is the native field type.
+            (assertf cannot-happen
+              "(field-base (curve-jubjub)) should not occur, use (field-native)")]
+           [(curve-secp256k1) "Secp256k1Base"]
+           [(curve-secp256r1) "Secp256r1Base"])]
+        [(field-scalar ,ctype)
+         (strict-nanopass-case (Ltypes Curve-Type) ctype
+           [(curve-curve25519) "Curve25519Scalar"]
+           [(curve-jubjub) "JubjubScalar"]
+           [(curve-secp256k1) "Secp256k1Scalar"]
+           [(curve-secp256r1) "Secp256r1Scalar"])]))
+    (define (format-point-type ctype)
+      (strict-nanopass-case (Ltypes Curve-Type) ctype
+        [(curve-curve25519) "Curve25519Point"]
+        [(curve-jubjub) "JubjubPoint"]
+        [(curve-secp256k1) "Secp256k1Point"]
+        [(curve-secp256r1) "Secp256r1Point"]))
     (define (format-adt-arg adt-arg)
       (nanopass-case (Ltypes Public-Ledger-ADT-Arg) adt-arg
         [,nat (format "~d" nat)]
@@ -64,7 +82,8 @@
             (format-adt-arg (car adt-arg*)))
           (format "~s~@[<~{~a~^, ~}>~]" adt-name (and (not (null? adt-arg*)) (map format-adt-arg adt-arg*)))))
     (define (format-type type)
-      (nanopass-case (Ltypes Type) type
+      (strict-nanopass-case (Ltypes Type) type
+        [,tvar-name (assertf cannot-happen "format-type should not be applied to external type declarations")]
         [(tboolean ,src) "Boolean"]
         [(tfield ,src ,ftype) (format-field-type ftype)]
         [(tunsigned ,src ,nat)
@@ -73,6 +92,8 @@
                     (and (= (expt 2 bits) (+ nat 1))
                          (format "Uint<~d>" bits))))
              (format "Uint<0..~d>" (+ nat 1)))]
+        [(tpoint ,src ,ctype) (format-point-type ctype)]
+        [(taccumulator ,src) "Accumulator"]
         [(topaque ,src ,opaque-type) (format "Opaque<~s>" opaque-type)]
         [(tunknown) "Unknown"]
         [(tundeclared) "Undeclared"]
@@ -103,13 +124,26 @@
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
          (format-public-adt adt-name adt-arg*)]
         [else (internal-errorf 'format-type "unrecognized type ~a" type)]))
+    (define (format-compact-type type)
+      (nanopass-case (Ltypes Type) type
+        [(tvector ,src ,len ,type) (format "Vector<~d, ~a>" len (format-compact-type type))]
+        [(ttuple ,src ,type* ...) (format "[~{~a~^, ~}]" (map format-compact-type type*))]
+        [(tstruct ,src ,struct-name (,elt-name* ,type*) ...) (symbol->string struct-name)]
+        [(tenum ,src ,enum-name ,elt-name ,elt-name* ...) (symbol->string enum-name)]
+        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+         (symbol->string contract-name)]
+        [(talias ,src ,nominal? ,type-name ,type)
+         (if nominal?
+             (symbol->string type-name)
+             (format-compact-type type))]
+        [else (format-type type)]))
     (define (de-alias type nominal-too?)
       (nanopass-case (Ltypes Type) type
         [(talias ,src ,nominal? ,type-name ,type)
          (guard (or nominal-too? (not nominal?)))
          (de-alias type nominal-too?)]
         [else type]))
-    (module (sametype? subtype?)
+    (module (same-field-type? sametype? subtype?)
       (define (same-adt-arg? adt-arg1 adt-arg2)
         (nanopass-case (Ltypes Public-Ledger-ADT-Arg) adt-arg1
           [,nat1
@@ -133,7 +167,11 @@
                          elt-name1* pure-dcl1* type1** type1*))
                 elt-name2* pure-dcl2* type2** type2*))
       (define (same-curve-type? ctype1 ctype2)
-        (nanopass-case (Ltypes Curve-Type) ctype1
+        (strict-nanopass-case (Ltypes Curve-Type) ctype1
+          [(curve-curve25519)
+           (nanopass-case (Ltypes Curve-Type) ctype2
+             [(curve-curve25519) #t]
+             [else #f])]
           [(curve-jubjub)
            (nanopass-case (Ltypes Curve-Type) ctype2
              [(curve-jubjub) #t]
@@ -141,9 +179,13 @@
           [(curve-secp256k1)
            (nanopass-case (Ltypes Curve-Type) ctype2
              [(curve-secp256k1) #t]
+             [else #f])]
+          [(curve-secp256r1)
+           (nanopass-case (Ltypes Curve-Type) ctype2
+             [(curve-secp256r1) #t]
              [else #f])]))
       (define (same-field-type? ftype1 ftype2)
-        (nanopass-case (Ltypes Field-Type) ftype1
+        (strict-nanopass-case (Ltypes Field-Type) ftype1
           [(field-native)
            (nanopass-case (Ltypes Field-Type) ftype2
              [(field-native) #t]
@@ -159,142 +201,150 @@
       (define (sametype? type1 type2)
         (let ([type1 (de-alias type1 #f)] [type2 (de-alias type2 #f)])
           (or (eq? type1 type2)
-              (T type1
-                 [(tboolean ,src1) (T type2 [(tboolean ,src2) #t])]
-                 [(tfield ,src1 ,ftype1)
-                  (T type2 [(tfield ,src2 ,ftype2) (same-field-type? ftype1 ftype2)])]
-                 [(tunsigned ,src1 ,nat1) (T type2 [(tunsigned ,src2 ,nat2) (= nat1 nat2)])]
-                 [(tbytes ,src1 ,len1) (T type2 [(tbytes ,src2 ,len2) (= len1 len2)])]
-                 [(topaque ,src1 ,opaque-type1)
-                  (T type2
-                     [(topaque ,src2 ,opaque-type2)
-                      (string=? opaque-type1 opaque-type2)])]
-                 [(tvector ,src1 ,len1 ,type1)
-                  (T type2
-                     [(tvector ,src2 ,len2 ,type2)
-                      (and (= len1 len2)
-                           (sametype? type1 type2))]
-                     [(ttuple ,src2 ,type2* ...)
-                      (and (= len1 (length type2*))
-                           (andmap (lambda (type2) (sametype? type1 type2)) type2*))])]
-                 [(ttuple ,src1 ,type1* ...)
-                  (T type2
-                     [(tvector ,src2 ,len2 ,type2)
-                      (and (= (length type1*) len2)
-                           (andmap (lambda (type1) (sametype? type1 type2)) type1*))]
-                     [(ttuple ,src2 ,type2* ...)
-                      (and (= (length type1*) (length type2*))
-                           (andmap sametype? type1* type2*))])]
-                 [(tunknown) (T type2 [(tunknown) #t])]
-                 [(tundeclared) (T type2 [(tundeclared) #t])]
-                 [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
-                  (T type2
-                     [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
-                      (and (eq? contract-name1 contract-name2)
-                           (fx= (length elt-name1*) (length elt-name2*))
-                           (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
-                 [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
-                  (T type2
-                     [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
-                      ; include struct-name and elt-name tests for nominal typing; remove
-                      ; for structural typing.
-                      (and (eq? struct-name1 struct-name2)
-                           (fx= (length elt-name1*) (length elt-name2*))
-                           (andmap eq? elt-name1* elt-name2*)
-                           (andmap sametype? type1* type2*))])]
-                 [(tenum ,src1 ,enum-name1 ,elt-name1 ,elt-name1* ...)
-                  (T type2
-                     [(tenum ,src2 ,enum-name2 ,elt-name2 ,elt-name2* ...)
-                      (and (eq? enum-name1 enum-name2)
-                           (eq? elt-name1 elt-name2)
-                           (fx= (length elt-name1*) (length elt-name2*))
-                           (andmap eq? elt-name1* elt-name2*))])]
-                 [(talias ,src1 ,nominal1? ,type-name1 ,type1)
-                  (assert nominal1?)
-                  (T type2
-                     [(talias ,src2 ,nominal2? ,type-name2 ,type2)
-                      (assert nominal2?)
-                      (and (eq? type-name1 type-name2)
-                           (sametype? type1 type2))])]
-                 [(tadt ,src1 ,adt-name1 ([,adt-formal1* ,adt-arg1*] ...) ,vm-expr (,adt-op1* ...) (,adt-rt-op1* ...))
-                  (T type2
-                     [(tadt ,src2 ,adt-name2 ([,adt-formal2* ,adt-arg2*] ...) ,vm-expr (,adt-op2* ...) (,adt-rt-op2* ...))
-                      (and (eq? adt-name1 adt-name2)
-                           (fx= (length adt-arg1*) (length adt-arg2*))
-                           (andmap same-adt-arg? adt-arg1* adt-arg2*))])]))))
+              (strict-nanopass-case (Ltypes Type) type1
+                [,tvar-name (assertf cannot-happen "sametype? should not be applied to external type declarations")]
+                [(tboolean ,src1) (T type2 [(tboolean ,src2) #t])]
+                [(tfield ,src1 ,ftype1)
+                 (T type2 [(tfield ,src2 ,ftype2) (same-field-type? ftype1 ftype2)])]
+                [(tunsigned ,src1 ,nat1) (T type2 [(tunsigned ,src2 ,nat2) (= nat1 nat2)])]
+                [(tpoint ,src1 ,ctype1)
+                 (T type2 [(tpoint ,src2 ,ctype2) (same-curve-type? ctype1 ctype2)])]
+                [(taccumulator ,src1) (T type2 [(taccumulator ,src2) #t])]
+                [(tbytes ,src1 ,len1) (T type2 [(tbytes ,src2 ,len2) (= len1 len2)])]
+                [(topaque ,src1 ,opaque-type1)
+                 (T type2
+                    [(topaque ,src2 ,opaque-type2)
+                     (string=? opaque-type1 opaque-type2)])]
+                [(tvector ,src1 ,len1 ,type1)
+                 (T type2
+                    [(tvector ,src2 ,len2 ,type2)
+                     (and (= len1 len2)
+                          (sametype? type1 type2))]
+                    [(ttuple ,src2 ,type2* ...)
+                     (and (= len1 (length type2*))
+                          (andmap (lambda (type2) (sametype? type1 type2)) type2*))])]
+                [(ttuple ,src1 ,type1* ...)
+                 (T type2
+                    [(tvector ,src2 ,len2 ,type2)
+                     (and (= (length type1*) len2)
+                          (andmap (lambda (type1) (sametype? type1 type2)) type1*))]
+                    [(ttuple ,src2 ,type2* ...)
+                     (and (= (length type1*) (length type2*))
+                          (andmap sametype? type1* type2*))])]
+                [(tunknown) (T type2 [(tunknown) #t])]
+                [(tundeclared) (T type2 [(tundeclared) #t])]
+                [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+                 (T type2
+                    [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
+                     (and (eq? contract-name1 contract-name2)
+                          (fx= (length elt-name1*) (length elt-name2*))
+                          (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
+                 (T type2
+                    [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
+                     ; include struct-name and elt-name tests for nominal typing; remove
+                     ; for structural typing.
+                     (and (eq? struct-name1 struct-name2)
+                          (fx= (length elt-name1*) (length elt-name2*))
+                          (andmap eq? elt-name1* elt-name2*)
+                          (andmap sametype? type1* type2*))])]
+                [(tenum ,src1 ,enum-name1 ,elt-name1 ,elt-name1* ...)
+                 (T type2
+                    [(tenum ,src2 ,enum-name2 ,elt-name2 ,elt-name2* ...)
+                     (and (eq? enum-name1 enum-name2)
+                          (eq? elt-name1 elt-name2)
+                          (fx= (length elt-name1*) (length elt-name2*))
+                          (andmap eq? elt-name1* elt-name2*))])]
+                [(talias ,src1 ,nominal1? ,type-name1 ,type1)
+                 (assert nominal1?)
+                 (T type2
+                    [(talias ,src2 ,nominal2? ,type-name2 ,type2)
+                     (assert nominal2?)
+                     (and (eq? type-name1 type-name2)
+                          (sametype? type1 type2))])]
+                [(tadt ,src1 ,adt-name1 ([,adt-formal1* ,adt-arg1*] ...) ,vm-expr (,adt-op1* ...) (,adt-rt-op1* ...))
+                 (T type2
+                    [(tadt ,src2 ,adt-name2 ([,adt-formal2* ,adt-arg2*] ...) ,vm-expr (,adt-op2* ...) (,adt-rt-op2* ...))
+                     (and (eq? adt-name1 adt-name2)
+                          (fx= (length adt-arg1*) (length adt-arg2*))
+                          (andmap same-adt-arg? adt-arg1* adt-arg2*))])]))))
       (define (subtype? type1 type2)
         (let ([type1 (de-alias type1 #f)] [type2 (de-alias type2 #f)])
           (or (eq? type1 type2)
-              (T type1
-                 [(tboolean ,src1) (T type2 [(tboolean ,src2) #t])]
-                 [(tfield ,src1 ,ftype1)
-                  (T type2 [(tfield ,src2 ,ftype2) (same-field-type? ftype1 ftype2)])]
-                 [(tunsigned ,src1 ,nat1) (T type2 [(tunsigned ,src2 ,nat2) (<= nat1 nat2)])]
-                 [(tbytes ,src1 ,len1) (T type2 [(tbytes ,src2 ,len2) (= len1 len2)])]
-                 [(topaque ,src1 ,opaque-type1)
-                  (T type2
-                     [(topaque ,src2 ,opaque-type2)
-                      (string=? opaque-type1 opaque-type2)])]
-                 [(tvector ,src1 ,len1 ,type1)
-                  (T type2
-                     [(tvector ,src2 ,len2 ,type2)
-                      (and (= len1 len2)
-                           (subtype? type1 type2))]
-                     [(ttuple ,src2 ,type2* ...)
-                      (and (= len1 (length type2*))
-                           (andmap (lambda (type2) (subtype? type1 type2)) type2*))])]
-                 [(ttuple ,src1 ,type1* ...)
-                  (T type2
-                     [(tvector ,src2 ,len2 ,type2)
-                      (and (= (length type1*) len2)
-                           (andmap (lambda (type1) (subtype? type1 type2)) type1*))]
-                     [(ttuple ,src2 ,type2* ...)
-                      (and (= (length type1*) (length type2*))
-                           (andmap subtype? type1* type2*))])]
-                 [(tunknown) #t] ; tunknown values originate from empty-vector constants.
-                 [(tundeclared) (T type2 [(tundeclared) #t])]
-                 [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
-                  (T type2
-                     [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
-                      (and (eq? contract-name1 contract-name2)
-                           (fx>= (length elt-name1*) (length elt-name2*))
-                           (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
-                 [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
-                  (T type2
-                     [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
-                      ; include struct-name and elt-name tests for nominal typing; remove
-                      ; and change sametype? to subtype? for structural typing.
-                      (and (eq? struct-name1 struct-name2)
-                           (fx= (length elt-name1*) (length elt-name2*))
-                           (andmap eq? elt-name1* elt-name2*)
-                           (andmap sametype? type1* type2*))])]
-                 [(tenum ,src1 ,enum-name1 ,elt-name1 ,elt-name1* ...)
-                  (T type2
-                     [(tenum ,src2 ,enum-name2 ,elt-name2 ,elt-name2* ...)
-                      (and (eq? enum-name1 enum-name2)
-                           (eq? elt-name1 elt-name2)
-                           (fx= (length elt-name1*) (length elt-name2*))
-                           (andmap eq? elt-name1* elt-name2*))])]
-                 [(talias ,src1 ,nominal1? ,type-name1 ,type1)
-                  (assert nominal1?)
-                  (T type2
-                     [(talias ,src2 ,nominal2? ,type-name2 ,type2)
-                      (assert nominal2?)
-                      (and (eq? type-name1 type-name2)
-                           (sametype? type1 type2))])]
-                 [(tadt ,src1 ,adt-name1 ([,adt-formal1* ,adt-arg1*] ...) ,vm-expr (,adt-op1* ...) (,adt-rt-op1* ...))
-                  (T type2
-                     [(tadt ,src2 ,adt-name2 ([,adt-formal2* ,adt-arg2*] ...) ,vm-expr (,adt-op2* ...) (,adt-rt-op2* ...))
-                      (and (eq? adt-name1 adt-name2)
-                           (fx= (length adt-arg1*) (length adt-arg2*))
-                           (andmap same-adt-arg? adt-arg1* adt-arg2*))])])
+              (strict-nanopass-case (Ltypes Type) type1
+                [,tvar-name (assertf cannot-happen "subtype? should not be applied to external type declarations")]
+                [(tboolean ,src1) (T type2 [(tboolean ,src2) #t])]
+                [(tfield ,src1 ,ftype1)
+                 (T type2 [(tfield ,src2 ,ftype2) (same-field-type? ftype1 ftype2)])]
+                [(tunsigned ,src1 ,nat1) (T type2 [(tunsigned ,src2 ,nat2) (<= nat1 nat2)])]
+                [(tpoint ,src1 ,ctype1)
+                 (T type2 [(tpoint ,src2 ,ctype2) (same-curve-type? ctype1 ctype2)])]
+                [(taccumulator ,src1) (T type2 [(taccumulator ,src2) #t])]
+                [(tbytes ,src1 ,len1) (T type2 [(tbytes ,src2 ,len2) (= len1 len2)])]
+                [(topaque ,src1 ,opaque-type1)
+                 (T type2
+                    [(topaque ,src2 ,opaque-type2)
+                     (string=? opaque-type1 opaque-type2)])]
+                [(tvector ,src1 ,len1 ,type1)
+                 (T type2
+                    [(tvector ,src2 ,len2 ,type2)
+                     (and (= len1 len2)
+                          (subtype? type1 type2))]
+                    [(ttuple ,src2 ,type2* ...)
+                     (and (= len1 (length type2*))
+                          (andmap (lambda (type2) (subtype? type1 type2)) type2*))])]
+                [(ttuple ,src1 ,type1* ...)
+                 (T type2
+                    [(tvector ,src2 ,len2 ,type2)
+                     (and (= (length type1*) len2)
+                          (andmap (lambda (type1) (subtype? type1 type2)) type1*))]
+                    [(ttuple ,src2 ,type2* ...)
+                     (and (= (length type1*) (length type2*))
+                          (andmap subtype? type1* type2*))])]
+                [(tunknown) #t] ; tunknown values originate from empty-vector constants.
+                [(tundeclared) (T type2 [(tundeclared) #t])]
+                [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+                 (T type2
+                    [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
+                     (and (eq? contract-name1 contract-name2)
+                          (fx>= (length elt-name1*) (length elt-name2*))
+                          (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
+                 (T type2
+                    [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
+                     ; include struct-name and elt-name tests for nominal typing; remove
+                     ; and change sametype? to subtype? for structural typing.
+                     (and (eq? struct-name1 struct-name2)
+                          (fx= (length elt-name1*) (length elt-name2*))
+                          (andmap eq? elt-name1* elt-name2*)
+                          (andmap sametype? type1* type2*))])]
+                [(tenum ,src1 ,enum-name1 ,elt-name1 ,elt-name1* ...)
+                 (T type2
+                    [(tenum ,src2 ,enum-name2 ,elt-name2 ,elt-name2* ...)
+                     (and (eq? enum-name1 enum-name2)
+                          (eq? elt-name1 elt-name2)
+                          (fx= (length elt-name1*) (length elt-name2*))
+                          (andmap eq? elt-name1* elt-name2*))])]
+                [(talias ,src1 ,nominal1? ,type-name1 ,type1)
+                 (assert nominal1?)
+                 (T type2
+                    [(talias ,src2 ,nominal2? ,type-name2 ,type2)
+                     (assert nominal2?)
+                     (and (eq? type-name1 type-name2)
+                          (sametype? type1 type2))])]
+                [(tadt ,src1 ,adt-name1 ([,adt-formal1* ,adt-arg1*] ...) ,vm-expr (,adt-op1* ...) (,adt-rt-op1* ...))
+                 (T type2
+                    [(tadt ,src2 ,adt-name2 ([,adt-formal2* ,adt-arg2*] ...) ,vm-expr (,adt-op2* ...) (,adt-rt-op2* ...))
+                     (and (eq? adt-name1 adt-name2)
+                          (fx= (length adt-arg1*) (length adt-arg2*))
+                          (andmap same-adt-arg? adt-arg1* adt-arg2*))])])
               (T type2
                  [(tundeclared) #t])))))
     (define (public-adt? type)
       (nanopass-case (Ltypes Type) (de-alias type #t)
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #t]
         [else #f]))
-    (define (verify-non-adt-type! src type fmt . arg*)
+    (define (check-non-adt-type! src type fmt . arg*)
       (when (public-adt? type)
         (source-errorf src
                         "expected ~a type to be an ordinary Compact type but received ADT type ~a"
@@ -304,8 +354,28 @@
       (syntax-rules ()
         [(_ ?type ?src ?fmt ?arg ...)
          (let ([type (Type ?type)])
-           (verify-non-adt-type! ?src type ?fmt ?arg ...)
+           (check-non-adt-type! ?src type ?fmt ?arg ...)
            type)]))
+    ;; An Accumulator a circuit computes lives only in its registers, so it has no
+    ;; value to store, return from an exported circuit, or pass to a witness or
+    ;; another contract, and it cannot sit inside an aggregate.  Only one supplied
+    ;; from outside has an encoding: a witness may return one and an exported
+    ;; circuit may take one.
+    (define (contains-accumulator? type)
+      (type-contains? type
+        (lambda (type)
+          (T type [(taccumulator ,src) #t]))))
+    (define (verify-no-accumulator! src type fmt . arg*)
+      (when (contains-accumulator? type)
+        (source-errorf src "~a cannot be or contain an Accumulator, but has type ~a"
+                       (apply format fmt arg*)
+                       (format-type type))))
+    (define (verify-no-accumulator-args! what arg*)
+      (for-each
+        (lambda (arg)
+          (verify-no-accumulator! (id-src (arg->name arg)) (arg->type arg)
+            "argument '~a' of ~a" (id-sym (arg->name arg)) what))
+        arg*))
     (define (type-contains? type base-predicate)
       (let recur ([type type])
         (nanopass-case (Ltypes Type) type
@@ -355,13 +425,6 @@
         (lambda (type)
           (T type
             [(topaque ,src ,opaque-type) (or (string=? opaque-type "string") (string=? opaque-type "Uint8Array"))]))))
-    (define (contains-secp256k1? type)
-      (type-contains? type
-        (lambda (type)
-          (T type
-            [(tfield ,src (field-base (curve-secp256k1))) #t]
-            [(tfield ,src (field-scalar (curve-secp256k1))) #t]
-            [(topaque ,src ,opaque-type) (string=? opaque-type "Secp256k1Point")]))))
     (define (do-call src fold? fun actual-type* build-call)
       (define compatible-args?
         (let ([nactual (length actual-type*)])
@@ -379,7 +442,7 @@
              (id-src (blob-name blob2))))
          (define (opaque-hashing-error? symbolic-name blob)
            (and (blob-is-native blob)
-                (memq symbolic-name '(persistentHash persistentCommit keccak256))
+                (memq symbolic-name '(persistentHash persistentCommit keccak256 sha512))
                 (> (length (blob-arg-type* blob)) 0)
                 (contains-js-opaque? (car (blob-arg-type* blob)))))
          (let outer ([function-name** function-name**] [arg-incompatible-blob** '()] [fold-incompatible-blob** '()])
@@ -627,19 +690,22 @@
                (values
                  (if nominal? (cons type-name type-name*) type-name*)
                  unaliased-type))]
-            [(tfield ,src (field-native)) (values '() type)]
-            [(tfield ,src (field-scalar (curve-secp256k1))) (values '() type)]
+            [(tfield ,src ,ftype)
+             (guard (nanopass-case (Ltypes Field-Type) ftype
+                      [(field-scalar (curve-jubjub)) #f]
+                      [else #t]))
+             (values '() type)]
             [(tunsigned ,src ,nat) (values '() type)]
             [else (source-errorf src "~a is an invalid ~a operand type for binary arithmetic operator ~a"
                     (format-type type) l/r op)]))
-        (define (make-native-field-op)
-          (let ([result-type (with-output-language (Ltypes Type) `(tfield ,src (field-native)))])
+        (define (make-field-op field-type)
+          (let ([result-type (with-output-language (Ltypes Type) `(tfield ,src ,field-type))])
             (values
-              (k #f
+              (k result-type
                 (maybe-safecast src result-type type1 expr1)
                 (maybe-safecast src result-type type2 expr2))
               result-type)))
-        (define (invalid-combination)
+        (define (incompatible-combination)
           (source-errorf src "incompatible combination of types ~a and ~a for binary arithmetic operator ~a"
             (format-type type1)
             (format-type type2)
@@ -648,35 +714,36 @@
                      [(type-name2* unaliased-type2) (condense type2 "right")])
           (let-values
               ([(result-expr result-type)
-                (nanopass-case (Ltypes Type) unaliased-type1
-                  [(tfield ,src1 (field-native))
-                   (nanopass-case (Ltypes Type) unaliased-type2
-                     [(tfield ,src2 (field-native))
-                      (make-native-field-op)]
-                     [(tunsigned ,src2 ,nat)
-                      (make-native-field-op)]
-                     [else (invalid-combination)])]
-                  [(tfield ,src1 (field-scalar (curve-secp256k1)))
-                   (guard (eq? op '*))
-                   (nanopass-case (Ltypes Type) unaliased-type2
-                     [(tfield ,src2 (field-scalar (curve-secp256k1)))
-                      (values (k #f expr1 expr2) unaliased-type1)]
-                     [else (invalid-combination)])]
-                  [(tunsigned ,src1 ,nat1)
-                   (nanopass-case (Ltypes Type) unaliased-type2
-                     [(tfield ,src2 (field-native))
-                      (make-native-field-op)]
-                     [(tunsigned ,src2 ,nat2)
-                      (let ([result-nat (case op
-                                          [+ (+ nat1 nat2)]
-                                          [* (* nat1 nat2)]
-                                          [- nat1]
-                                          [else (assert cannot-happen)])])
-                        (unless (<= result-nat (max-unsigned))
-                          (source-errorf src "resulting value might exceed largest representable Uint value (for Field semantics, cast either operand to Field)"))
-                        (let ([mbits (max 1 (integer-length result-nat))])
-                          (assert (<= mbits (unsigned-bits)))
-                          (let ([result-type (with-output-language (Ltypes Type) `(tunsigned ,src ,result-nat))])
+                (with-output-language (Ltypes Field-Type)
+                  (nanopass-case (Ltypes Type) unaliased-type1
+                    [(tfield ,src1 (field-native))
+                     (nanopass-case (Ltypes Type) unaliased-type2
+                       [(tfield ,src2 (field-native))
+                        (make-field-op `(field-native))]
+                       [(tunsigned ,src2 ,nat)
+                        (make-field-op `(field-native))]
+                       [else (incompatible-combination)])]
+                    [(tfield ,src1 ,ftype1)
+                     ;; ftype1 can't be JubjubScalar because `condense` doesn't allow it.
+                     (nanopass-case (Ltypes Type) unaliased-type2
+                       [(tfield ,src2 ,ftype2)
+                        (guard (same-field-type? ftype1 ftype2))
+                        (make-field-op ftype1)]
+                       [else (incompatible-combination)])]
+                    [(tunsigned ,src1 ,nat1)
+                     (nanopass-case (Ltypes Type) unaliased-type2
+                       [(tfield ,src2 (field-native))
+                        (make-field-op `(field-native))]
+                       [(tunsigned ,src2 ,nat2)
+                        (let ([result-nat (case op
+                                            [+ (+ nat1 nat2)]
+                                            [* (* nat1 nat2)]
+                                            [- nat1]
+                                            [else (assert cannot-happen)])])
+                          (unless (<= result-nat (max-unsigned))
+                            (source-errorf src "resulting value might exceed largest representable Uint value (for Field semantics, cast either operand to Field)"))
+                          (let ([result-type (with-output-language (Ltypes Type)
+                                               `(tunsigned ,src ,result-nat))])
                             (define (maybe-cast nat^ type^ expr)
                               (if (= nat^ result-nat)
                                   expr
@@ -691,36 +758,41 @@
                                           (lambda (expr2)
                                             `(seq ,src
                                                (assert ,src
-                                                 ,(let-values ([(type nat) (if (< nat1 nat2) (values type2 nat2) (values type1 nat1))])
+                                                 ,(let-values ([(type nat) (if (< nat1 nat2)
+                                                                               (values type2 nat2)
+                                                                               (values type1 nat1))])
                                                     (let ([mbits (fxmax 1 (integer-length nat))])
                                                       (with-output-language (Ltypes Expression)
-                                                        `(>= ,src ,mbits ,(maybe-safecast src type type1 expr1) ,(maybe-safecast src type type2 expr2)))))
+                                                        `(>= ,src ,mbits
+                                                           ,(maybe-safecast src type type1 expr1)
+                                                           ,(maybe-safecast src type type2 expr2)))))
                                                  "result of subtraction would be negative")
-                                               ,(k mbits
+                                               ,(k result-type
                                                   (maybe-cast nat1 type1 expr1)
                                                   (maybe-cast nat2 type2 expr2)))))))
-                                    (k mbits
+                                    (k result-type
                                       (maybe-cast nat1 type1 expr1)
                                       (maybe-cast nat2 type2 expr2))))
-                              result-type))))]
-                     [else (invalid-combination)])]
-                  [else (invalid-combination)])])
+                              result-type)))]
+                       [else (incompatible-combination)])]
+                    [else (incompatible-combination)]))])
             (if (and (null? type-name1*) (null? type-name2*))
                 (values result-expr result-type)
                 (begin
-                  ; this is, in effect, (sametype? type1 type2)
+                  ;; this is, in effect, (sametype? type1 type2)
                   (unless (and (equal? type-name1* type-name2*)
                                (sametype? unaliased-type1 unaliased-type2))
-                    (invalid-combination))
+                    (incompatible-combination))
                   (values
                     (with-output-language (Ltypes Expression)
                       (nanopass-case (Ltypes Type) unaliased-type1
                         [(tunsigned ,src1 ,nat1)
-                         (if (eq? op '-)
-                             result-expr
-                             (let ([result-nat (nanopass-case (Ltypes Type) result-type
-                                                 [(tunsigned ,src ,nat) nat]
-                                                 [else (assert cannot-happen)])])
+                         ;; result-nat is nat1 for -, for + when nat1 is 0, and for * when nat1 is 0 or 1.
+                         (let ([result-nat (nanopass-case (Ltypes Type) result-type
+                                             [(tunsigned ,src ,nat) nat]
+                                             [else (assert cannot-happen)])])
+                           (if (= result-nat nat1)
+                               result-expr
                                `(downcast-unsigned ,src ,result-nat ,nat1 ,result-expr)))]
                         [else `(safe-cast ,src ,type1 ,result-type ,result-expr)]))
                     type1)))))))
@@ -750,8 +822,8 @@
         (with-output-language (Ltypes Type) `(tboolean ,src))))
     (define (equality-operator src expr1 expr2 k)
       (let*-values ([(expr1 type1) (Care expr1)] [(expr2 type2) (Care expr2)])
-        (verify-non-adt-type! src type1 "equality-operator left operand")
-        (verify-non-adt-type! src type2 "equality-operator right operand")
+        (check-non-adt-type! src type1 "equality-operator left operand")
+        (check-non-adt-type! src type2 "equality-operator right operand")
         (let ([type (cond
                       [(subtype? type1 type2) type2]
                       [(subtype? type2 type1) type1]
@@ -765,7 +837,7 @@
             (with-output-language (Ltypes Type) `(tboolean ,src))))))
     (define (find-adt-op src elt-name sugar? adt-name adt-op* type* expr expr* fail)
       (let ([elt-name (cond
-                        [(hashtable-ref ledger-op-aliases elt-name #f) =>
+                        [(hashtable-ref (ledger-op-aliases) elt-name #f) =>
                          (lambda (new-elt-name)
                            (record-alias! src elt-name new-elt-name)
                            new-elt-name)]
@@ -774,7 +846,8 @@
           (if (null? adt-op*)
               (fail)
               (nanopass-case (Ltypes ADT-Op) (car adt-op*)
-                [(,ledger-op ,op-class ((,var-name* ,type^* ,discloses?*) ...) ,type ,vm-code)
+                [(,ledger-op ,op-class ((,var-name* ,type^* ,discloses?*) ...) ,type
+                   ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
                  (if (eq? ledger-op elt-name)
                      (let ([ndeclared (length type^*)] [nactual (length type*)])
                        (unless (fx= nactual ndeclared)
@@ -876,9 +949,8 @@
                     (let* ([name (hashtable-ref export-name->name elt-name #f)]
                            [type.type* (or (and name (hashtable-ref name->type.type* name #f))
                                            (source-errorf src "contract implements failure:\n  this contract does not export a circuit named ~s" elt-name))])
-                      (when pure-dcl?
-                        (unless (id-pure? name)
-                          (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  it is not declared pure" elt-name)))
+                      (when (id-pure? name)
+                        (source-errorf src "contract implements failure:\n  this contract exports a circuit named ~s, but\n  it is declared pure, and a circuit declared in a contract type must have a proof" elt-name))
                       (let ([type^ (car type.type*)] [type^* (cdr type.type*)])
                         (let ([n (length type*)] [n^ (length type^*)])
                           (unless (= n^ n)
@@ -908,13 +980,68 @@
                   type*)]
                [else (source-errorf src "non-contract type ~a in contract implements form"
                                     (format-type type))])]))))
-    (define (serializable? type)
-      (nanopass-case (Ltypes Type) (de-alias type #t)
-        [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #f]
-        [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...) #f]
-        [(topaque ,src^ ,opaque-type) #f]
-        [else #t]))
-    (define (validate-event-type! src type)
+    ;; Check serializability, fail or return the version bytes.
+    (define (serialized-version src type)
+      (define (contains component)
+        (source-errorf src "~a is not a serializable type because it contains ~a"
+          (format-compact-type type) (format-compact-type component)))
+      (bytevector 0
+        (let minor ([type type]
+                    [fail (lambda (t)
+                            (source-errorf src "~a is not a serializable type"
+                              (format-compact-type t)))])
+          (nanopass-case (Ltypes Type) type
+            [(tvector ,src^ ,len ,type^) (minor type^ contains)]
+            [(ttuple ,src^ ,type* ...)
+             (fold-left (lambda (m t) (max m (minor t contains))) 0 type*)]
+            [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
+             (fold-left (lambda (m t) (max m (minor t contains))) 0 type*)]
+            [(talias ,src^ ,nominal? ,type-name ,type^)
+             (minor type^ (if nominal? (lambda (t) (fail type)) fail))]
+            [(tpoint ,src^ ,ctype)
+             ;; Intended but not implemented yet.
+             (fail type)]
+            [(topaque ,src^ ,opaque-type)
+             (fail type)]
+            ;; Never serializable, an Accumulator obtained from bytes would bypass proof verification.
+            [(taccumulator ,src^) (fail type)]
+            [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+             (fail type)]
+            [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
+             (fail type)]
+            [else 0]))))
+    ;; TODO(kmillikin): this can be combined with `serialized-version` in a single walk over the type.
+    (define (raw-serialized-size type)
+      ;; Uint<0..1> and single-element enumerations take no bytes.
+      (define (unsigned-size nat)
+        (quotient (+ (integer-length nat) 7) 8))
+      (let size ([type type])
+        (nanopass-case (Ltypes Type) type
+          [(tboolean ,src) 1]
+          [(tfield ,src ,ftype)
+           (strict-nanopass-case (Ltypes Field-Type) ftype
+             [(field-native) (1+ (field-bytes))]
+             [(field-base ,ctype)
+              (strict-nanopass-case (Ltypes Curve-Type) ctype
+                [(curve-curve25519) 32]
+                [(curve-jubjub) (assert cannot-happen)]
+                [(curve-secp256k1) 32]
+                [(curve-secp256r1) 32])]
+             [(field-scalar ,ctype)
+              (strict-nanopass-case (Ltypes Curve-Type) ctype
+                [(curve-curve25519) 32]
+                [(curve-jubjub) 32]
+                [(curve-secp256k1) 32]
+                [(curve-secp256r1) 32])])]
+          [(tunsigned ,src ,nat) (unsigned-size nat)]
+          [(tbytes ,src ,len) len]
+          [(tvector ,src ,len ,type) (* len (size type))]
+          [(ttuple ,src ,type* ...) (fold-left (lambda (n t) (+ n (size t))) 0 type*)]
+          [(tstruct ,src ,struct-name (,elt-name* ,type*) ...) (fold-left (lambda (n t) (+ n (size t))) 0 type*)]
+          [(tenum ,src ,enum-name ,elt-name ,elt-name* ...) (unsigned-size (length elt-name*))]
+          [(talias ,src ,nominal? ,type-name ,type) (size type)]
+          [else (assert cannot-happen)])))
+    (define (check-event-type! src type)
       (let ([type (de-alias type #t)])
         (nanopass-case (Ltypes Type) type
           [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...)
@@ -942,8 +1069,8 @@
                   (let ([ht (make-hashtable symbol-hash eq?)])
                     (for-each (lambda (n t) (hashtable-set! ht n t)) struct-name* type*)
                     ht)])
-       (fluid-let ([contract-type-ht (make-contract-type-hashtable)])
-         (maplr Program-Element unused-pelt*))
+       (let ([unused-pelt* (fluid-let ([contract-type-ht (make-contract-type-hashtable)])
+                             (maplr Program-Element unused-pelt*))])
        (fluid-let ([contract-type-ht (make-contract-type-hashtable)])
          (let* ([pelt* (maplr Program-Element pelt*)]
                 [contract-type*
@@ -954,7 +1081,8 @@
                        (symbol->string (contract-name ct2))))
                    (vector->list (hashtable-keys contract-type-ht)))])
            (for-each (contract-implements! pelt* export-name* name*) cidecl*)
-           `(program ,src (,contract-type* ...) ((,struct-name* ,type*) ...) ((,export-name* ,name*) ...) ,pelt* ...))))])
+           (check-accumulator-usage! (append unused-pelt* pelt*))
+           `(program ,src (,contract-type* ...) ((,struct-name* ,type*) ...) ((,export-name* ,name*) ...) ,pelt* ...)))))])
   (Set-Program-Element-Type! : Program-Element (ir) -> * (void)
     (definitions
       (define (build-function kind is-native name arg* type)
@@ -965,15 +1093,12 @@
     [(native ,src ,function-name ,native-entry (,[arg*] ...) ,[Return-Type : type src "circuit" -> type])
      (build-function (native-entry-class native-entry) #t function-name arg* type)]
     [(witness ,src ,function-name (,[arg*] ...) ,[Return-Type : type src "witness" -> type])
-     (when (and (not (feature-zkir-v3)) (contains-secp256k1? type))
-       (source-errorf src "secp256k1 is not supported in ZKIR v2: try recompiling with the flag `--feature-zkir-v3`"))
      (build-function 'witness #f function-name arg* type)]
     [(public-ledger-declaration ,src ,ledger-field-name ,[type])
      (unless (public-adt? type)
        (source-errorf src "expected ADT-type for ledger declaration after expand-modules-and-types, received ~a"
                           (format-type type)))
-     (when (and (not (feature-zkir-v3)) (contains-secp256k1? type))
-       (source-errorf src "secp256k1 is not supported in ZKIR v2: try recompiling with the flag `--feature-zkir-v3`"))
+     (verify-no-accumulator! src type "ledger field ~a" (id-sym ledger-field-name))
      (set-idtype! ledger-field-name (Idtype-Base type))]
     [else (void)])
   (External-Contract-Declaration! : External-Contract-Declaration (ir) -> * (void)
@@ -981,18 +1106,20 @@
      (for-each External-Contract-Circuit! ecdecl-circuit*)])
   (External-Contract-Circuit! : External-Contract-Circuit (ir) -> * (void)
     [(,src ,pure-dcl ,elt-name (,[arg*] ...) ,type)
-     (Non-ADT-Type type src "circuit ~a return" elt-name)])
+     (let ([what (format "contract circuit ~a" elt-name)])
+       (verify-no-accumulator-args! what arg*)
+       (verify-no-accumulator! src (Non-ADT-Type type src "circuit ~a return" elt-name)
+         "return value of ~a" what))])
   (Program-Element : Program-Element (ir) -> Program-Element ())
   (Ledger-Constructor : Ledger-Constructor (ir) -> Ledger-Constructor ()
     [(constructor ,src (,[arg*] ...) ,expr)
+     (verify-no-accumulator-args! "the ledger constructor" arg*)
      (let-values ([(expr return-type) (do-circuit-body src "ledger constructor" arg* (with-output-language (Ltypes Type) `(ttuple ,src)) expr)])
        `(constructor ,src (,arg* ...) ,expr))])
   (Circuit-Definition : Circuit-Definition (ir) -> Circuit-Definition ()
     [(circuit ,src ,function-name (,[arg*] ...) ,[Return-Type : type src "circuit" -> type] ,expr)
-     (when (and (not (feature-zkir-v3))
-                (or (contains-secp256k1? type)
-                    (ormap (lambda (arg) (contains-secp256k1? (arg->type arg))) arg*)))
-       (source-errorf src "secp256k1 is not supported in ZKIR v2: try recompiling with the flag `--feature-zkir-v3`"))
+     (when (id-exported? function-name)
+       (verify-no-accumulator! src type "return value of exported circuit ~a" (id-sym function-name)))
      (let-values ([(expr return-type) (do-circuit-body src (format "circuit ~a" (id-sym function-name)) arg* type expr)])
        `(circuit ,src ,function-name (,arg* ...) ,return-type ,expr))])
   (Native-Declaration : Native-Declaration (ir) -> Native-Declaration ()
@@ -1000,12 +1127,17 @@
      `(native ,src ,function-name ,native-entry (,arg* ...) ,type)])
   (Witness-Declaration : Witness-Declaration (ir) -> Witness-Declaration ()
     [(witness ,src ,function-name (,[arg*] ...) ,[Return-Type : type src "witness" -> type])
+     ;; a witness may return an Accumulator, which prepareVerification binds to
+     ;; an inner proof and accumulates, but cannot take one
+     (verify-no-accumulator-args! (format "witness ~a" (id-sym function-name)) arg*)
      `(witness ,src ,function-name (,arg* ...) ,type)])
   (Export-Type-Definition :  Export-Type-Definition (ir) -> Export-Type-Definition ()
     [(export-typedef ,src ,type-name (,tvar-name* ...) ,[type])
      (if (public-adt? type)
          (source-errorf src "cannot export alias for ADT types from the top level")
-         `(export-typedef ,src ,type-name (,tvar-name* ...) ,type))])
+         (begin
+           (verify-no-accumulator! src type "exported type ~a" type-name)
+           `(export-typedef ,src ,type-name (,tvar-name* ...) ,type)))])
   (ADT-Op : ADT-Op (ir) -> ADT-Op ())
   (ADT-Op-Class : ADT-Op-Class (ir) -> ADT-Op-Class ())
   (Argument : Argument (ir) -> Argument ()
@@ -1019,34 +1151,46 @@
     [(tboolean ,src) `(tboolean ,src)]
     [(tfield ,src ,[ftype]) `(tfield ,src ,ftype)]
     [(tunsigned ,src ,nat) `(tunsigned ,src ,nat)]
+    [(tpoint ,src ,[ctype]) `(tpoint ,src ,ctype)]
+    [(taccumulator ,src) `(taccumulator ,src)]
     [(topaque ,src ,opaque-type) `(topaque ,src ,opaque-type)]
     [(tundeclared) `(tundeclared)]
     [(tvector ,src ,len ,type)
      (let ([type (Non-ADT-Type type src "vector element")])
+       (verify-no-accumulator! src type "vector element")
        `(tvector ,src ,len ,type))]
     [(tbytes ,src ,len)
      `(tbytes ,src ,len)]
     [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
      (let ([type** (map (lambda (type* elt-name)
                           (map (lambda (type i)
-                                 (Non-ADT-Type type src "circuit '~a' argument ~d" elt-name (fx+ i 1)))
+                                 (let ([type (Non-ADT-Type type src "circuit '~a' argument ~d" elt-name (fx+ i 1))])
+                                   (verify-no-accumulator! src type "circuit '~a' argument ~d" elt-name (fx+ i 1))
+                                   type))
                                type*
                                (enumerate type*)))
                         type**
                         elt-name*)]
-           [type* (map (lambda (type elt-name) (Non-ADT-Type type src "circuit '~a' return" elt-name))
+           [type* (map (lambda (type elt-name)
+                         (let ([type (Non-ADT-Type type src "circuit '~a' return" elt-name)])
+                           (verify-no-accumulator! src type "circuit '~a' return" elt-name)
+                           type))
                        type*
                        elt-name*)])
        `(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...))]
     [(ttuple ,src ,type* ...)
      (let ([type* (map (lambda (type i)
-                         (Non-ADT-Type type src "tuple element ~d" (fx+ i 1)))
+                         (let ([type (Non-ADT-Type type src "tuple element ~d" (fx+ i 1))])
+                           (verify-no-accumulator! src type "tuple element ~d" (fx+ i 1))
+                           type))
                        type*
                        (enumerate type*))])
        `(ttuple ,src ,type* ...))]
     [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
      (let ([type* (map (lambda (type elt-name)
-                         (Non-ADT-Type type src "struct field '~a'" elt-name))
+                         (let ([type (Non-ADT-Type type src "struct field '~a'" elt-name)])
+                           (verify-no-accumulator! src type "struct field '~a'" elt-name)
+                           type))
                        type*
                        elt-name*)])
        `(tstruct ,src ,struct-name (,elt-name* ,type*) ...))]
@@ -1207,7 +1351,10 @@
        [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
         (guard (eq? adt-name 'Kernel))
         (source-errorf src "default is not defined for ADT type Kernel")]
-       [else (values `(default ,src ,type) type)])]
+       [else
+        (when (contains-accumulator? type)
+          (source-errorf src "default is not defined for type ~a" (format-type type)))
+        (values `(default ,src ,type) type)])]
     [(if ,src ,[Care : expr0 type0] ,expr1 ,expr2)
      (unless (nanopass-case (Ltypes Type) (de-alias type0 #t)
                [(tboolean ,src1) #t]
@@ -1233,7 +1380,7 @@
         (let ([elt-name (cond
                           [(and (stdlib-src? src1)
                                 (assp (lambda (x) (and (eq? (car x) struct-name) (eq? (cdr x) elt-name)))
-                                      stdlib-struct-field-aliases)) =>
+                                      (stdlib-struct-field-aliases))) =>
                            (lambda (a)
                              (let ([new-elt-name (cdr a)])
                                (record-alias! src elt-name new-elt-name)
@@ -1255,31 +1402,37 @@
      (let-values ([(expr type) (elt-call-lhs ir src "." #f)])
        (desugar-ledger-read src expr type))]
     [(emit ,src ,[Care : expr type])
-     (validate-event-type! src type)
+     (check-event-type! src type)
      (values
-       `(emit ,src ,type ,expr)
+       `(emit ,src ,type ,(raw-serialized-size type) ,expr)
        (with-output-language (Ltypes Type) `(ttuple ,src)))]
     [(serialize ,src ,len ,[type] ,[Care : expr type^])
-     (unless (serializable? type)
-       (source-errorf src "~a is not a serializable type" (format-type type)))
-     (unless (subtype? type^ type)
-       (source-errorf src "mismatch between actual type ~a and parameterized type ~a in call to serialize"
-                      (format-type type^)
-                      (format-type type)))
-     (values
-       `(serialize ,src ,len ,type ,(maybe-safecast src type type^ expr))
-       (with-output-language (Ltypes Type) `(tbytes ,src ,len)))]
+     ;; `serialized-version` also checks serializability.  It returns the version or fails.
+     (let* ([version (serialized-version src type)]
+            [size (+ (bytevector-length version) (raw-serialized-size type))])
+       (unless (<= size len)
+         (source-errorf src "actual serialized size ~d exceeds specified length ~d for type ~a"
+           size len (format-compact-type type)))
+       (unless (subtype? type^ type)
+         (source-errorf src "mismatch between actual type ~a and parameterized type ~a in call to serialize"
+           (format-type type^) (format-type type)))
+       (values
+         `(serialize ,src ,version ,len ,type ,(maybe-safecast src type type^ expr))
+         (with-output-language (Ltypes Type) `(tbytes ,src ,len))))]
     [(deserialize ,src ,len ,[type] ,[Care : expr type^])
-     (unless (serializable? type)
-       (source-errorf src "~a is not a serializable type" (format-type type)))
-     (let ([expected-type (with-output-language (Ltypes Type) `(tbytes ,src ,len))])
-       (unless (sametype? type^ expected-type)
-         (source-errorf src "expected deserialize argument to have type ~a, received ~a"
-                        (format-type expected-type)
-                        (format-type type^))))
-     (values
-       `(deserialize ,src ,len ,type ,expr)
-       type)]
+     ;; `serialized-version` also checks serializability.  It returns the version or fails.
+     (let* ([version (serialized-version src type)]
+            [size (+ (bytevector-length version) (raw-serialized-size type))])
+       (unless (<= size len)
+         (source-errorf src "actual serialized size ~d exceeds specified length ~d for type ~a"
+           size len (format-compact-type type)))
+       (let ([expected-type (with-output-language (Ltypes Type) `(tbytes ,src ,len))])
+         (unless (sametype? type^ expected-type)
+           (source-errorf src "expected deserialize argument to have type ~a, received ~a"
+             (format-type expected-type) (format-type type^))))
+       (values
+         `(deserialize ,src ,version ,len ,type ,expr)
+         type))]
     [(= ,src ,[elt-call-lhs : expr1 src "=" #t -> expr1 type1] ,[Care : expr2 type2])
      (nanopass-case (Ltypes Type) (de-alias type1 #t)
        [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
@@ -1502,16 +1655,16 @@
                      `(tvector ,src ,len ,elt-type)))))]))])]
     [(+ ,src ,expr1 ,expr2)
      (arithmetic-binop src '+ expr1 expr2
-       (lambda (mbits expr1 expr2)
-         `(+ ,src ,mbits ,expr1 ,expr2)))]
+       (lambda (type expr1 expr2)
+         `(+ ,src ,type ,expr1 ,expr2)))]
     [(- ,src ,expr1 ,expr2)
      (arithmetic-binop src '- expr1 expr2
-       (lambda (mbits expr1 expr2)
-         `(- ,src ,mbits ,expr1 ,expr2)))]
+       (lambda (type expr1 expr2)
+         `(- ,src ,type ,expr1 ,expr2)))]
     [(* ,src ,expr1 ,expr2)
      (arithmetic-binop src '* expr1 expr2
-       (lambda (mbits expr1 expr2)
-         `(* ,src ,mbits ,expr1 ,expr2)))]
+       (lambda (type expr1 expr2)
+         `(* ,src ,type ,expr1 ,expr2)))]
     [(< ,src ,expr1 ,expr2)
      (relational-operator src expr1 expr2
        (lambda (bits expr1 expr2)
@@ -1638,7 +1791,7 @@
                  (let ([elt-name (cond
                                    [(and (stdlib-src? src1)
                                          (assp (lambda (x) (and (eq? (car x) struct-name) (eq? (cdr x) elt-name)))
-                                               stdlib-struct-field-aliases)) =>
+                                               (stdlib-struct-field-aliases))) =>
                                     (lambda (a)
                                       (let ([new-elt-name (cdr a)])
                                         (record-alias! src^ elt-name new-elt-name)
@@ -1693,42 +1846,57 @@
                        (maybe-bind src (field-type maybe-spread) (field-expr maybe-spread) k)
                        (k #f)))
                  (lambda (maybe-spread-expr)
-                   (let ([th* (maplr
-                                 (lambda (elt-name declared-type i)
-                                   (cond
-                                     [(hashtable-ref ht elt-name #f) =>
-                                      (lambda (field)
-                                        (hashtable-delete! ht elt-name)
-                                        ; delay type checks until structural checks are completed so the
-                                        ; compiler complains about structural problems in preference to
-                                        ; type errors
-                                        (lambda ()
-                                          (let ([actual-type (field-type field)])
-                                            (unless (subtype? actual-type declared-type)
-                                              (source-errorf src "mismatch between actual type ~a and declared type ~a for field ~s of ~a"
-                                                             (format-type actual-type)
-                                                             (format-type declared-type)
-                                                             elt-name
-                                                             (format-type type)))
-                                            (maybe-safecast src declared-type actual-type (field-expr field)))))]
-                                     [maybe-spread-expr
-                                      (lambda () `(elt-ref ,src ,maybe-spread-expr ,elt-name ,i))]
-                                     [else
-                                      (source-errorf src "value for element ~s is missing in creation syntax for ~a"
-                                                     elt-name
-                                                     (format-type type))]))
-                                 elt-name* type* (enumerate elt-name*))])
-                     (for-each
-                       (lambda (named)
-                         (when (hashtable-contains? ht (named-elt-name named))
-                           (source-errorf (field-src named)
-                                          "value for unrecognized field named ~a appears in creation syntax for ~a"
-                                          (named-elt-name named)
-                                          (format-type type))))
-                       named*)
-                     ; force type checks now that structural checks are completed
-                     (let ([expr* (maplr (lambda (th) (th)) th*)])
-                       `(new ,src ,type ,expr* ...)))))
+                   ((lambda (k)
+                      (if (let ([name* (map named-elt-name named*)])
+                            (equal?
+                              (filter (lambda (elt-name) (memq elt-name name*)) elt-name*)
+                              name*))
+                          (k)
+                          (let f ([field* (append positional* named*)])
+                            (if (null? field*)
+                                (k)
+                                (let ([fld (car field*)])
+                                  (maybe-bind (field-src fld) (field-type fld) (field-expr fld)
+                                    (lambda (expr)
+                                      (field-expr-set! fld expr)
+                                      (f (cdr field*)))))))))
+                    (lambda ()
+                      (let ([th* (maplr
+                                    (lambda (elt-name declared-type i)
+                                      (cond
+                                        [(hashtable-ref ht elt-name #f) =>
+                                         (lambda (field)
+                                           (hashtable-delete! ht elt-name)
+                                           ; delay type checks until structural checks are completed so the
+                                           ; compiler complains about structural problems in preference to
+                                           ; type errors
+                                           (lambda ()
+                                             (let ([actual-type (field-type field)])
+                                               (unless (subtype? actual-type declared-type)
+                                                 (source-errorf src "mismatch between actual type ~a and declared type ~a for field ~s of ~a"
+                                                                (format-type actual-type)
+                                                                (format-type declared-type)
+                                                                elt-name
+                                                                (format-type type)))
+                                               (maybe-safecast src declared-type actual-type (field-expr field)))))]
+                                        [maybe-spread-expr
+                                         (lambda () `(elt-ref ,src ,maybe-spread-expr ,elt-name ,i))]
+                                        [else
+                                         (source-errorf src "value for element ~s is missing in creation syntax for ~a"
+                                                        elt-name
+                                                        (format-type type))]))
+                                    elt-name* type* (enumerate elt-name*))])
+                        (for-each
+                          (lambda (named)
+                            (when (hashtable-contains? ht (named-elt-name named))
+                              (source-errorf (field-src named)
+                                             "value for unrecognized field named ~a appears in creation syntax for ~a"
+                                             (named-elt-name named)
+                                             (format-type type))))
+                          named*)
+                        ; force type checks now that structural checks are completed
+                        (let ([expr* (maplr (lambda (th) (th)) th*)])
+                          `(new ,src ,type ,expr* ...)))))))
                 type))))
         (s0)]
        [else (source-errorf src "expected structure type, received ~a"
@@ -1762,6 +1930,48 @@
                             ...)
                   ,expr)
                 body-type)))))]
+    [(prepare-verification ,src ,vk (,expr1* ...) ,expr2)
+     ;; each element of the public inputs is either an Accumulator the inner proof
+     ;; carries or a value whose type flattens to native fields, one for each
+     ;; Field, Uint, or Boolean it holds
+     ;; keep in step with field-representable? in check-types-Lnodca.ss and check-types-Linlined.ss
+     (define (field-representable? type)
+       (nanopass-case (Ltypes Type) (de-alias type #t)
+         [(tfield ,src^ ,ftype)
+          (nanopass-case (Ltypes Field-Type) ftype
+            [(field-native) #t]
+            [else #f])]
+         [(tunsigned ,src^ ,nat) #t]
+         [(tboolean ,src^) #t]
+         [(tvector ,src^ ,len ,type) (field-representable? type)]
+         [(ttuple ,src^ ,type* ...) (andmap field-representable? type*)]
+         [(tstruct ,src^ ,struct-name (,elt-name* ,type*) ...) (andmap field-representable? type*)]
+         [else #f]))
+     (let ([pubin* (maplr
+                     (lambda (expr1)
+                       (let-values ([(expr1 type1) (Care expr1)])
+                         (cond
+                           [(nanopass-case (Ltypes Type) (de-alias type1 #t)
+                              [(taccumulator ,src^) #t]
+                              [else #f])
+                            (with-output-language (Ltypes Public-Input) `(pi-accumulator ,expr1))]
+                           [(field-representable? type1)
+                            (with-output-language (Ltypes Public-Input) `(pi-fields ,expr1 ,type1))]
+                           [else
+                            (source-errorf src "expected each public input of ~a to be an Accumulator or to hold only Field, Uint, and Boolean values, received ~a"
+                                           (verifying-key-keyword vk)
+                                           (format-type type1))])))
+                     expr1*)])
+       (let-values ([(expr2 type2) (Care expr2)])
+         (unless (nanopass-case (Ltypes Type) (de-alias type2 #t)
+                   [(topaque ,src^ ,opaque-type) (string=? opaque-type "Uint8Array")]
+                   [else #f])
+           (source-errorf src "expected the proof of ~a to have type Opaque<'Uint8Array'>, received ~a"
+                          (verifying-key-keyword vk)
+                          (format-type type2)))
+         (values
+           `(prepare-verification ,src ,vk (,pubin* ...) ,expr2)
+           (with-output-language (Ltypes Type) `(taccumulator ,src)))))]
     [(assert ,src ,[Care : expr type0] ,mesg)
      (unless (nanopass-case (Ltypes Type) (de-alias type0 #t)
                [(tboolean ,src1) #t]
@@ -1796,6 +2006,13 @@
            [(tunsigned ,src ,nat) (>= nat 255)]
            [(tfield ,src ,ftype) #t]
            [else #f]))
+       ;; For base and scalar fields, only some casts to/from Bytes are supported.
+       (define (valid-length? ctype len)
+         (strict-nanopass-case (Ltypes Curve-Type) ctype
+           [(curve-curve25519) (eqv? len 32)]
+           [(curve-jubjub) (eqv? len 32)]
+           [(curve-secp256k1) (eqv? len 32)]
+           [(curve-secp256r1) (eqv? len 32)]))
        (or (and (subtype? source-type target-type)
                 (maybe-safecast src target-type source-type expr))
            (T target-type
@@ -1814,36 +2031,80 @@
                       (nanopass-case (Ltypes Field-Type) ftype2
                         [(field-native)
                          `(cast-to-field ,src ,ftype1 ,source-type ,expr)]
-                        [else #f])])]
+                        [else #f])]
+                     [else #f])]
                   [(tunsigned ,src2 ,nat)
                    (nanopass-case (Ltypes Field-Type) ftype1
                      [(field-native)
                       `(safe-cast ,src ,target-type ,source-type ,expr)]
                      [(field-scalar (curve-jubjub))
-                      `(cast-to-field ,src ,ftype1 ,source-type ,expr)])]
+                      `(cast-to-field ,src ,ftype1 ,source-type ,expr)]
+                     [else #f])]
                   [(tbytes ,src2 ,len2)
                    (guard (not (eqv? len2 0)))
-                   (and (nanopass-case (Ltypes Field-Type) ftype1
+                   (and (strict-nanopass-case (Ltypes Field-Type) ftype1
                           [(field-native) #t]
-                          [(field-base (curve-secp256k1)) (eqv? len2 32)]
-                          [(field-scalar (curve-secp256k1)) (eqv? len2 32)]
-                          [else #f])
+                          [(field-base ,ctype1) (valid-length? ctype1 len2)]
+                          [(field-scalar ,ctype1)
+                           ;;  TODO(kmillikin): we allow casts from `Bytes<64>` to
+                           ;; `Curve25519Scalar` so we have this special case.  Make casting more
+                           ;; systematic so we can remove the special case.
+                           (or (valid-length? ctype1 len2)
+                               (and (nanopass-case (Ltypes Curve-Type) ctype1
+                                      [(curve-curve25519) #t]
+                                      [else #f])
+                                    (eqv? len2 64)))])
                         `(cast-from-bytes ,src ,target-type ,len2 ,expr))]
                   [(tenum ,src2 ,enum-name ,elt-name ,elt-name* ...)
-                   `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                   (strict-nanopass-case (Ltypes Field-Type) ftype1
+                     [(field-native)
+                      `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                     [(field-base ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub) (assert cannot-happen)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])]
+                     [(field-scalar ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub)
+                         `(cast-from-enum ,src ,target-type ,source-type ,expr)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])])]
                   [(tboolean ,src2)
-                   `(if ,src ,expr
-                        (safe-cast ,src ,target-type (tunsigned ,src 1) (quote ,src 1))
-                        (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0)))])]
+                   (strict-nanopass-case (Ltypes Field-Type) ftype1
+                     [(field-native)
+                      `(if ,src ,expr
+                           (safe-cast ,src ,target-type (tunsigned ,src 1) (quote ,src 1))
+                           (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0)))]
+                     [(field-base ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub) (assert cannot-happen)]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])]
+                     [(field-scalar ,ctype1)
+                      (strict-nanopass-case (Ltypes Curve-Type) ctype1
+                        [(curve-curve25519) #f]
+                        [(curve-jubjub)
+                         ;; This needs to be `cast-to-field` (`safe-cast` would be eliminated)
+                         ;; because Uint types and JubjubScalar are different types in ZKIR and we
+                         ;; need an opportunity to convert them in the backend.
+                         `(if ,src ,expr
+                              (cast-to-field ,src ,ftype1 (tunsigned ,src 1) (quote ,src 1))
+                              (cast-to-field ,src ,ftype1 (tunsigned ,src 0) (quote ,src 0)))]
+                        [(curve-secp256k1) #f]
+                        [(curve-secp256r1) #f])])])]
               [(tbytes ,src1 ,len1)
                (T source-type
-                  [(tfield ,src2 ,ftype)
+                  [(tfield ,src2 ,ftype2)
                    (guard (not (= len1 0)))
-                   (and (nanopass-case (Ltypes Field-Type) ftype
+                   (and (strict-nanopass-case (Ltypes Field-Type) ftype2
                           [(field-native) #t]
-                          [(field-base (curve-secp256k1)) (eqv? len1 32)]
-                          [(field-scalar (curve-secp256k1)) (eqv? len1 32)])
-                        `(field->bytes ,src ,len1 ,ftype ,expr))]
+                          [(field-base ,ctype2) (valid-length? ctype2 len1)]
+                          [(field-scalar ,ctype2) (valid-length? ctype2 len1)])
+                        `(field->bytes ,src ,len1 ,ftype2 ,expr))]
                   [(tunsigned ,src2 ,nat2)
                    (guard (not (= len1 0)))
                    `(field->bytes ,src ,len1 (field-native)
@@ -1875,6 +2136,12 @@
               [(tunsigned ,src1 ,nat1)
                (T source-type
                   [(tfield ,src2 ,ftype)
+                   ;; Only the field types that resolve-indices-simplify handles for
+                   ;; cast-from-field are allowed.
+                   (guard (nanopass-case (Ltypes Field-Type) ftype
+                            [(field-native) #t]
+                            [(field-scalar (curve-jubjub)) #t]
+                            [else #f]))
                    `(cast-from-field ,src ,nat1 ,ftype ,expr)]
                   [(tunsigned ,src2 ,nat2)
                    (assert (> nat2 nat1))
@@ -1896,22 +2163,22 @@
                             (safe-cast ,src ,target-type (tunsigned ,src 0) (quote ,src 0))))])]
               [(tboolean ,src1)
                (T source-type
-                  [(tfield ,src2 ,ftype)
+                  ;; Only Field: later passes cannot compare other field types with the 0 below.
+                  [(tfield ,src2 (field-native))
                    `(if ,src
                         (== ,src ,source-type ,expr
                           (safe-cast ,src ,source-type (tunsigned ,src 0) (quote ,src 0)))
                         (quote ,src #f)
                         (quote ,src #t))]
                   [(tunsigned ,src2 ,nat2)
-                   (if (eqv? nat2 0)
-                       `(quote ,src #f)
-                       `(if ,src
-                            (== ,src ,source-type ,expr
-                              (safe-cast ,src ,source-type (tunsigned ,src 0) (quote ,src 0)))
-                            (quote ,src #f)
-                            (quote ,src #t)))])]
+                   `(if ,src
+                        (== ,src ,source-type ,expr
+                          (safe-cast ,src ,source-type (tunsigned ,src 0) (quote ,src 0)))
+                        (quote ,src #f)
+                        (quote ,src #t))])]
               [(tenum ,src1 ,enum-name ,elt-name ,elt-name* ...)
-               (guard (T source-type [(tfield ,src ,ftype) #t] [(tunsigned ,src ,nat) #t]))
+               ;; replace-enums lowers casts from a field to cast-from-field on the native field.
+               (guard (T source-type [(tfield ,src (field-native)) #t] [(tunsigned ,src ,nat) #t]))
                `(cast-to-enum ,src ,target-type ,source-type ,expr)])
            (source-errorf src "cannot cast from type ~a to type ~a"
                           (format-type source-type)
@@ -1950,7 +2217,7 @@
     [else (internal-errorf 'Care "unexpected ir ~s" ir)])
   (Tuple-Argument : Tuple-Argument (ir) -> Expression (type kind nat elt-type*)
     [(single ,src ,[Care : expr type])
-     (verify-non-adt-type! src type "tuple element")
+     (check-non-adt-type! src type "tuple element")
      (values expr type 'single 1 (list type))]
     [(spread ,src ,[Care : expr type])
      (nanopass-case (Ltypes Type) (de-alias type #t)

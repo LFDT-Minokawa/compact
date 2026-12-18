@@ -1,0 +1,57 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger fields: List<Field>;
+
+export ledger coins: List<QualifiedShieldedCoinInfo>;
+
+// List operations take disclosed circuit arguments as elements and return head as a Maybe.
+export circuit push_field(value: Field): [] {
+  fields.pushFront(disclose(value));
+}
+
+export circuit head_field(): Maybe<Field> {
+  return fields.head();
+}
+
+export circuit pop_field(): [] {
+  fields.popFront();
+}
+
+export circuit length_field(): Uint<64> {
+  return fields.length();
+}
+
+export circuit is_empty_field(): Boolean {
+  return fields.isEmpty();
+}
+
+export circuit reset_fields(): [] {
+  fields.resetToDefault();
+}
+
+export circuit push_coin(value: QualifiedShieldedCoinInfo): [] {
+  coins.pushFront(disclose(value));
+}
+
+export circuit head_coin(): Maybe<QualifiedShieldedCoinInfo> {
+  return coins.head();
+}
+
+export circuit pop_coin(): [] {
+  coins.popFront();
+}

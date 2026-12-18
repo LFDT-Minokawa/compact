@@ -13,6 +13,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { Result } from 'execa';
+
+export interface CompilationPaths {
+    /** Absolute path of the contract that was compiled */
+    readonly contractPath?: string;
+    /** Absolute path of the output directory */
+    readonly outputDir?: string;
+}
+
+export type Compilation = Result & CompilationPaths;
+
 type PrimitiveType = BooleanType | FieldType | UintType | BytesType | OpaqueType | VectorType | TupleType;
 
 interface BooleanType {
@@ -88,6 +99,7 @@ export type ContractInfoLedger =
     | LedgerCell
     | LedgerCounter
     | LedgerSet
+    | LedgerNumberedSet
     | LedgerList
     | LedgerMap
     | LedgerMerkleTree
@@ -113,6 +125,11 @@ interface LedgerSet extends LedgerEntryBase {
     type: OrdinaryType;
 }
 
+interface LedgerNumberedSet extends LedgerEntryBase {
+    storage: 'NumberedSet';
+    type: OrdinaryType;
+}
+
 interface LedgerList extends LedgerEntryBase {
     storage: 'List';
     type: OrdinaryType;
@@ -121,7 +138,7 @@ interface LedgerList extends LedgerEntryBase {
 interface LedgerMap extends LedgerEntryBase {
     storage: 'Map';
     key: OrdinaryType;
-    /** Map value may be a nested ADT (Cell/Counter/Set/List/Map/MerkleTree/HistoricMerkleTree) or an OrdinaryType. */
+    /** Map value may be a nested ADT (Cell/Counter/Set/NumberedSet/List/Map/MerkleTree/HistoricMerkleTree) or an OrdinaryType. */
     value: OrdinaryType | LedgerAdtType;
 }
 
@@ -141,6 +158,7 @@ export type LedgerAdtType =
     | { 'type-name': 'Cell'; type: OrdinaryType }
     | { 'type-name': 'Counter' }
     | { 'type-name': 'Set'; type: OrdinaryType }
+    | { 'type-name': 'NumberedSet'; type: OrdinaryType }
     | { 'type-name': 'List'; type: OrdinaryType }
     | { 'type-name': 'Map'; key: OrdinaryType; value: OrdinaryType | LedgerAdtType }
     | { 'type-name': 'MerkleTree'; depth: number; type: OrdinaryType }
@@ -149,6 +167,7 @@ export type LedgerAdtType =
 /** Structure of contract-info.json */
 export interface ContractInfo {
     'compiler-version': string;
+    'compiler-commit': string;
     'language-version': string;
     'runtime-version': string;
     circuits: ContractInfoCircuit[];

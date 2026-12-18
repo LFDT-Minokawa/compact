@@ -40,5 +40,5 @@
   (export-parameter trace-search #f)
 
   ; feature flags
-  (export-parameter feature-zkir-v3 #f)
+  (export-parameter feature-ledger-10 #f)
 )

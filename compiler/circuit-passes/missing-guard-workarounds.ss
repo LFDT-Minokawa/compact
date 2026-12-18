@@ -46,7 +46,27 @@
           (with-output-language (Lflattened Statement)
             (with-temp-ids src (t)
               (cons `(= 1 ,t (select ,test ,triv 0))
-                    (k t)))))))
+                    (k t))))))
+    (define (ensure-native src ftype triv k)
+      ;; calls k with triv converted to a native field value, if it is not one already
+      (strict-nanopass-case (Lflattened Field-Type) ftype
+        [(field-native) (k triv)]
+        [(field-base ,ctype)
+         (strict-nanopass-case (Lflattened Curve-Type) ctype
+           [(curve-curve25519) (assert cannot-happen)]
+           [(curve-jubjub) (assert cannot-happen)]
+           [(curve-secp256k1) (assert cannot-happen)]
+           [(curve-secp256r1) (assert cannot-happen)])]
+        [(field-scalar ,ctype)
+         (strict-nanopass-case (Lflattened Curve-Type) ctype
+           [(curve-curve25519) (assert cannot-happen)]
+           [(curve-jubjub)
+            (with-output-language (Lflattened Statement)
+              (with-temp-ids src (t)
+                (cons `(= 1 ,t (cast-to-field (field-native) (tfield ,ftype) ,triv))
+                  (k t))))]
+           [(curve-secp256k1) (assert cannot-happen)]
+           [(curve-secp256r1) (assert cannot-happen)])])))
   (Circuit-Definition : Circuit-Definition (ir) -> Circuit-Definition ()
     [(circuit ,src ,function-name (,arg* ...) ,type ,stmt* ... (,triv* ...))
      (fluid-let ([def-ht (make-eq-hashtable)])
@@ -65,11 +85,20 @@
          (Single single test var-name))]
     [(= ,test (,var-name1 ,var-name2) (field->bytes ,src ,len ,ftype ,triv))
      (if (or (eqv? test 1)
-             (nanopass-case (Lflattened Field-Type) ftype
+             (strict-nanopass-case (Lflattened Field-Type) ftype
                [(field-native) (> len (field-bytes))]
-               [(field-base (curve-secp256k1)) #t]
-               [(field-scalar (curve-secp256k1)) #t]
-               [else #f]))
+               [(field-base ,ctype)
+                (strict-nanopass-case (Lflattened Curve-Type) ctype
+                  [(curve-curve25519) #t]
+                  [(curve-jubjub) (assert cannot-happen)]
+                  [(curve-secp256k1) #t]
+                  [(curve-secp256r1) #t])]
+               [(field-scalar ,ctype)
+                (strict-nanopass-case (Lflattened Curve-Type) ctype
+                  [(curve-curve25519) #t]
+                  [(curve-jubjub) #t]
+                  [(curve-secp256k1) #t]
+                  [(curve-secp256r1) #t])]))
          (list ir)
          (with-output-language (Lflattened Statement)
            (with-temp-ids (id-src var-name1) (q t1 t2)
@@ -98,12 +127,22 @@
              (lambda (triv2)
                (list `(= 1 ,var-name (< ,bits ,triv1 ,triv2))))))))]
     [(bytes->field ,src ,ftype ,len ,triv1 ,triv2)
-     (nanopass-case (Lflattened Field-Type) ftype
-       [(field-base (curve-secp256k1)) (list `(= 1 ,var-name ,ir))]
-       [(field-scalar (curve-secp256k1)) (list `(= 1 ,var-name ,ir))]
-       [(field-native) (guard (<= len (field-bytes))) (list `(= 1 ,var-name ,ir))]
-       [(field-native)
-        (with-output-language (Lflattened Statement)
+     (with-output-language (Lflattened Statement)
+       (strict-nanopass-case (Lflattened Field-Type) ftype
+         [(field-base ,ctype)
+          (strict-nanopass-case (Lflattened Curve-Type) ctype
+            [(curve-curve25519) (list `(= 1 ,var-name ,ir))]
+            [(curve-jubjub) (assert cannot-happen)]
+            [(curve-secp256k1) (list `(= 1 ,var-name ,ir))]
+            [(curve-secp256r1) (list `(= 1 ,var-name ,ir))])]
+         [(field-scalar ,ctype)
+          (strict-nanopass-case (Lflattened Curve-Type) ctype
+            [(curve-curve25519) (list `(= 1 ,var-name ,ir))]
+            [(curve-jubjub) (list `(= 1 ,var-name ,ir))]
+            [(curve-secp256k1) (list `(= 1 ,var-name ,ir))]
+            [(curve-secp256r1) (list `(= 1 ,var-name ,ir))])]
+         [(field-native) (guard (<= len (field-bytes))) (list `(= 1 ,var-name ,ir))]
+         [(field-native)
           ;; 256^k is one more than the largest value that fits in k bytes,
           ;; i.e., k base-256 digits, and is the same as 2^(8k).  So this use
           ;; of div-and-mod produces a remainder r representing the value of
@@ -134,8 +173,7 @@
                         `(assert ,src ,t6 "bytes value is too big to fit in a field")
                         ;; when bytes->field would fail, provide it something innocuous
                         `(= 1 ,t7 (select ,t5 ,triv1 0))
-                        `(= 1 ,var-name (bytes->field ,src ,ftype ,len ,t7 ,triv2))))))))))]
-       [else (assert cannot-happen)])]
+                        `(= 1 ,var-name (bytes->field ,src ,ftype ,len ,t7 ,triv2)))))))))]))]
     [(vector->bytes ,triv ,triv* ...)
      (with-output-language (Lflattened Statement)
        (let f ([triv* (cons triv triv*)] [rtriv* '()])
@@ -149,36 +187,37 @@
        (if safe?
            (list `(= 1 ,var-name ,ir))
            (let ([bits (fxmax 1 (integer-length nat))])
-             ;; triv might have any field value
-             (let ([bits (fxmax 1 (integer-length nat))])
-               (with-temp-ids (id-src var-name) (q r t1)
-                 (define (assert-and-cast test)
-                   (list
-                     `(assert ,src ,test ,(format "cast to Uint<0..~d> failed" nat))
-                     ;; downcast-unsigned is used here with safe = #t to make check-types/Lflattened happy
-                     `(= 1 ,var-name (downcast-unsigned ,src #t ,(expt 2 bits) ,nat ,r))))
-                 (cons*
-                   `(= 1 (,q ,r) (div-mod-power-of-two ,triv ,bits))
-                   ;; q represents the high bits and must be zero for the cast to succeed
-                   ;; t1 = q == 0
-                   `(= 1 ,t1 (== ,q 0))
-                   ;; r represents the low bits and must be <= nat for the cast to succeed
-                   (if (= nat (- (expt 2 bits) 1))
-                       ;; in this case, r cannot be > nat
-                       (with-temp-ids (id-src var-name) (t2)
-                         (cons
-                           ;; t2 = !test || q == 0
-                           `(= 1 ,t2 (select ,test ,t1 1))
-                           (assert-and-cast t2)))
-                       (with-temp-ids (id-src var-name) (t2 t3 t4)
-                         (cons*
-                           ;; t2 = r <= nat
-                           `(= 1 ,t2 (< ,bits ,r ,(+ nat 1)))
-                           ;; t3 = q == 0 && r <= nat
-                           `(= 1 ,t3 (select ,t1 ,t2 0))
-                           ;; t4 = !test || (q == 0 && r <= nat)
-                           `(= 1 ,t4 (select ,test ,t3 1))
-                           (assert-and-cast t4))))))))))]
+             ;; `triv` might be Scalar<Jubjub> or the native field.
+             (ensure-native (id-src var-name) ftype triv
+               (lambda (triv)
+                 (with-temp-ids (id-src var-name) (q r t1)
+                   (define (assert-and-cast test)
+                     (list
+                       `(assert ,src ,test ,(format "cast to Uint<0..~d> failed" nat))
+                       ;; downcast-unsigned is used here with safe = #t to make check-types/Lflattened happy
+                       `(= 1 ,var-name (downcast-unsigned ,src #t ,(expt 2 bits) ,nat ,r))))
+                   (cons*
+                     `(= 1 (,q ,r) (div-mod-power-of-two ,triv ,bits))
+                     ;; q represents the high bits and must be zero for the cast to succeed
+                     ;; t1 = q == 0
+                     `(= 1 ,t1 (== ,q 0))
+                     ;; r represents the low bits and must be <= nat for the cast to succeed
+                     (if (= nat (- (expt 2 bits) 1))
+                         ;; in this case, r cannot be > nat
+                         (with-temp-ids (id-src var-name) (t2)
+                           (cons
+                             ;; t2 = !test || q == 0
+                             `(= 1 ,t2 (select ,test ,t1 1))
+                             (assert-and-cast t2)))
+                         (with-temp-ids (id-src var-name) (t2 t3 t4)
+                           (cons*
+                             ;; t2 = r <= nat
+                             `(= 1 ,t2 (< ,bits ,r ,(+ nat 1)))
+                             ;; t3 = q == 0 && r <= nat
+                             `(= 1 ,t3 (select ,t1 ,t2 0))
+                             ;; t4 = !test || (q == 0 && r <= nat)
+                             `(= 1 ,t4 (select ,test ,t3 1))
+                             (assert-and-cast t4)))))))))))]
     [(downcast-unsigned ,src ,safe? ,nat2 ,nat1 ,triv)
      (with-output-language (Lflattened Statement)
        (if safe?
@@ -198,6 +237,11 @@
                        `(assert ,src ,t2 ,(format "downcast to Uint<0..~d> failed" nat1))
                        ;; downcast-unsigned is used here with safe = #t to make check-types/Lflattened happy
                        `(= 1 ,var-name (downcast-unsigned ,src #t ,nat2 ,nat1 ,triv)))))))))]
+    ;; prepare_verification is conditional in zkir: guarded off, it yields the
+    ;; trivial Accumulator and reads no inner proof, so the guard must survive
+    [(prepare-verification ,src ,vk ,triv ,pubin* ...)
+     (with-output-language (Lflattened Statement)
+       (list `(= ,test ,var-name ,ir)))]
     [else
      (with-output-language (Lflattened Statement)
        (list `(= 1 ,var-name ,ir)))]))

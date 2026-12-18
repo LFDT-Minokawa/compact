@@ -1,11 +1,16 @@
 {
     "compilerOptions": {
+        "allowImportingTsExtensions": true,
         "allowJs": true,
         "esModuleInterop": true,
+        "noEmit": true,
         "module": "esnext",
         "moduleResolution": "bundler",
         "paths": {
-            "@test/compact-test": ["./compact-test.ts"]
+            "@test/compact-test": ["./compact-test.ts"],
+            "@test/contract": ["./support/contract.ts"],
+            "@test/crypto": ["./support/crypto/index.ts"],
+            "@test/zkir": ["./support/zkir.ts"]
         },
         "strict": true,
         "target": "esnext",

@@ -22,8 +22,10 @@ import {
   WitnessContext,
   ConstructorContext,
   CircuitResults,
-  ConstructorResult
-} from '@midnight-ntwrk/compact-runtime';
+  ConstructorResult,
+  Module as RuntimeModule,
+  PartialProofData
+} from '@midnightntwrk/compact-runtime-v1';
 import { checkProofData } from './key-provider.js';
 
 export type Witness<PS> = (context: WitnessContext<any, PS>, ...rest: any[]) => [PS, any];
@@ -31,10 +33,16 @@ export type Witnesses<PS> = Record<string, Witness<PS>>;
 export type Circuit<PS> = (context: CircuitContext<PS>, ...args: any[]) => Promise<CircuitResults<PS, any>>;
 export type Circuits<PS> = Record<string, Circuit<PS>>;
 
+/**
+ * An instance of a generated `Contract` class, as a test uses one. Wider than the runtime's
+ * `ContractInstance`, which needs only `provableCircuits` because a cross-contract callee is entered
+ * through nothing else. A test also constructs the contract and calls its circuits directly.
+ */
 export type Contract<PS, W extends Witnesses<PS>> = {
   witnesses: W;
   impureCircuits: Circuits<PS>;
   circuits: Circuits<PS>;
+  provableCircuits: Circuits<PS>;
   initialState(ctx: ConstructorContext<PS>, ...args: any[]): Promise<ConstructorResult<PS>>;
 };
 
@@ -42,7 +50,11 @@ export type InitialStateParams<
   C extends Contract<any, any>
 > = C['initialState'] extends (c: ConstructorContext, ...a: infer A) => any ? A : never;
 
-export type Module<C, W> = {
+/**
+ * A generated contract module as `stage-javascript` hands it to a test: everything the runtime
+ * resolves a cross-contract callee to, plus where the compiled output was staged.
+ */
+export type Module<C, W> = Omit<RuntimeModule, 'Contract'> & {
   Contract: new (witnesses: W) => C;
   contractDir: string;
 };
@@ -51,25 +63,14 @@ export type Module<C, W> = {
 const pending = new Set<Promise<void>>();
 
 /**
- * Maximum time a single proof check (e.g. the zkir-v3 `check`/preprocess pass)
- * may run before it is treated as a failure rather than being allowed to hang
- * the whole suite. A wasm trap across the async boundary can leave the check's
- * promise permanently unsettled; without a bound, `flushProofChecks`'
- * `Promise.allSettled` would wait forever and vitest's timers never fire,
- * because control has already returned to JS after the trap.
- *
- * Must stay below vitest's `hookTimeout` (see vitest.config.ts) so this
- * check-level bound fires first with a precise message, instead of the hook
- * timing out generically. A legitimate `check`/preprocess pass is off-circuit
- * and finishes in well under a second, so this leaves a wide margin.
+ * How long one proof check may run before it counts as a failure. A wasm trap can leave its promise
+ * permanently unsettled, and `Promise.allSettled` would then wait forever. Keep it under vitest's
+ * `hookTimeout` so this fires first, with a precise message; a real check finishes in well under a
+ * second.
  */
 const PROOF_CHECK_TIMEOUT_MS = 10_000;
 
-/**
- * Race `p` against a timeout so a check that never settles becomes a concrete
- * rejection instead of an indefinite hang. The timer is always cleared once
- * the race settles, so it never keeps the Node event loop alive on its own.
- */
+/** Races `p` against a timeout, so a check that never settles rejects instead of hanging. */
 const withTimeout = (p: Promise<void>, ms: number): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<void>((_, reject) => {
@@ -82,10 +83,8 @@ const withTimeout = (p: Promise<void>, ms: number): Promise<void> => {
 };
 
 /**
- * Register a proof-check promise so we can fail a test at a controlled boundary.
- * Attaches handlers immediately to avoid unhandled-rejection noise and
- * auto-removes the promise from the queue upon settlement. The check is bounded
- * by `PROOF_CHECK_TIMEOUT_MS` so a hung check surfaces as a test failure.
+ * Queues a proof check to be reported by {@link flushProofChecks}. Handlers are attached now, so a
+ * rejection is never unhandled, and the promise drops out of the queue once it settles.
  */
 export const registerProofCheck = (p: Promise<void>): void => {
   const guarded = withTimeout(p, PROOF_CHECK_TIMEOUT_MS);
@@ -108,6 +107,27 @@ export const flushProofChecks = async (): Promise<void> => {
   if (rejected) throw rejected.reason;
 }
 
+/**
+ * Whether a call recorded anything its circuit's ZKIR must agree with: public operations or,
+ * for ledger 10, inner proofs. Only a call that did has a ZKIR file to check against, so a
+ * missing file for one is a failure, not a call with nothing to check.
+ */
+export const hasProofCheckInputs = (proofData: PartialProofData): boolean =>
+  proofData.publicTranscript.length > 0 ||
+  // ledger 9's proof data has no innerProofs
+  ((proofData as { innerProofs?: Uint8Array[] }).innerProofs?.length ?? 0) > 0;
+
+/**
+ * The operations of a circuit's ZKIR, in order. For a test of which instructions the compiler
+ * emits for a circuit, where a test of the circuit's results cannot tell them apart.
+ */
+export const zkirOperations = (module: { contractDir: string }, circuitId: string): string[] => {
+  const zkir: { instructions: { op: string }[] } = JSON.parse(
+    fs.readFileSync(`${module.contractDir}/zkir/${circuitId}.zkir`, 'utf8'),
+  );
+  return zkir.instructions.map((instruction) => instruction.op);
+};
+
 export const startContract = async <
   PS,
   W extends Witnesses<PS>,
@@ -124,13 +144,13 @@ export const startContract = async <
   const constructorContext = createConstructorContext(privateState, '0'.repeat(64));
   const constructorResult = await contract.initialState(constructorContext, ...args);
 
-  const circuitContext = createCircuitContext(
-    'constructor',
-    ocrt.sampleContractAddress(),
-    constructorResult.currentZswapLocalState.coinPublicKey,
-    constructorResult.currentContractState,
-    constructorResult.currentPrivateState,
-  );
+  const circuitContext = createCircuitContext({
+    circuitId: 'constructor',
+    contractAddress: ocrt.sampleContractAddress(),
+    coinPublicKeyOrZswapState: constructorResult.currentZswapLocalState.coinPublicKey,
+    contractState: constructorResult.currentContractState,
+    privateState: constructorResult.currentPrivateState,
+  });
 
   const wrappedImpureCircuits = {} as C['impureCircuits'];
 
@@ -139,13 +159,16 @@ export const startContract = async <
       context.callContext.circuitId = circuitId;
       const circuitResult = await (circuit as any)(context, ...cArgs);
       // For circuits subject to proving, schedule async proof validation and register it globally.
+      const proofData = circuitResult.context.callProofDataTrace.at(-1);
       const zkirFile = `${module.contractDir}/zkir/${circuitId}.zkir`;
       if (fs.existsSync(zkirFile)) {
         const validation = (async () => {
-          await checkProofData(module.contractDir, circuitId, circuitResult.context.callProofDataTrace.at(-1));
+          await checkProofData(module.contractDir, circuitId, proofData);
         })();
 
         registerProofCheck(validation);
+      } else if (hasProofCheckInputs(proofData)) {
+        throw new Error(`ZKIR file not found for circuit ${circuitId} at expected path ${zkirFile}`);
       }
 
       return circuitResult;
@@ -155,6 +178,8 @@ export const startContract = async <
   // Pure circuits go through as-is (no validation).
   const wrappedCircuits = { ...contract.circuits, ...wrappedImpureCircuits } as C['circuits'];
 
+  // `provableCircuits` is left unwrapped: a cross-contract callee is entered through it, and those
+  // are checked through `TestChain`.
   Object.assign(contract, {
     impureCircuits: wrappedImpureCircuits,
     circuits: wrappedCircuits,

@@ -179,6 +179,13 @@
           [else (values
                   `(elt-ref ,src ,expr ,elt-name)
                   (CTV-unknown no-var-name))])))
+    (define (allows-nat-literal? type)
+      ; Only these types can be represented as a native field literal in ZKIR.
+      (nanopass-case (Lnovectorref Type) type
+        [(tfield ,src (field-native)) #t]
+        [(tfield ,src (field-scalar (curve-jubjub))) #t]
+        [(tunsigned ,src ,nat) #t]
+        [else #f]))
     (define (handle-binop src proc expr1 expr2 special-cases build-expr)
       ; handle-binop processes expr1 and expr2 to get residual expr1 and expr2 and CTVs ctv1 and ctv2.
       ; If the ctvs are both CTV-const, it applies proc to the constants to effect constant folding.
@@ -263,7 +270,11 @@
      (define (ifdefault-value type k)
        (nanopass-case (Lnovectorref Type) type
          [(tboolean ,src) (k #f)]
-         [(tfield ,src ,ftype) (k 0)]
+         [(tfield ,src ,ftype)
+          (nanopass-case (Lnovectorref Field-Type) ftype
+            [(field-native) (k 0)]
+            [(field-scalar (curve-jubjub)) (k 0)]
+            [else #f])]
          [(tunsigned ,src ,nat) (k 0)]
          [(tbytes ,src ,len) (and (<= len (field-bytes)) (k (make-bytevector len 0)))]
          [else #f]))
@@ -448,16 +459,29 @@
          [else (assert cannot-happen)]))]
     [(elt-ref ,src ,[expr ctv] ,elt-name)
      (handle-elt-ref src expr ctv elt-name)]
+    [(serialize ,src ,version ,len ,[type] ,[expr ctv])
+     ;; TODO(kmillikin): we could fold serialization of constant values.
+     (values
+       `(serialize ,src ,version ,len ,type ,expr)
+       (CTV-unknown no-var-name))]
+    [(deserialize ,src ,version ,len ,[type] ,[expr ctv])
+     (values
+       `(deserialize ,src ,version ,len ,type ,expr)
+       (CTV-unknown no-var-name))]
     [(emit ,src ,event-version ,event-tag ,len ,[expr ctv] ,vm-code)
      (values
        `(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
        (CTV-unknown no-var-name))]
-    [(+ ,src ,mbits ,expr1 ,expr2)
+    [(+ ,src ,[type] ,expr1 ,expr2)
      (define (add x y)
        (let ([a (+ x y)])
-         (if mbits
-             a ; guaranteed by infer-types not to overflow
-             (modulo a (+ (max-field) 1)))))
+         (nanopass-case (Lnovectorref Type) type
+           ;; infer-types should guarantee that these are the only possibilities.
+           [(tfield ,src (field-native)) (modulo a (1+ (max-field)))]
+           [(tfield ,src (field-base (curve-secp256k1))) (modulo a (1+ (max-secp256k1-base)))]
+           [(tfield ,src (field-scalar (curve-secp256k1))) (modulo a (1+ (max-secp256k1-scalar)))]
+           [(tunsigned ,src ,nat) a]  ; Guaranteed by infer-types not to overflow.
+           [else (assertf cannot-happen "infer-types should not allow this addition")])))
      (handle-binop src add expr1 expr2
        (lambda (ctv1 ctv2)
          (cond
@@ -465,27 +489,35 @@
            [(ifconstant ctv2 iszero?) ctv1]
            [else #f]))
        (lambda (expr1 expr2)
-         `(+ ,src ,mbits ,expr1 ,expr2)))]
-    [(- ,src ,mbits ,expr1 ,expr2)
+         `(+ ,src ,type ,expr1 ,expr2)))]
+    [(- ,src ,[type] ,expr1 ,expr2)
      (define (subtract x y)
        (let ([a (- x y)])
-         (if mbits
-             (if (< a 0) (raise 'fail) a)
-             (mod a (+ (max-field) 1)))))
+         (nanopass-case (Lnovectorref Type) type
+           ;; infer-types should guarantee that these are the only possibilities.
+           [(tfield ,src (field-native)) (modulo a (1+ (max-field)))]
+           [(tfield ,src (field-base (curve-secp256k1))) (modulo a (1+ (max-secp256k1-base)))]
+           [(tfield ,src (field-scalar (curve-secp256k1))) (modulo a (1+ (max-secp256k1-scalar)))]
+           [(tunsigned ,src ,nat) (if (< a 0) (raise 'fail) a)]
+           [else (assertf cannot-happen "infer-types should not allow this subtraction")])))
      (handle-binop src subtract expr1 expr2
        (lambda (ctv1 ctv2)
          (cond
            [(ifconstant ctv2 iszero?) ctv1]
-           [(same-var-name? ctv1 ctv2) (CTV-const no-var-name 0)]
+           [(and (same-var-name? ctv1 ctv2) (allows-nat-literal? type)) (CTV-const no-var-name 0)]
            [else #f]))
        (lambda (expr1 expr2)
-         `(- ,src ,mbits ,expr1 ,expr2)))]
-    [(* ,src ,mbits ,expr1 ,expr2)
+         `(- ,src ,type ,expr1 ,expr2)))]
+    [(* ,src ,[type] ,expr1 ,expr2)
      (define (multiply x y)
        (let ([a (* x y)])
-         (if mbits
-             a ; guaranteed by infer-types not to overflow
-             (modulo a (+ (max-field) 1)))))
+         (nanopass-case (Lnovectorref Type) type
+           ;; infer-types should guarantee that these are the only possibilities.
+           [(tfield ,src (field-native)) (modulo a (1+ (max-field)))]
+           [(tfield ,src (field-base (curve-secp256k1))) (modulo a (1+ (max-secp256k1-base)))]
+           [(tfield ,src (field-scalar (curve-secp256k1))) (modulo a (1+ (max-secp256k1-scalar)))]
+           [(tunsigned ,src ,nat) a]  ; Guaranteed by infer-types not to overflow.
+           [else (assertf cannot-happen "infer-types should not allow this multiplication")])))
      (handle-binop src multiply expr1 expr2
        (lambda (ctv1 ctv2)
          (cond
@@ -494,7 +526,7 @@
            [(ifconstant ctv1 isone?) ctv2]
            [(ifconstant ctv2 isone?) ctv1]
            [else #f]))
-       (lambda (expr1 expr2) `(* ,src ,mbits ,expr1 ,expr2)))]
+       (lambda (expr1 expr2) `(* ,src ,type ,expr1 ,expr2)))]
     [(< ,src ,bits ,expr1 ,expr2)
      (handle-binop src < expr1 expr2
        (lambda (ctv1 ctv2)
@@ -527,7 +559,7 @@
                  (let ([bv (make-bytevector len)])
                    (bytevector-uint-set! bv 0 datum (endianness little) len)
                    bv)))) =>
-        (lambda (bv) (values `(quote ,src ,bv) (CTV-const no-var-name bv)))]
+        (lambda (bv) (values `(seq ,src ,expr (quote ,src ,bv)) (CTV-const no-var-name bv)))]
        [else (values
                `(field->bytes ,src ,len ,ftype ,expr)
                (CTV-unknown no-var-name))])]
@@ -543,7 +575,7 @@
                            [(field-native) (<= x (max-field))]
                            [else #f])
                          x)))))) =>
-        (lambda (nat) (values `(quote ,src ,nat) (CTV-const no-var-name nat)))]
+        (lambda (nat) (values `(seq ,src ,expr (quote ,src ,nat)) (CTV-const no-var-name nat)))]
        [else (values
                `(bytes->field ,src ,ftype ,len ,expr)
                (CTV-unknown no-var-name))])]
@@ -557,7 +589,7 @@
         (lambda (bv)
           (values
             ; NB: if we add a (bytes expr ...) like (tuple expr ...) use it here and allow refs to visible vars as well as consts
-            `(quote ,src ,bv)
+            `(seq ,src ,expr (quote ,src ,bv))
             (CTV-const no-var-name bv)))]
        [else (values
                `(vector->bytes ,src ,len ,expr)
@@ -567,7 +599,7 @@
        [(ifconstant ctv bytevector->u8-list) =>
         (lambda (u8*)
           (values
-            `(tuple ,src ,(map (lambda (u8) `(single ,src (quote ,src ,u8))) u8*) ...)
+            `(seq ,src ,expr (tuple ,src ,(map (lambda (u8) `(single ,src (quote ,src ,u8))) u8*) ...))
             (CTV-tuple no-var-name (map (lambda (u8) (CTV-const no-var-name u8)) u8*))))]
        [else (values
                `(bytes->vector ,src ,len ,expr)
@@ -578,15 +610,18 @@
        `(cast-to-field ,src ,ftype ,type ,expr)
        (CTV-unknown no-var-name))]
     [(cast-from-field ,src ,nat (field-native) ,[expr ctv])
-     (CTV-case ctv
-       [(CTV-const datum)
-        (values `(seq ,src ,expr (quote ,src ,datum))
-          ctv)]
-       [else (values `(cast-from-field ,src ,nat (field-native) ,expr)
+     (cond
+       [(ifconstant ctv (lambda (datum) (and (<= datum nat) datum))) =>
+        (lambda (datum)
+          (values
+            `(seq ,src ,expr (quote ,src ,datum))
+            ctv))]
+       [else (values
+               `(cast-from-field ,src ,nat (field-native) ,expr)
                (CTV-unknown no-var-name))])]
     [(cast-from-field ,src ,nat (field-scalar (curve-jubjub)) ,[expr ctv])
      (cond
-       [(ifconstant ctv (lambda (datum) (and (<= datum (max-jubjub-scalar)) datum))) =>
+       [(ifconstant ctv (lambda (datum) (and (<= datum nat) datum))) =>
         (lambda (datum)
           (values `(seq ,src ,expr (quote ,src ,datum))
             ctv))]
@@ -614,7 +649,14 @@
      (values
        `(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
        (CTV-unknown no-var-name))]
+    [(prepare-verification ,src ,vk (,[Public-Input : pubin*] ...) ,[expr ctv])
+     (values
+       `(prepare-verification ,src ,vk (,pubin* ...) ,expr)
+       (CTV-unknown no-var-name))]
     [else (internal-errorf 'Expression "unexpected expr ~s" (unparse-Lnosafecast ir))])
+  (Public-Input : Public-Input (ir) -> Public-Input ()
+    [(pi-fields ,[expr ctv] ,[type]) `(pi-fields ,expr ,type)]
+    [(pi-accumulator ,[expr ctv]) `(pi-accumulator ,expr)])
   (Tuple-Argument : Tuple-Argument (ir) -> Tuple-Argument (maybe-ctv*)
     [(single ,src ,[expr ctv]) (values `(single ,src ,expr) (list ctv))]
     [(spread ,src ,nat ,[expr ctv])

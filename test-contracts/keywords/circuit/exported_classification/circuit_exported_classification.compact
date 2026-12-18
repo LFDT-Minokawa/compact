@@ -1,0 +1,94 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger value: Field;
+
+ledger hidden: Field;
+
+witness secret(): Field;
+
+module Outer {
+  module Inner {
+    export witness nested_secret(): Field;
+  }
+
+  import { nested_secret } from Inner;
+
+  export { nested_secret };
+}
+
+import { nested_secret } from Outer;
+
+// Touching the ledger makes an exported circuit impure and gives it a proof and ZKIR, even
+// when the value read is discarded or the field is not exported. Calling a witness or
+// ownPublicKey makes it impure without a proof. Unexported circuits are left out whatever
+// they call or touch (PM-19252).
+export circuit no_ledger(a: Field): Field {
+  return a;
+}
+
+export circuit reads_ledger(a: Field): Field {
+  return value + disclose(a);
+}
+
+export circuit discards_read(a: Field): [] {
+  const b = value + disclose(a);
+}
+
+export circuit writes_ledger(a: Field): [] {
+  value = disclose(a);
+}
+
+export circuit discards_hidden_read(): [] {
+  const b = hidden;
+}
+
+export circuit writes_hidden(a: Field): [] {
+  hidden = disclose(a);
+}
+
+export circuit calls_witness(): Field {
+  return disclose(secret());
+}
+
+export circuit calls_reexported_witness(): Field {
+  return disclose(nested_secret());
+}
+
+export circuit calls_own_public_key(): [] {
+  ownPublicKey();
+}
+
+circuit unexported_reads_ledger(a: Field): Field {
+  return value + disclose(a);
+}
+
+circuit unexported_writes_ledger(a: Field): [] {
+  value = disclose(a);
+}
+
+circuit unexported_calls_witness(): Field {
+  return disclose(secret());
+}
+
+circuit unexported_calls_reexported_witness(): Field {
+  return disclose(nested_secret());
+}
+
+circuit unexported_calls_own_public_key(): [] {
+  ownPublicKey();
+}

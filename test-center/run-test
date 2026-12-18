@@ -15,9 +15,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# usage: run-test <test-file> <target>, where <target> is ledger-9 or ledger-10
+
 cat $1 > test-center/test.ts
 cd test-center
-if NPM_CONFIG_UPDATE_NOTIFIER=false npm run test --silent > test.out 2>&1 ; then
+if COMPACT_TARGET=$2 NPM_CONFIG_UPDATE_NOTIFIER=false npm run test --silent > test.out 2>&1 ; then
   echo success
 else
   sed -e 's/\x1B\[[0-9;]*[a-zA-Z]//g' test.out

@@ -1,0 +1,37 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger s: Set<Vector<2, Field>>;
+
+// A Set of vectors holds the default vector as an element like any other.
+export circuit set_vector_element(): [] {
+  const zero = default<Vector<2, Field>>;
+  const other = [2 as Field, 12 as Field];
+  assert(s.isEmpty(), "set starts empty");
+  s.insert(zero);
+  assert(s.size() == 1, "default vector counts as an element");
+  assert(s.member(zero), "default vector is a member after insert");
+  s.insert(other);
+  assert(s.size() == 2, "size after second insert is 2");
+  assert(s.member(other), "other vector is a member after insert");
+  s.remove(zero);
+  assert(!s.member(zero), "default vector is not a member after remove");
+  assert(s.member(other), "other vector is still a member");
+  s.resetToDefault();
+  assert(s.isEmpty(), "set is empty after reset");
+  assert(s.size() == 0, "size after reset is 0");
+}

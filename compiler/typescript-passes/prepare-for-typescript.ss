@@ -47,15 +47,22 @@
           (fxlogxor (#3%fx+ (#3%fxsll hc 2) hc) k))
         (define (nat-hash nat)
           (if (fixnum? nat) nat (modulo nat (most-positive-fixnum))))
+        (define (curve-hash ctype)
+          (strict-nanopass-case (Ltypescript Curve-Type) ctype
+            [(curve-curve25519) 852327791]
+            [(curve-jubjub) 556995959]
+            [(curve-secp256k1) 234863430]
+            [(curve-secp256r1) 181461606]))
         (nanopass-case (Ltypescript Type) (de-alias type)
           [(tboolean ,src) 523634023]
           [(tfield ,src ,ftype)
-           (nanopass-case (Ltypescript Field-Type) ftype
+           (strict-nanopass-case (Ltypescript Field-Type) ftype
              [(field-native) 22268065]
-             [(field-scalar (curve-jubjub)) 474914719]
-             [(field-base (curve-secp256k1)) 952780025]
-             [(field-scalar (curve-secp256k1)) 817054627])]
+             [(field-base ,ctype) (update 645321278 (curve-hash ctype))]
+             [(field-scalar ,ctype) (update 889578641 (curve-hash ctype))])]
           [(tunsigned ,src ,nat) (update 149561537 (nat-hash nat))]
+          [(tpoint ,src ,ctype) (curve-hash ctype)]
+          [(taccumulator ,src) 512237981]
           [(tbytes ,src ,len) (update 38297147 (nat-hash len))]
           [(topaque ,src ,opaque-type) (update 145867104 (string-hash opaque-type))]
            ; arrange for equivalent vectors and tuples to hash to same value with same elements,
@@ -86,7 +93,11 @@
           [(tunknown) 241715055]
           [else (assert cannot-happen)]))
       (define (curve-type=? ctype1 ctype2)
-        (nanopass-case (Ltypescript Curve-Type) ctype1
+        (strict-nanopass-case (Ltypescript Curve-Type) ctype1
+          [(curve-curve25519)
+           (nanopass-case (Ltypescript Curve-Type) ctype2
+             [(curve-curve25519) #t]
+             [else #f])]
           [(curve-jubjub)
            (nanopass-case (Ltypescript Curve-Type) ctype2
              [(curve-jubjub) #t]
@@ -94,9 +105,13 @@
           [(curve-secp256k1)
            (nanopass-case (Ltypescript Curve-Type) ctype2
              [(curve-secp256k1) #t]
+             [else #f])]
+          [(curve-secp256r1)
+           (nanopass-case (Ltypescript Curve-Type) ctype2
+             [(curve-secp256r1) #t]
              [else #f])]))
       (define (field-type=? ftype1 ftype2)
-        (nanopass-case (Ltypescript Field-Type) ftype1
+        (strict-nanopass-case (Ltypescript Field-Type) ftype1
           [(field-native)
            (nanopass-case (Ltypescript Field-Type) ftype2
              [(field-native) #t]
@@ -112,51 +127,57 @@
       (define (type=? type1 type2)
         (let ([type1 (de-alias type1)] [type2 (de-alias type2)])
           (let ([type1 (subst-tcontract type1)] [type2 (subst-tcontract type2)])
-            (T type1
-               [(tboolean ,src1) (T type2 [(tboolean ,src2) #t])]
-               [(tfield ,src1 ,ftype1)
-                (T type2 [(tfield ,src2 ,ftype2) (field-type=? ftype1 ftype2)])]
-               [(tunsigned ,src1 ,nat1) (T type2 [(tunsigned ,src2 ,nat2) (= nat1 nat2)])]
-               [(tbytes ,src1 ,len1) (T type2 [(tbytes ,src2 ,len2) (= len1 len2)])]
-               [(topaque ,src1 ,opaque-type1)
-                (T type2
-                   [(topaque ,src2 ,opaque-type2)
-                    (string=? opaque-type1 opaque-type2)])]
-               [(tvector ,src1 ,len1 ,type1)
-                (T type2
-                   [(tvector ,src2 ,len2 ,type2)
-                    (and (= len1 len2)
-                         (type=? type1 type2))]
-                   [(ttuple ,src2 ,type2* ...)
-                    (and (= len1 (length type2*))
-                         (andmap (lambda (type2) (type=? type1 type2)) type2*))])]
-               [(ttuple ,src1 ,type1* ...)
-                (T type2
-                   [(tvector ,src2 ,len2 ,type2)
-                    (and (= (length type1*) len2)
-                         (andmap (lambda (type1) (type=? type1 type2)) type1*))]
-                   [(ttuple ,src2 ,type2* ...)
-                    (and (= (length type1*) (length type2*))
-                         (andmap type=? type1* type2*))])]
-               [(tunknown) (T type2 [(tunknown) #t])]
-               [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
-                ; since we substitute out tcontract types, this is not exercised
-                (assert cannot-happen)]
-               [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
-                (T type2
-                   [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
-                    ; include struct-name and elt-name tests for nominal typing; remove
-                    ; for structural typing.
-                    (and (eq? struct-name1 struct-name2)
-                         (fx= (length elt-name1*) (length elt-name2*))
-                         (andmap eq? elt-name1* elt-name2*)
-                         (andmap type=? type1* type2*))])]
-               [(tenum ,src1 ,enum-name1 ,elt-name1 ,elt-name1* ...)
-                (T type2
-                   [(tenum ,src2 ,enum-name2 ,elt-name2 ,elt-name2* ...)
-                    (and (eq? enum-name1 enum-name2)
-                         (eq? elt-name1 elt-name2)
-                         (andmap eq? elt-name1* elt-name2*))])]))))
+            (nanopass-case (Ltypescript Type) type1
+              [(tboolean ,src1) (T type2 [(tboolean ,src2) #t])]
+              [(tfield ,src1 ,ftype1)
+               (T type2 [(tfield ,src2 ,ftype2) (field-type=? ftype1 ftype2)])]
+              [(tunsigned ,src1 ,nat1) (T type2 [(tunsigned ,src2 ,nat2) (= nat1 nat2)])]
+              [(tpoint ,src1 ,ctype1)
+               (T type2 [(tpoint ,src2 ,ctype2) (curve-type=? ctype1 ctype2)])]
+              [(taccumulator ,src1) (T type2 [(taccumulator ,src2) #t])]
+              [(tbytes ,src1 ,len1) (T type2 [(tbytes ,src2 ,len2) (= len1 len2)])]
+              [(topaque ,src1 ,opaque-type1)
+               (T type2
+                  [(topaque ,src2 ,opaque-type2)
+                   (string=? opaque-type1 opaque-type2)])]
+              [(tvector ,src1 ,len1 ,type1)
+               (T type2
+                  [(tvector ,src2 ,len2 ,type2)
+                   (and (= len1 len2)
+                        (type=? type1 type2))]
+                  [(ttuple ,src2 ,type2* ...)
+                   (and (= len1 (length type2*))
+                        (andmap (lambda (type2) (type=? type1 type2)) type2*))])]
+              [(ttuple ,src1 ,type1* ...)
+               (T type2
+                  [(tvector ,src2 ,len2 ,type2)
+                   (and (= (length type1*) len2)
+                        (andmap (lambda (type1) (type=? type1 type2)) type1*))]
+                  [(ttuple ,src2 ,type2* ...)
+                   (and (= (length type1*) (length type2*))
+                        (andmap type=? type1* type2*))])]
+              [(tunknown) (T type2 [(tunknown) #t])]
+              [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+               ; since we substitute out tcontract types, this is not exercised
+               (assert cannot-happen)]
+              [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
+               (T type2
+                  [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
+                   ; include struct-name and elt-name tests for nominal typing; remove
+                   ; for structural typing.
+                   (and (eq? struct-name1 struct-name2)
+                        (fx= (length elt-name1*) (length elt-name2*))
+                        (andmap eq? elt-name1* elt-name2*)
+                        (andmap type=? type1* type2*))])]
+              [(tenum ,src1 ,enum-name1 ,elt-name1 ,elt-name1* ...)
+               (T type2
+                  [(tenum ,src2 ,enum-name2 ,elt-name2 ,elt-name2* ...)
+                   (and (eq? enum-name1 enum-name2)
+                        (eq? elt-name1 elt-name2)
+                        (andmap eq? elt-name1* elt-name2*))])]
+              [else (internal-errorf 'print-typescript
+                                     "unhandled type ~a in type=?"
+                                     type1)]))))
       (define (public-adt? type)
         (nanopass-case (Ltypescript Type) (de-alias type)
           [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #t]
@@ -187,7 +208,12 @@
           [else (register-descriptor! type)]))
       (define (get-descriptors)
         (let ([ldescriptor* (reverse rdescriptor*)])
-          (values (map car ldescriptor*) (map cdr ldescriptor*))))))
+          (values (map car ldescriptor*) (map cdr ldescriptor*)))))
+    ;; each distinct verifying key gets one id, so the TypeScript emits it once
+    (define vk-table (make-hashtable equal-hash equal?))
+    (define (register-vk! vk)
+      (let ([a (hashtable-cell vk-table (verifying-key-content vk) #f)])
+        (unless (cdr a) (set-cdr! a (make-temp-id program-src 'vk))))))
   (Program : Program (ir) -> Program ()
     [(program ,src (,[contract-type*] ...) ((,export-name* ,name*) ...) ,pelt* ...)
      (fluid-let ([program-src src])
@@ -211,7 +237,7 @@
              `(tunsigned ,src ,(- (expt 2 128) 1))))
          (let-values ([(descriptor-id* type*) (get-descriptors)])
            `(program ,src (,contract-type* ...) ((,export-name* ,name*) ...)
-              (type-descriptors ,descriptor-table (,descriptor-id* ,type*) ...)
+              (type-descriptors ,descriptor-table ,vk-table (,descriptor-id* ,type*) ...)
               ,pelt* ...))))])
   (Program-Element : Program-Element (ir) -> Program-Element ()
     [(native ,src ,function-name ,native-entry (,[arg*] ...) ,[type])
@@ -234,7 +260,8 @@
               type)])
   (ADT-Runtime-Op : ADT-Runtime-Op (ir) -> ADT-Runtime-Op ())
   (ADT-Op : ADT-Op (ir adt-name) -> ADT-Op ()
-    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...) ((,var-name* ,[type*]) ...) ,[type] ,vm-code)
+    [(,ledger-op ,[op-class] (,adt-name (,adt-formal* ,[adt-arg*]) ...) ((,var-name* ,[type*]) ...)
+       ,[type] ((,popeq-name* ,[popeq-type*]) ...) ,vm-code)
      ; FIXME: this can result in too many descriptors being created.  the root problem is that
      ; print-typescript opts not to generate all of the runtime ops if an op named read is
      ; available.  the solution is probably to weed out ops we don't want to generate earlier
@@ -242,7 +269,8 @@
      (when (eq? op-class 'read)
        (for-each register-descriptor! type*)
        (maybe-register-descriptor! type))
-     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)])
+     `(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+        ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)])
   (ADT-Op-Class : ADT-Op-Class (ir) -> ADT-Op-Class ())
   (Circuit-Definition : Circuit-Definition (ir) -> Circuit-Definition ()
     [(circuit ,src ,function-name (,[arg*] ...) ,[type0 -> type] ,[Stmt : expr src -> stmt])
@@ -316,15 +344,30 @@
               ,expr)))]
     [(public-ledger ,src ,ledger-field-name ,sugar? (,[path-elt*] ...) ,src^ ,[adt-op] ,[expr*] ...)
      (nanopass-case (Ltypescript ADT-Op) adt-op
-       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...) ,type ,vm-code)
+       [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...) ((,var-name* ,type*) ...)
+          ,type ((,popeq-name* ,popeq-type*) ...) ,vm-code)
         (for-each register-descriptor! type*)
         (maybe-register-descriptor! type)
         `(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,expr* ...)])]
     [(return ,src ,expr) (Expr expr)]
+    [(prepare-verification ,src ,vk (,[pubin*] ...) ,[expr])
+     (register-vk! vk)
+     `(prepare-verification ,src ,vk (,pubin* ...) ,expr)]
+    [(serialize ,src ,version ,len ,[type] ,[expr])
+     (register-descriptor! type)
+     `(serialize ,src ,version ,len ,type ,expr)]
+    [(deserialize ,src ,version ,len ,[type] ,[expr])
+     (register-descriptor! type)
+     `(deserialize ,src ,version ,len ,type ,expr)]
     [(emit ,src ,event-version ,event-tag ,len ,[expr] ,vm-code)
      (let ([type (with-output-language (Ltypescript Type) `(tbytes ,src ,len))])
        (register-descriptor! type)
        `(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code))])
+  ;; the runtime builds the inner proof's instance from each public input's descriptor
+  (Public-Input : Public-Input (ir) -> Public-Input ()
+    [(pi-fields ,[expr] ,[type])
+     (register-descriptor! type)
+     `(pi-fields ,expr ,type)])
   (Path-Element : Path-Element (ir) -> Path-Element ()
     [,path-index path-index]
     [(,src ,[type] ,[expr])

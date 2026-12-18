@@ -125,21 +125,29 @@
      (values
        `(elt-ref ,src ,expr ,elt-name)
        idset)]
+    [(serialize ,src ,version ,len ,type ,[Value : expr idset])
+     (values
+       `(serialize ,src ,version ,len ,type ,expr)
+       idset)]
+    [(deserialize ,src ,version ,len ,type ,[Value : expr idset])
+     (values
+       `(deserialize ,src ,version ,len ,type ,expr)
+       idset)]
     [(emit ,src ,event-version ,event-tag ,len ,[Value : expr idset] ,vm-code)
      (values
        `(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
        idset)]
-    [(+ ,src ,mbits ,[Value : expr1 idset1] ,[Value : expr2 idset2])
+    [(+ ,src ,[type] ,[Value : expr1 idset1] ,[Value : expr2 idset2])
      (values
-       `(+ ,src ,mbits ,expr1 ,expr2)
+       `(+ ,src ,type ,expr1 ,expr2)
        (idset-union idset1 idset2))]
-    [(- ,src ,mbits ,[Value : expr1 idset1] ,[Value : expr2 idset2])
+    [(- ,src ,[type] ,[Value : expr1 idset1] ,[Value : expr2 idset2])
      (values
-       `(- ,src ,mbits ,expr1 ,expr2)
+       `(- ,src ,type ,expr1 ,expr2)
        (idset-union idset1 idset2))]
-    [(* ,src ,mbits ,[Value : expr1 idset1] ,[Value : expr2 idset2])
+    [(* ,src ,[type] ,[Value : expr1 idset1] ,[Value : expr2 idset2])
      (values
-       `(* ,src ,mbits ,expr1 ,expr2)
+       `(* ,src ,type ,expr1 ,expr2)
        (idset-union idset1 idset2))]
     [(< ,src ,bits ,[Value : expr1 idset1] ,[Value : expr2 idset2])
      (values
@@ -203,7 +211,14 @@
      (values
        `(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
        (idset-union-all (cons idset idset*)))]
-    [else (internal-errorf 'discard-useless-code "unhandled Value form ~s" ir)])
+    [(prepare-verification ,src ,vk (,[Public-Input-Value : pubin* idset*] ...) ,[Value : expr idset])
+     (values
+       `(prepare-verification ,src ,vk (,pubin* ...) ,expr)
+       (idset-union-all (cons idset idset*)))]
+    [else (internal-errorf 'discard-useless-code "unhandled Value form ~s" (unparse-Lnovectorref ir))])
+  (Public-Input-Value : Public-Input (ir) -> Public-Input (idset)
+    [(pi-fields ,[Value : expr idset] ,[type]) (values `(pi-fields ,expr ,type) idset)]
+    [(pi-accumulator ,[Value : expr idset]) (values `(pi-accumulator ,expr) idset)])
   (Tuple-Argument-Value : Tuple-Argument (ir) -> Tuple-Argument (idset)
     [(single ,src ,[Value : expr idset])
      (values `(single ,src ,expr) idset)]
@@ -240,15 +255,18 @@
        (idset-union-all idset*))]
     [(elt-ref ,src ,expr ,elt-name)
      (Effect expr)]
-    [(+ ,src ,mbits ,[Effect : expr1 idset1] ,[Effect : expr2 idset2])
+    [(serialize ,src ,version ,len ,type ,expr)
+     ;; deserialize has no Effect clause, it can fail so it's always kept.
+     (Effect expr)]
+    [(+ ,src ,type ,[Effect : expr1 idset1] ,[Effect : expr2 idset2])
      (values
        (make-seq #t src (list expr1) expr2)
        (idset-union idset1 idset2))]
-    [(- ,src ,mbits ,[Effect : expr1 idset1] ,[Effect : expr2 idset2])
+    [(- ,src ,type ,[Effect : expr1 idset1] ,[Effect : expr2 idset2])
      (values
        (make-seq #t src (list expr1) expr2)
        (idset-union idset1 idset2))]
-    [(* ,src ,mbits ,[Effect : expr1 idset1] ,[Effect : expr2 idset2])
+    [(* ,src ,type ,[Effect : expr1 idset1] ,[Effect : expr2 idset2])
      (values
        (make-seq #t src (list expr1) expr2)
        (idset-union idset1 idset2))]

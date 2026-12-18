@@ -1,0 +1,41 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger l: List<Vector<8, Vector<8, Vector<8, Uint<8>>>>>;
+
+constructor() {
+  l.pushFront(default<Vector<8, Vector<8, Vector<8, Uint<8>>>>>);
+}
+
+// A List of three-level nested vectors keeps the element pushed by the constructor.
+export circuit list_nested_vector_element(): [] {
+  const zero = default<Vector<8, Vector<8, Vector<8, Uint<8>>>>>;
+  assert(!l.isEmpty(), "constructor push leaves the list non-empty");
+  assert(l.length() == 1, "length after constructor push is 1");
+  assert(l.head().is_some, "list has a head after constructor push");
+  l.pushFront(zero);
+  assert(l.length() == 2, "length after second push is 2");
+  assert(l.head().is_some, "list has a head after second push");
+  assert(l.head().value == zero, "head is the pushed vector");
+  l.pushFront(zero);
+  assert(l.length() == 3, "length after third push is 3");
+  assert(l.head().is_some, "list has a head after third push");
+  assert(l.head().value == zero, "head is the pushed vector");
+  l.resetToDefault();
+  assert(l.isEmpty(), "list is empty after reset");
+  assert(l.length() == 0, "length after reset is 0");
+}

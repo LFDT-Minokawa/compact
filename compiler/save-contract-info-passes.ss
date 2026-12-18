@@ -21,11 +21,12 @@
           (utils)
           (datatype)
           (nanopass)
+          (only (nanopass-extension) strict-nanopass-case)
           (json)
           (langs)
           (compiler-version)
           (language-version)
-          (runtime-version)
+          (target)
           (pass-helpers))
 
   (include "save-contract-info-passes/extract-contract-info.ss")

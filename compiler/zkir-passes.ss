@@ -5,7 +5,7 @@
 ;;; you may not use this file except in compliance with the License.
 ;;; You may obtain a copy of the License at
 ;;;
-;;; 	http://www.apache.org/licenses/LICENSE-2.0
+;;;  	http://www.apache.org/licenses/LICENSE-2.0
 ;;;
 ;;; Unless required by applicable law or agreed to in writing, software
 ;;; distributed under the License is distributed on an "AS IS" BASIS,
@@ -19,18 +19,24 @@
   (export zkir-passes)
   (import (except (chezscheme) errorf)
           (config-params)
+          (target)
           (utils)
           (field)
           (datatype)
           (nanopass)
+          (only (nanopass-extension) strict-nanopass-case)
           (langs)
           (pass-helpers)
           (natives)
           (ledger)
-          (vm))
+          (vm)
+          (json))
+
+  (include "zkir-passes/reduce-to-zkir.ss")
 
   (include "zkir-passes/print-zkir.ss")
 
   (define-passes zkir-passes
-    (print-zkir                      Lflattened))
-)
+    (reduce-to-zkir Lzkir)
+    (print-zkir  Lzkir))
+  )

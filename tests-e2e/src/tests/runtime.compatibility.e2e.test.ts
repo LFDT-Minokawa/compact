@@ -27,15 +27,15 @@ import {
     buildPathTo,
     logger,
 } from '@';
-import { execa, Result } from 'execa';
+import { execa } from 'execa';
 import fs from 'fs';
 
-const RUNTIME_ROOT = buildPathTo('/', 'runtime');
+const RUNTIME_ROOT = buildPathTo('/', 'runtime/compact-runtime-v1');
 
 function saveFile(contractDir: string, fileName: string, fileContent: string): void {
     fs.writeFile(`${contractDir}/${fileName}`, fileContent, 'utf8', (err) => {
         if (err) {
-            logger.error('Error writing file:', err);
+            logger.error({ err }, 'Error writing file');
             return;
         }
         logger.info('File written successfully!');
@@ -49,18 +49,18 @@ describe('[Runtime] Dry running contract', () => {
     const packageJSON = {
         type: 'module',
         devDependencies: {
-            '@midnight-ntwrk/compact-runtime': packageVersion?.[1],
+            '@midnightntwrk/compact-runtime-v1': packageVersion?.[1],
         },
     };
     const packageJSONAsString = JSON.stringify(packageJSON);
 
     const npmrcFile =
-        '@midnight-ntwrk:registry=https://npm.pkg.github.com\n' +
+        '@midnightntwrk:registry=https://npm.pkg.github.com\n' +
         `//npm.pkg.github.com/:_authToken=${process.env['GITHUB_TOKEN']}\n` +
-        '@midnight-ntwrk:always-auth=true';
+        '@midnightntwrk:always-auth=true';
 
     beforeAll(async () => {
-        const nixBuilt = await execa('nix', ['build', '.#compactc', '.#runtime.forPublish'], {
+        const nixBuilt = await execa('nix', ['build', '.#compactc', '.#runtime-v1.forPublish'], {
             cwd: '..',
             reject: false,
         });
@@ -71,9 +71,9 @@ describe('[Runtime] Dry running contract', () => {
         const outputDir = createTempFolder();
         const contractDir = `${outputDir}/contract`;
 
-        const result: Result = await compile([Arguments.SKIP_ZK, '../examples/counter.compact', outputDir]);
+        const result = await compile([Arguments.SKIP_ZK, buildPathTo('/counter.compact'), outputDir]);
         expectCompilerResult(result).toBeSuccess('', '');
-        expectFiles(outputDir).thatGeneratedJSCodeIsValid();
+        expectFiles(result).thatGeneratedJSCodeIsValid();
 
         saveFile(contractDir, 'package.json', packageJSONAsString);
 
@@ -88,9 +88,9 @@ describe('[Runtime] Dry running contract', () => {
         const outputDir = createTempFolder();
         const contractDir = `${outputDir}/contract`;
 
-        const result: Result = await compile([Arguments.SKIP_ZK, '../examples/counter.compact', outputDir]);
+        const result = await compile([Arguments.SKIP_ZK, buildPathTo('/counter.compact'), outputDir]);
         expectCompilerResult(result).toBeSuccess('', '');
-        expectFiles(outputDir).thatGeneratedJSCodeIsValid();
+        expectFiles(result).thatGeneratedJSCodeIsValid();
 
         saveFile(contractDir, 'package.json', packageJSONAsString);
         saveFile(contractDir, '.npmrc', npmrcFile);
@@ -107,9 +107,9 @@ describe('[Runtime] Dry running contract', () => {
         const contractDir = `${outputDir}/contract`;
         const builtLibs = `../result-1/lib/node_modules`;
 
-        const result: Result = await compile([Arguments.SKIP_ZK, '../examples/counter.compact', outputDir]);
+        const result = await compile([Arguments.SKIP_ZK, buildPathTo('/counter.compact'), outputDir]);
         expectCompilerResult(result).toBeSuccess('', '');
-        expectFiles(outputDir).thatGeneratedJSCodeIsValid();
+        expectFiles(result).thatGeneratedJSCodeIsValid();
 
         saveFile(contractDir, 'package.json', packageJSONAsString);
         copyFiles(builtLibs, contractDir);

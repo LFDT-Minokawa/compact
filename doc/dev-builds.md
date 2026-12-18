@@ -11,15 +11,21 @@ Nix-building compactc on every CI run.
 
 | Artifact          | Coordinate                                                         | Where                                              |
 | ----------------- | ----------------------------------------------------------------- | -------------------------------------------------- |
-| compact-runtime   | `@midnight-ntwrk/compact-runtime@<base>-dev.<sha>`                 | GitHub Packages npm, scope `@midnight-ntwrk`       |
+| compact-runtime   | `@midnightntwrk/compact-runtime-v1@<base>-dev.<sha>` and `@midnightntwrk/compact-runtime-v2@<base>-dev.<sha>` | GitHub Packages npm, scope `@midnightntwrk`        |
 | compactc binary   | release tag `compactc-dev-<sha>` (assets per architecture)        | GitHub prerelease on `LFDT-Minokawa/compact`       |
 
-`<base>` is the current `version` from `runtime/package.json`; `<sha>` is the
+`<base>` is the current `version` from that package's own `package.json`; `<sha>` is the
 full 40-char commit SHA (`git rev-parse HEAD`) of the resolved ref -- full, not
 abbreviated, so the coordinate is unambiguous and cannot collide.
 
 The runtime is published under npm dist-tag `dev`, so it never moves `latest`.
 The binary release is flagged `prerelease`, so it never becomes "Latest release".
+
+The binary also identifies itself: dev builds are stamped like any other
+`release-build.yml` build, so `compactc --version` prints
+`<compiler triple>-dev (<first nine of the sha> <commit date>)` and
+`compactc --version --verbose` prints the full sha -- a downloaded dev build can
+be matched to its coordinate without trusting the filename.
 
 ## Trigger contract
 
@@ -39,16 +45,18 @@ The binary release is flagged `prerelease`, so it never becomes "Latest release"
 
 ## How to consume
 
-Runtime (downstream `package.json`), pin the exact dev version:
+Runtime (downstream `package.json`), pin the exact dev version of the runtime the
+contracts were compiled for, `compact-runtime-v1` by default and `compact-runtime-v2`
+under `--feature-ledger-10`:
 
 ```jsonc
-"@midnight-ntwrk/compact-runtime": "0.16.101-dev.<full-commit-sha>"
+"@midnightntwrk/compact-runtime-v1": "0.19.105-dev.<full-commit-sha>"
 ```
 
 with an `.npmrc` mapping the scope to GitHub Packages:
 
 ```
-@midnight-ntwrk:registry=https://npm.pkg.github.com/
+@midnightntwrk:registry=https://npm.pkg.github.com/
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
@@ -75,16 +83,18 @@ Dev builds are convenience artifacts, not supported releases.
   most recent handful, delete older ones. They are excluded from "Latest
   release" by the `prerelease` flag.
 
-Treat any `dev.<sha>` coordinate as "valid until pruned." For anything that must
-stay resolvable long-term, promote it to a real tagged release via the existing
-`internal-release` / `public-release` workflows.
+Treat any `dev.<sha>` coordinate as "valid until pruned." Anything that must stay
+resolvable long-term needs a real release of that commit: cut one with
+`internal-release.yml` -- a fresh, stamped build, not a renaming of the dev
+artifacts, which the release path never does (`RELEASING.md`).
 
 ## Relationship to the release workflows
 
 - `internal-release.yml` / `public-release.yml` -- the supported, versioned
-  release path (tag-driven, build all four platforms, GitHub releases on the
-  `midnight-ntwrk/artifacts` + public repos). Unchanged.
+  release path: dispatched by hand with a version input, builds up to four
+  platforms, publishes GitHub releases on `midnight-ntwrk/artifacts` and the
+  public repositories. `RELEASING.md` is its manual.
 - `dev-publish.yml` -- this on-demand path. Reuses the same reusable building
   blocks (`release-build.yml`, `release-test.yml`) for the binary, and the same
-  `nix build .#runtime.forPublish` derivation for the runtime, so it does not
-  fork the build logic.
+  `nix build .#runtime-v1.forPublish` and `.#runtime-v2.forPublish` derivations
+  for the runtimes, so it does not fork the build logic.

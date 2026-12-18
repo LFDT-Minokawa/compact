@@ -1,0 +1,42 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+type Sized<#n> = Uint<n>;
+
+type Bounded<#n> = Uint<0..n>;
+
+struct SizedBox<#n> {
+  value: Uint<n>
+}
+
+struct BoundedBox<#n> {
+  value: Uint<0..n>
+}
+
+// Generic aliases and structs over Uint<n> and Uint<0..n> accept the limits: a
+// width of 0 or 248, and a range end of 2^248.
+export circuit type_generic_uint_alias(
+                 a: Sized<248>,
+                 b: Bounded<452312848583266388373324160190187140051835877600158453279131187530910662656>,
+                 c: SizedBox<248>,
+                 d: BoundedBox<452312848583266388373324160190187140051835877600158453279131187530910662656>
+                 ): [Sized<248>,
+                     Bounded<452312848583266388373324160190187140051835877600158453279131187530910662656>,
+                     SizedBox<248>,
+                     BoundedBox<452312848583266388373324160190187140051835877600158453279131187530910662656>,
+                     Sized<0>,
+                     SizedBox<0>] {
+  return [a, b, c, d, default<Sized<0>>, default<SizedBox<0>>];
+}
