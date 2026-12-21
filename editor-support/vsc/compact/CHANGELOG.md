@@ -59,3 +59,8 @@
 * update project template to support debugging
 * update documentation
 * fix pragma code snippet
+
+## 0.2.14
+* highlight current keywords and reserved words
+* update ledger, map and fold snippets to current syntax
+* exclude build files from the package
