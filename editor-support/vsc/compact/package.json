@@ -4,7 +4,7 @@
   "description": "Compact Language Support",
   "publisher": "midnightnetwork",
   "license": "Apache-2.0",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "engines": {
     "vscode": "^1.116.0"
   },
