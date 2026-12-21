@@ -1,13 +1,11 @@
 name: Publish Vim plugin branch
 
-# Plugin managers load a plugin from the root of a repository. The Vim files
-# live in editor-support/vim, so this copies that folder to the root of the
-# vim-plugin branch.
+# Vim plugin tools such as lazy.nvim load a plugin from the root of a
+# repository. The Vim files live in editor-support/vim, so this copies that
+# folder to the root of the vim-plugin branch. Someone with write access to
+# this repo starts it by hand after a change to that folder is merged.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'editor-support/vim/**'
+  workflow_dispatch:
 
 permissions: {}
 
@@ -17,6 +15,8 @@ concurrency:
 
 jobs:
   publish:
+    # A run started from another branch must not publish that branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # contents:write so the checkout token can push the branch.
@@ -28,6 +28,8 @@ jobs:
         with:
           # The split reads every commit that touched the folder.
           fetch-depth: 0
+          # The push step below needs this token.
+          persist-credentials: true
 
       - name: Split editor-support/vim and push it
         run: |
