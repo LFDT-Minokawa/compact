@@ -58,6 +58,7 @@ jobs:
           name: Compact VSC Plugin ${{ env.version }}
           draft: false
           prerelease: false
+          make_latest: false
           files: result/compact-*.vsix
           token: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
           body: Compact VSC Plugin ${{ env.version }}
