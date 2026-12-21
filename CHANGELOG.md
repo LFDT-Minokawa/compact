@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
+
+### Changed
+
+- The compiler uses ZKIR byte operations for certain constant slices of
+  byte-aligned inputs and Keccak-256 or persistentHash results across a limb
+  boundary. Recompiling affected circuits changes their ZKIR and requires
+  new prover and verifier keys.
+
 ## [Toolchain 0.38.101, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
 ### Fixed
