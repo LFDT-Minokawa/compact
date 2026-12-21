@@ -1,0 +1,37 @@
+name: Publish Vim plugin branch
+
+# Plugin managers load a plugin from the root of a repository. The Vim files
+# live in editor-support/vim, so this copies that folder to the root of the
+# vim-plugin branch.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'editor-support/vim/**'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # contents:write so the checkout token can push the branch.
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The split reads every commit that touched the folder.
+          fetch-depth: 0
+
+      - name: Split editor-support/vim and push it
+        run: |
+          set -euo pipefail
+          # The same history always gives the same commit, so no force push is needed.
+          COMMIT="$(git subtree split --prefix=editor-support/vim)"
+          git push origin "${COMMIT}:refs/heads/vim-plugin"
