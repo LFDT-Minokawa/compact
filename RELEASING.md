@@ -57,13 +57,21 @@ Every toolchain release passes through some or all of three repositories.
 | Repository | Who can see it | What lands there |
 | ---------- | -------------- | ---------------- |
 | `midnight-ntwrk/artifacts` | Midnight, internal | Every internal release. This is the store the public release is later copied *from*. |
-| `LFDT-Minokawa/compact` | Public — this is the source repository | Candidates, published as **prereleases** — publicly visible. Public releases as full releases. Also where all the tags live. |
-| `midnightntwrk/compact` | Public | Public releases only. **This is the one the `compact` tool reads**, so a build that is not here cannot be installed with `compact update`. |
+| `LFDT-Minokawa/compact` | Public | Source, tags, release candidates (prereleases) and final releases. CLI versions 0.6.0 and later fetch toolchains here. |
+| `midnightntwrk/compact` | Public | Final toolchain releases and CLI binaries. CLI versions up to 0.5.3 fetch toolchains here. |
 
-Because `compact update` only ever looks at `midnightntwrk/compact`, and only public
-releases go there, **release candidates cannot be installed with the `compact` tool**.
-Whoever is validating a candidate gets it from the internal store or from
-the release page and unpacks it themselves.
+With `compact` 0.6.0 or later, use `compact list --pre` to find release candidates.
+Both `compact update` and partial versions such as `compact update 0.38` select
+only final releases. To try a candidate without changing your default compiler,
+specify its exact version and use `--no-set-default`.
+
+```sh
+compact update 0.38.0-rc.1 --no-set-default
+compact compile +0.38.0-rc.1 --version
+```
+
+With an older CLI, download and unpack the candidate from the internal store or
+the [LFDT-Minokawa/compact release page](https://github.com/LFDT-Minokawa/compact/releases).
 
 ### The one structural rule
 
@@ -268,8 +276,9 @@ You can do this in the same pull request as step 9. In
 | `LATEST_COMPACTC_VERSION` | the compactc version you just published |
 | `PREVIOUS_COMPACTC_VERSION` | the compactc version before it |
 
-Leave `COMPACT_VERSION` and `PREVIOUS_COMPACT_VERSION` alone — those are the `compact`
-CLI's own versions and belong to §4, not here.
+Leave `published::COMPACT_VERSION` and `published::PREVIOUS_COMPACT_VERSION` unchanged.
+They track published CLI releases (§4, step 5). The top-level `COMPACT_VERSION`
+comes from Cargo and tracks the CLI built from this checkout.
 
 Expect to re-record some fixtures. The tool's tests compare against recorded output,
 and some of that output names versions. `output/list/std_latest_selected.txt` is the
@@ -303,11 +312,11 @@ not happened, not a replacement for it.
 
 ### Step 12 — You are done
 
-Check that the release is visible on
-[midnightntwrk/compact](https://github.com/midnightntwrk/compact/releases), since that
-is where `compact update` will look for it, and that its binary answers for itself:
-download one archive and run `compactc --version` — it must print the version you
-released, with the commit from step 8.
+Check that the toolchain appears as a final release in both
+[LFDT-Minokawa/compact](https://github.com/LFDT-Minokawa/compact/releases) and
+[midnightntwrk/compact](https://github.com/midnightntwrk/compact/releases) so all
+supported CLI versions can find it. Download and unpack one archive, then run
+`compactc --version`. Verify the version and commit against the final build from step 8.
 
 ### Releasing the runtime alongside
 
@@ -499,15 +508,16 @@ Check your version appears there.
 
 ### Step 5 — Point the tests at the version you just published
 
-In `tools/compact/tests/common/mod.rs`, in a follow-up pull request:
+After publication, open a follow-up pull request to update the self-update tests
+in `tools/compact/tests/common/mod.rs`.
 
 | Constant | Set to |
 | -------- | ------ |
-| `COMPACT_VERSION` | the CLI version you just published |
-| `PREVIOUS_COMPACT_VERSION` | the CLI version before it |
+| `published::COMPACT_VERSION` | the CLI version you just published |
+| `published::PREVIOUS_COMPACT_VERSION` | the CLI version before it |
 
-These are the CLI's own versions. The `*_COMPACTC_*` constants are the compiler's and
-belong to §2 step 10.
+The top-level `COMPACT_VERSION` reads `CARGO_PKG_VERSION` automatically.
+Update the compiler versions separately in §2, step 10.
 
 ---
 
