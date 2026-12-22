@@ -26,12 +26,12 @@ import {
     FIXUP_HELP_REGEX,
     fixupManualPage,
     getFileContent,
-    buildPathTo,
     isMacOS,
     VERSION_REGEX,
+    writeContractWithErrors,
 } from '@';
 
-const CONTRACT_WITH_ERRORS_FILE_PATH = buildPathTo('/errors/multiSource.compact');
+const CONTRACT_WITH_ERRORS_FILE_PATH = writeContractWithErrors();
 // A contract with no errors, written here so these smoke tests do not depend on examples/.
 const CONTRACT_NO_ERRORS = path.join(createTempFolder(), 'counter.compact');
 fs.writeFileSync(
@@ -94,7 +94,7 @@ describe('[Smoke] Fixup', () => {
         const result: Result = await fixup([Arguments.VSCODE, CONTRACT_WITH_ERRORS_FILE_PATH, outputDir]);
 
         expectCommandResult(result).toBeFailure(
-            'Exception: multiSource.compact line 28 char 10: no compatible function named enabledPower is in scope at this call; one function is incompatible with the supplied argument types; supplied argument types: (Uint<0..1>, Field); declared argument types for function at line 19 char 1: (Boolean, Field)',
+            'Exception: multiSource.compact line 13 char 10: no compatible function named enabledPower is in scope at this call; one function is incompatible with the supplied argument types; supplied argument types: (Uint<0..1>, Field); declared argument types for function at line 4 char 1: (Boolean, Field)',
             '',
         );
         expectFiles({ outputDir }).thatNoFilesAreGenerated();
@@ -105,12 +105,12 @@ describe('[Smoke] Fixup', () => {
         const result: Result = await fixup([CONTRACT_WITH_ERRORS_FILE_PATH, outputDir]);
 
         expectCommandResult(result).toBeFailure(
-            'Exception: multiSource.compact line 28 char 10:\n' +
+            'Exception: multiSource.compact line 13 char 10:\n' +
                 '  no compatible function named enabledPower is in scope at this call\n' +
                 '    one function is incompatible with the supplied argument types\n' +
                 '      supplied argument types:\n' +
                 '        (Uint<0..1>, Field)\n' +
-                '      declared argument types for function at line 19 char 1:\n' +
+                '      declared argument types for function at line 4 char 1:\n' +
                 '        (Boolean, Field)',
             '',
         );

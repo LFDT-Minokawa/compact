@@ -22,6 +22,8 @@ export type ZkirInstruction = { op: string } & Record<string, unknown>;
 export type Zkir<Instruction extends { op: string } = ZkirInstruction> = {
     version: { major: number; minor: number };
     do_communications_commitment: boolean;
+    inputs: { name: string; type: string }[];
+    outputs: string[];
     instructions: Instruction[];
 };
 
