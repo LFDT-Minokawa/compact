@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A ledger update or an `emit` used as a value, such as
   `return counter.increment(1);`, now evaluates to `[]` in the generated
   JavaScript. It previously evaluated to `undefined`.
+- The witness-protection program now properly treats `emit` as evaluating
+  to `[]` rather than to the value of the emitted payload.
 
 ## [Toolchain 0.38.100, language 0.30.100, runtime-v1 0.23.0, runtime-v2 0.23.0]
 

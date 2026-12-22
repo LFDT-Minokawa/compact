@@ -36345,8 +36345,6 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 3" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness bar at line 2 char 1" ("\n    nature of the disclosure:\n      the value returned from exported circuit foo might disclose the witness value")))
-      message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 10" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness bar at line 2 char 1" ("\n    nature of the disclosure:\n      emit operation might disclose the witness value\n    via this path through the program:\n      the argument to emit at line 4 char 10"))))
     )
 
@@ -36359,8 +36357,6 @@ groups than for single tests.
       "}"
       )
     (oops
-      message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 3" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness bar at line 2 char 1" ("\n    nature of the disclosure:\n      the value returned from exported circuit foo might disclose the witness value")))
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 10" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness bar at line 2 char 1" ("\n    nature of the disclosure:\n      emit operation might disclose the witness value\n    via this path through the program:\n      the argument to emit at line 4 char 10"))))
     )
@@ -36604,6 +36600,22 @@ groups than for single tests.
     (oops
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 8 char 9" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness w at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the binding of s at line 6 char 11\n      the right-hand side of = at line 8 char 9"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness key(): Bytes<32>;"
+      "witness secret(): Bytes<32>;"
+      "export ledger out: Bytes<32>;"
+      "export circuit entry(): [] {"
+      "  const t = [...emit(ShieldedSpend { nullifier: disclose(key()) }), secret()];"
+      "  out = t[0];"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 7 char 7" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness secret at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the binding of t at line 6 char 9\n      the right-hand side of = at line 7 char 7"))))
     )
 )
 
