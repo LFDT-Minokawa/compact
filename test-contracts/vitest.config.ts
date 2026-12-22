@@ -32,6 +32,9 @@ export default defineConfig({
             '@test/crypto': fileURLToPath(
                 new URL('./support/crypto/index.ts', import.meta.url),
             ),
+            '@test/serialization': fileURLToPath(
+                new URL('./support/serialization/index.ts', import.meta.url),
+            ),
             '@test/zkir': fileURLToPath(
                 new URL('./support/zkir.ts', import.meta.url),
             ),
