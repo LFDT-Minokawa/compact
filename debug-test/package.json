@@ -20,7 +20,7 @@
   "dependencies": {
     "@midnightntwrk/compact-runtime-v1": "../result/lib/node_modules/@midnightntwrk/compact-runtime-v1",
     "@types/node": "^26.6.6",
-    "typescript": "~6.0.2"
+    "typescript": "~7.0.2"
   },
   "resolutions": {
     "@midnightntwrk/onchain-runtime-v4": "^4.0.0-rc.2"
@@ -43,7 +43,7 @@
     "eslint-plugin-react": "^7.37.4",
     "prettier": "^3.5.3",
     "rimraf": "^6.0.1",
-    "typescript": "~6.0.2",
+    "typescript": "~7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
   }
