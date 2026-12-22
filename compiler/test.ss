@@ -36643,6 +36643,33 @@ groups than for single tests.
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 7 char 7" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness secret at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the binding of t at line 6 char 9\n      the right-hand side of = at line 7 char 7"))))
     )
+
+  ; an emit used as a value contributes no elements to a spread, so t[0] is the
+  ; explicitly disclosed witness value
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness key(): Bytes<32>;"
+      "witness secret(): Bytes<32>;"
+      "export ledger out: Bytes<32>;"
+      "export circuit entry(): [] {"
+      "  const t = [...emit(ShieldedSpend { nullifier: disclose(key()) }), disclose(secret())];"
+      "  out = t[0];"
+      "}"
+      )
+    (succeeds)
+    )
+
+  ; an emit and [] have the same shape, so they can be the two arms of a conditional
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit entry(b: Boolean, n: Bytes<32>): [] {"
+      "  return disclose(b) ? emit(ShieldedSpend { nullifier: disclose(n) }) : [];"
+      "}"
+      )
+    (succeeds)
+    )
 )
 
 ;;; Proof verification is in ledger 10's standard library only, so its tests are run for
