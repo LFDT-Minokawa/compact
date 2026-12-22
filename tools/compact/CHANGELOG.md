@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [Compact tools 0.6.0]
+
 ### Added
 
 - `compact list --pre` lists release candidates beside the releases, marking
