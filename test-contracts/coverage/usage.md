@@ -1,13 +1,11 @@
 # Compact language usage index
 
-Scanned the **718 fixtures** in `test-contracts/`.
+Scanned the **740 fixtures** in `test-contracts/`.
 
-## Not covered by any fixture — 26
+## Not covered by any fixture — 22
 
 | name | group |
 |---|---|
-| `jubjubSchnorrVerify` | Standard library circuits |
-| `JubjubSchnorrSignature` | Standard library structs |
 | `Kernel.caller` | Ledger ADT operations |
 | `Cell.write` | Ledger ADT operations |
 | `Cell.resetToDefault` | Ledger ADT operations |
@@ -21,11 +19,9 @@ Scanned the **718 fixtures** in `test-contracts/`.
 | `UnshieldedBurn` | Event types |
 | `Paused` | Event types |
 | `Unpaused` | Event types |
-| `persistentCommit` | Native circuits and witnesses |
 | `sha512` | Native circuits and witnesses |
 | `neg` | Native circuits and witnesses |
 | `inv` | Native circuits and witnesses |
-| `hashToCurve` | Native circuits and witnesses |
 | `secp256k1PointX` | Native circuits and witnesses |
 | `secp256k1PointY` | Native circuits and witnesses |
 | `secp256r1PointX` | Native circuits and witnesses |
@@ -39,23 +35,23 @@ Declared in `parser.ss — keywordDataTypes`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 235 |
-| `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 579 |
-| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 867 |
+| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 285 |
+| `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 684 |
+| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 958 |
 | `Opaque` | [`test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact:18`](../../test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact#L18) | 16 |
-| `Uint` | [`test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact:16`](../../test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact#L16) | 446 |
-| `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 213 |
+| `Uint` | [`test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact:16`](../../test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact#L16) | 548 |
+| `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 229 |
 
-## Standard library circuits — 32/33 covered
+## Standard library circuits — 33/33 covered
 
 Declared in `shipped Compact libraries — export circuit`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `some` | [`test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact:18`](../../test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact#L18) | 2 |
+| `some` | [`test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact:18`](../../test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact#L18) | 4 |
 | `none` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:30`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L30) | 2 |
 | `left` | [`test-contracts/keywords/circuit/distinct_nested_pattern_parameter/circuit_distinct_nested_pattern_parameter.compact:16`](../../test-contracts/keywords/circuit/distinct_nested_pattern_parameter/circuit_distinct_nested_pattern_parameter.compact#L16) | 8 |
-| `right` | [`test-contracts/keywords/circuit/distinct_nested_pattern_parameter/circuit_distinct_nested_pattern_parameter.compact:16`](../../test-contracts/keywords/circuit/distinct_nested_pattern_parameter/circuit_distinct_nested_pattern_parameter.compact#L16) | 5 |
+| `right` | [`test-contracts/keywords/circuit/distinct_nested_pattern_parameter/circuit_distinct_nested_pattern_parameter.compact:16`](../../test-contracts/keywords/circuit/distinct_nested_pattern_parameter/circuit_distinct_nested_pattern_parameter.compact#L16) | 6 |
 | `merkleTreePathRoot` | [`test-contracts/stdlib/historic_merkle_tree/check_root/historic_merkle_tree_check_root.compact:27`](../../test-contracts/stdlib/historic_merkle_tree/check_root/historic_merkle_tree_check_root.compact#L27) | 4 |
 | `merkleTreePathRootNoLeafHash` | [`test-contracts/stdlib/merkle_tree/path_root_no_leaf_hash/merkle_tree_path_root_no_leaf_hash.compact:31`](../../test-contracts/stdlib/merkle_tree/path_root_no_leaf_hash/merkle_tree_path_root_no_leaf_hash.compact#L31) | 1 |
 | `nativeToken` | [`test-contracts/stdlib/native_token/semantics/native_token_semantics.compact:20`](../../test-contracts/stdlib/native_token/semantics/native_token_semantics.compact#L20) | 1 |
@@ -80,30 +76,30 @@ Declared in `shipped Compact libraries — export circuit`.
 | `unshieldedBalanceGte` | [`test-contracts/stdlib/unshielded_balance/greater_than_or_equal/unshielded_balance_greater_than_or_equal.compact:24`](../../test-contracts/stdlib/unshielded_balance/greater_than_or_equal/unshielded_balance_greater_than_or_equal.compact#L24) | 1 |
 | `unshieldedBalanceGt` | [`test-contracts/stdlib/unshielded_balance/greater_than/unshielded_balance_greater_than.compact:21`](../../test-contracts/stdlib/unshielded_balance/greater_than/unshielded_balance_greater_than.compact#L21) | 1 |
 | `unshieldedBalanceLte` | [`test-contracts/stdlib/unshielded_balance/less_than_or_equal/unshielded_balance_less_than_or_equal.compact:21`](../../test-contracts/stdlib/unshielded_balance/less_than_or_equal/unshielded_balance_less_than_or_equal.compact#L21) | 1 |
-| `jubjubSchnorrVerify` | **no fixture** | 0 |
+| `jubjubSchnorrVerify` | [`test-contracts/stdlib/jubjub/schnorr/identity_key_ledger_10/jubjub_schnorr_identity_key_ledger_10.compact:26`](../../test-contracts/stdlib/jubjub/schnorr/identity_key_ledger_10/jubjub_schnorr_identity_key_ledger_10.compact#L26) | 2 |
 | `secp256k1EcdsaVerify` | [`test-contracts/stdlib/secp256k1/bitcoin_kat/secp256k1_bitcoin_kat.compact:43`](../../test-contracts/stdlib/secp256k1/bitcoin_kat/secp256k1_bitcoin_kat.compact#L43) | 16 |
 | `secp256k1EthereumAddress` | [`test-contracts/stdlib/secp256k1/ethereum_address_rejects_identity/secp256k1_ethereum_address_rejects_identity.compact:20`](../../test-contracts/stdlib/secp256k1/ethereum_address_rejects_identity/secp256k1_ethereum_address_rejects_identity.compact#L20) | 3 |
 | `secp256r1EcdsaVerify` | [`test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact:34`](../../test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact#L34) | 17 |
 | `ed25519Verify` | [`test-contracts/stdlib/curve25519/slow/verify_sequential/curve25519_verify_sequential.compact:31`](../../test-contracts/stdlib/curve25519/slow/verify_sequential/curve25519_verify_sequential.compact#L31) | 31 |
 
-## Standard library structs — 14/15 covered
+## Standard library structs — 15/15 covered
 
 Declared in `shipped Compact libraries — export struct`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `Maybe` | [`test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact:17`](../../test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact#L17) | 14 |
+| `Maybe` | [`test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact:17`](../../test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact#L17) | 22 |
 | `Either` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 39 |
 | `MerkleTreeDigest` | [`test-contracts/stdlib/merkle_tree/digest_default/merkle_tree_digest_default.compact:19`](../../test-contracts/stdlib/merkle_tree/digest_default/merkle_tree_digest_default.compact#L19) | 2 |
 | `MerkleTreePathEntry` | [`test-contracts/stdlib/merkle_tree/path_entry_default/merkle_tree_path_entry_default.compact:19`](../../test-contracts/stdlib/merkle_tree/path_entry_default/merkle_tree_path_entry_default.compact#L19) | 2 |
 | `MerkleTreePath` | [`test-contracts/stdlib/historic_merkle_tree/check_root/historic_merkle_tree_check_root.compact:26`](../../test-contracts/stdlib/historic_merkle_tree/check_root/historic_merkle_tree_check_root.compact#L26) | 5 |
-| `ContractAddress` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 32 |
-| `ShieldedCoinInfo` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:20`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L20) | 32 |
-| `QualifiedShieldedCoinInfo` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_input/constructor_cannot_call_create_zswap_input.compact:19`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_input/constructor_cannot_call_create_zswap_input.compact#L19) | 49 |
-| `ZswapCoinPublicKey` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 21 |
+| `ContractAddress` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 33 |
+| `ShieldedCoinInfo` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:20`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L20) | 33 |
+| `QualifiedShieldedCoinInfo` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_input/constructor_cannot_call_create_zswap_input.compact:19`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_input/constructor_cannot_call_create_zswap_input.compact#L19) | 50 |
+| `ZswapCoinPublicKey` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 22 |
 | `ShieldedSendResult` | [`test-contracts/primitives/bytes/slice/length_exceeds_max/bytes_slice_length_exceeds_max.compact:23`](../../test-contracts/primitives/bytes/slice/length_exceeds_max/bytes_slice_length_exceeds_max.compact#L23) | 3 |
 | `UserAddress` | [`test-contracts/keywords/constructor/cannot_call_kernel_claim_unshielded_coin_spend/constructor_cannot_call_kernel_claim_unshielded_coin_spend.compact:21`](../../test-contracts/keywords/constructor/cannot_call_kernel_claim_unshielded_coin_spend/constructor_cannot_call_kernel_claim_unshielded_coin_spend.compact#L21) | 6 |
-| `JubjubSchnorrSignature` | **no fixture** | 0 |
+| `JubjubSchnorrSignature` | [`test-contracts/stdlib/jubjub/schnorr/identity_key_ledger_10/jubjub_schnorr_identity_key_ledger_10.compact:23`](../../test-contracts/stdlib/jubjub/schnorr/identity_key_ledger_10/jubjub_schnorr_identity_key_ledger_10.compact#L23) | 2 |
 | `Secp256k1EcdsaSignature` | [`test-contracts/stdlib/secp256k1/bitcoin_kat/secp256k1_bitcoin_kat.compact:40`](../../test-contracts/stdlib/secp256k1/bitcoin_kat/secp256k1_bitcoin_kat.compact#L40) | 12 |
 | `Secp256r1EcdsaSignature` | [`test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact:31`](../../test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact#L31) | 13 |
 | `Ed25519Signature` | [`test-contracts/stdlib/curve25519/slow/verify_sequential/curve25519_verify_sequential.compact:27`](../../test-contracts/stdlib/curve25519/slow/verify_sequential/curve25519_verify_sequential.compact#L27) | 27 |
@@ -120,7 +116,7 @@ Declared in `compiler sources — declare-ledger-adt`.
 | `Kernel.claimContractCall` | [`test-contracts/keywords/constructor/cannot_call_kernel_claim_contract_call/constructor_cannot_call_kernel_claim_contract_call.compact:19`](../../test-contracts/keywords/constructor/cannot_call_kernel_claim_contract_call/constructor_cannot_call_kernel_claim_contract_call.compact#L19) | 3 |
 | `Kernel.checkpoint` | [`test-contracts/keywords/constructor/cannot_call_kernel_checkpoint/constructor_cannot_call_kernel_checkpoint.compact:19`](../../test-contracts/keywords/constructor/cannot_call_kernel_checkpoint/constructor_cannot_call_kernel_checkpoint.compact#L19) | 3 |
 | `Kernel.mintShielded` | [`test-contracts/keywords/constructor/cannot_call_kernel_mint_shielded/constructor_cannot_call_kernel_mint_shielded.compact:19`](../../test-contracts/keywords/constructor/cannot_call_kernel_mint_shielded/constructor_cannot_call_kernel_mint_shielded.compact#L19) | 3 |
-| `Kernel.self` | [`test-contracts/keywords/constructor/cannot_call_kernel_self_as_shielded_recipient/constructor_cannot_call_kernel_self_as_shielded_recipient.compact:23`](../../test-contracts/keywords/constructor/cannot_call_kernel_self_as_shielded_recipient/constructor_cannot_call_kernel_self_as_shielded_recipient.compact#L23) | 7 |
+| `Kernel.self` | [`test-contracts/keywords/constructor/cannot_call_kernel_self_as_shielded_recipient/constructor_cannot_call_kernel_self_as_shielded_recipient.compact:23`](../../test-contracts/keywords/constructor/cannot_call_kernel_self_as_shielded_recipient/constructor_cannot_call_kernel_self_as_shielded_recipient.compact#L23) | 8 |
 | `Kernel.caller` | **no fixture** | 0 |
 | `Kernel.mintUnshielded` | [`test-contracts/keywords/constructor/cannot_call_kernel_mint_unshielded/constructor_cannot_call_kernel_mint_unshielded.compact:19`](../../test-contracts/keywords/constructor/cannot_call_kernel_mint_unshielded/constructor_cannot_call_kernel_mint_unshielded.compact#L19) | 2 |
 | `Kernel.claimUnshieldedCoinSpend` | [`test-contracts/keywords/constructor/cannot_call_kernel_claim_unshielded_coin_spend/constructor_cannot_call_kernel_claim_unshielded_coin_spend.compact:19`](../../test-contracts/keywords/constructor/cannot_call_kernel_claim_unshielded_coin_spend/constructor_cannot_call_kernel_claim_unshielded_coin_spend.compact#L19) | 2 |
@@ -168,18 +164,18 @@ Declared in `compiler sources — declare-ledger-adt`.
 | `Map.isEmpty` | [`test-contracts/primitives/boolean/conditional/lambda_if_statement_as_argument/conditional_lambda_if_statement_as_argument.compact:24`](../../test-contracts/primitives/boolean/conditional/lambda_if_statement_as_argument/conditional_lambda_if_statement_as_argument.compact#L24) | 10 |
 | `Map.size` | [`test-contracts/primitives/vector/slice/non_constant_index/vector_slice_non_constant_index.compact:21`](../../test-contracts/primitives/vector/slice/non_constant_index/vector_slice_non_constant_index.compact#L21) | 17 |
 | `Map.member` | [`test-contracts/stdlib/map/bytes_key/map_bytes_key.compact:31`](../../test-contracts/stdlib/map/bytes_key/map_bytes_key.compact#L31) | 9 |
-| `Map.lookup` | [`test-contracts/keywords/disclose/ledger_read_argument_undisclosed/disclose_ledger_read_argument_undisclosed.compact:22`](../../test-contracts/keywords/disclose/ledger_read_argument_undisclosed/disclose_ledger_read_argument_undisclosed.compact#L22) | 27 |
+| `Map.lookup` | [`test-contracts/keywords/disclose/ledger_read_argument_undisclosed/disclose_ledger_read_argument_undisclosed.compact:22`](../../test-contracts/keywords/disclose/ledger_read_argument_undisclosed/disclose_ledger_read_argument_undisclosed.compact#L22) | 30 |
 | `Map.insert` | [`test-contracts/keywords/type/new_type_of_nested_adt/type_new_type_of_nested_adt.compact:27`](../../test-contracts/keywords/type/new_type_of_nested_adt/type_new_type_of_nested_adt.compact#L27) | 15 |
-| `Map.insertDefault` | [`test-contracts/stdlib/historic_merkle_tree/deep_default/historic_merkle_tree_deep_default.compact:44`](../../test-contracts/stdlib/historic_merkle_tree/deep_default/historic_merkle_tree_deep_default.compact#L44) | 7 |
+| `Map.insertDefault` | [`test-contracts/stdlib/historic_merkle_tree/deep_default/historic_merkle_tree_deep_default.compact:44`](../../test-contracts/stdlib/historic_merkle_tree/deep_default/historic_merkle_tree_deep_default.compact#L44) | 8 |
 | `Map.remove` | [`test-contracts/keywords/disclose/ledger_remove_argument_undisclosed/disclose_ledger_remove_argument_undisclosed.compact:22`](../../test-contracts/keywords/disclose/ledger_remove_argument_undisclosed/disclose_ledger_remove_argument_undisclosed.compact#L22) | 7 |
 | `Map.insertCoin` | [`test-contracts/stdlib/map/insert_coin/map_insert_coin.compact:29`](../../test-contracts/stdlib/map/insert_coin/map_insert_coin.compact#L29) | 2 |
 | `List.resetToDefault` | [`test-contracts/stdlib/list/bytes_element/list_bytes_element.compact:39`](../../test-contracts/stdlib/list/bytes_element/list_bytes_element.compact#L39) | 13 |
-| `List.isEmpty` | [`test-contracts/stdlib/list/bytes_element/list_bytes_element.compact:24`](../../test-contracts/stdlib/list/bytes_element/list_bytes_element.compact#L24) | 26 |
-| `List.length` | [`test-contracts/stdlib/list/bytes_element/list_bytes_element.compact:25`](../../test-contracts/stdlib/list/bytes_element/list_bytes_element.compact#L25) | 59 |
-| `List.head` | [`test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact:49`](../../test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact#L49) | 88 |
-| `List.popFront` | [`test-contracts/stdlib/list/bytes_element/list_bytes_element.compact:35`](../../test-contracts/stdlib/list/bytes_element/list_bytes_element.compact#L35) | 14 |
-| `List.pushFront` | [`test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact:48`](../../test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact#L48) | 32 |
-| `List.pushFrontCoin` | [`test-contracts/stdlib/list/push_front_coin/list_push_front_coin.compact:29`](../../test-contracts/stdlib/list/push_front_coin/list_push_front_coin.compact#L29) | 2 |
+| `List.isEmpty` | [`test-contracts/stdlib/list/bytes_element/list_bytes_element.compact:24`](../../test-contracts/stdlib/list/bytes_element/list_bytes_element.compact#L24) | 33 |
+| `List.length` | [`test-contracts/stdlib/list/bytes_element/list_bytes_element.compact:25`](../../test-contracts/stdlib/list/bytes_element/list_bytes_element.compact#L25) | 66 |
+| `List.head` | [`test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact:49`](../../test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact#L49) | 94 |
+| `List.popFront` | [`test-contracts/stdlib/list/bytes_element/list_bytes_element.compact:35`](../../test-contracts/stdlib/list/bytes_element/list_bytes_element.compact#L35) | 22 |
+| `List.pushFront` | [`test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact:48`](../../test-contracts/keywords/if/branches_write_ledger/if_branches_write_ledger.compact#L48) | 37 |
+| `List.pushFrontCoin` | [`test-contracts/keywords/include/source_path_in_file_name/lib/inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact:61`](../../test-contracts/keywords/include/source_path_in_file_name/lib/inc'+(globalThis.injected=1)+'${(globalThis.injected=1)}.compact#L61) | 3 |
 | `MerkleTree.resetToDefault` | [`test-contracts/stdlib/merkle_tree/deep_default/merkle_tree_deep_default.compact:38`](../../test-contracts/stdlib/merkle_tree/deep_default/merkle_tree_deep_default.compact#L38) | 5 |
 | `MerkleTree.isFull` | [`test-contracts/stdlib/merkle_tree/is_full/merkle_tree_is_full.compact:25`](../../test-contracts/stdlib/merkle_tree/is_full/merkle_tree_is_full.compact#L25) | 5 |
 | `MerkleTree.checkRoot` | [`test-contracts/stdlib/merkle_tree/check_root/merkle_tree_check_root.compact:27`](../../test-contracts/stdlib/merkle_tree/check_root/merkle_tree_check_root.compact#L27) | 2 |
@@ -216,16 +212,16 @@ Declared in `compiler sources — declare-event-type`.
 | `Unpaused` | **no fixture** | 0 |
 | `Misc` | [`test-contracts/stdlib/jubjub/scalar/serialize/event/jubjub_scalar_serialize_event.compact:24`](../../test-contracts/stdlib/jubjub/scalar/serialize/event/jubjub_scalar_serialize_event.compact#L24) | 2 |
 
-## Native circuits and witnesses — 16/27 covered
+## Native circuits and witnesses — 18/27 covered
 
 Declared in `compiler sources — declare-native-entry`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `transientHash` | [`test-contracts/stdlib/transient_hash/disclosed_witness/transient_hash_disclosed_witness.compact:26`](../../test-contracts/stdlib/transient_hash/disclosed_witness/transient_hash_disclosed_witness.compact#L26) | 1 |
-| `transientCommit` | [`test-contracts/stdlib/transient_commit/witness_without_disclose/transient_commit_witness_without_disclose.compact:29`](../../test-contracts/stdlib/transient_commit/witness_without_disclose/transient_commit_witness_without_disclose.compact#L29) | 1 |
+| `transientHash` | [`test-contracts/stdlib/transient_hash/anative_types/transient_hash_anative_types.compact:32`](../../test-contracts/stdlib/transient_hash/anative_types/transient_hash_anative_types.compact#L32) | 14 |
+| `transientCommit` | [`test-contracts/stdlib/transient_commit/anative_types/transient_commit_anative_types.compact:32`](../../test-contracts/stdlib/transient_commit/anative_types/transient_commit_anative_types.compact#L32) | 14 |
 | `persistentHash` | [`test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact:21`](../../test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact#L21) | 62 |
-| `persistentCommit` | **no fixture** | 0 |
+| `persistentCommit` | [`test-contracts/stdlib/persistent_commit/anative_types/persistent_commit_anative_types.compact:32`](../../test-contracts/stdlib/persistent_commit/anative_types/persistent_commit_anative_types.compact#L32) | 13 |
 | `degradeToTransient` | [`test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact:21`](../../test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact#L21) | 2 |
 | `upgradeFromTransient` | [`test-contracts/stdlib/upgrade_from_transient/semantics/upgrade_from_transient_semantics.compact:20`](../../test-contracts/stdlib/upgrade_from_transient/semantics/upgrade_from_transient_semantics.compact#L20) | 1 |
 | `keccak256` | [`test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input/jubjub_scalar_keygen_without_jubjub_input.compact:21`](../../test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input/jubjub_scalar_keygen_without_jubjub_input.compact#L21) | 66 |
@@ -237,8 +233,8 @@ Declared in `compiler sources — declare-native-entry`.
 | `ecAdd` | [`test-contracts/stdlib/jubjub/point/add/jubjub_point_add.compact:20`](../../test-contracts/stdlib/jubjub/point/add/jubjub_point_add.compact#L20) | 1 |
 | `ecNeg` | [`test-contracts/stdlib/jubjub/point/negate/jubjub_point_negate.compact:20`](../../test-contracts/stdlib/jubjub/point/negate/jubjub_point_negate.compact#L20) | 1 |
 | `ecMul` | [`test-contracts/stdlib/jubjub/point/multiply/jubjub_point_multiply.compact:20`](../../test-contracts/stdlib/jubjub/point/multiply/jubjub_point_multiply.compact#L20) | 1 |
-| `ecMulGenerator` | [`test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact:21`](../../test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact#L21) | 2 |
-| `hashToCurve` | **no fixture** | 0 |
+| `ecMulGenerator` | [`test-contracts/stdlib/jubjub/scalar/casts/from_boolean_and_enum/jubjub_scalar_casts_from_boolean_and_enum.compact:43`](../../test-contracts/stdlib/jubjub/scalar/casts/from_boolean_and_enum/jubjub_scalar_casts_from_boolean_and_enum.compact#L43) | 4 |
+| `hashToCurve` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:32`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L32) | 13 |
 | `constructJubjubPoint` | [`test-contracts/stdlib/jubjub/point/construct/jubjub_point_construct.compact:20`](../../test-contracts/stdlib/jubjub/point/construct/jubjub_point_construct.compact#L20) | 1 |
 | `secp256k1PointX` | **no fixture** | 0 |
 | `secp256k1PointY` | **no fixture** | 0 |
@@ -256,17 +252,17 @@ Declared in `compiler sources — declare-native-type`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `JubjubScalar` | [`test-contracts/stdlib/jubjub/point/multiply/jubjub_point_multiply.compact:19`](../../test-contracts/stdlib/jubjub/point/multiply/jubjub_point_multiply.compact#L19) | 45 |
-| `JubjubPoint` | [`test-contracts/stdlib/jubjub/point/add/jubjub_point_add.compact:19`](../../test-contracts/stdlib/jubjub/point/add/jubjub_point_add.compact#L19) | 15 |
-| `Curve25519Base` | [`test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact:20`](../../test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact#L20) | 8 |
-| `Curve25519Scalar` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:20`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L20) | 10 |
-| `Curve25519Point` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:18`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L18) | 30 |
-| `Secp256k1Base` | [`test-contracts/stdlib/secp256k1/base/add/secp256k1_base_add.compact:18`](../../test-contracts/stdlib/secp256k1/base/add/secp256k1_base_add.compact#L18) | 11 |
-| `Secp256k1Scalar` | [`test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact:18`](../../test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact#L18) | 14 |
-| `Secp256k1Point` | [`test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input/jubjub_scalar_keygen_without_jubjub_input.compact:19`](../../test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input/jubjub_scalar_keygen_without_jubjub_input.compact#L19) | 20 |
-| `Secp256r1Base` | [`test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact:20`](../../test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact#L20) | 7 |
-| `Secp256r1Scalar` | [`test-contracts/stdlib/secp256r1/scalar/casts/to_boolean/secp256r1_scalar_casts_to_boolean.compact:20`](../../test-contracts/stdlib/secp256r1/scalar/casts/to_boolean/secp256r1_scalar_casts_to_boolean.compact#L20) | 3 |
-| `Secp256r1Point` | [`test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact:32`](../../test-contracts/stdlib/secp256r1/ecdsa_verify/secp256r1_ecdsa_verify.compact#L32) | 13 |
+| `JubjubScalar` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:20`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L20) | 80 |
+| `JubjubPoint` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:24`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L24) | 41 |
+| `Curve25519Base` | [`test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact:20`](../../test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact#L20) | 20 |
+| `Curve25519Scalar` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:20`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L20) | 22 |
+| `Curve25519Point` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:18`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L18) | 38 |
+| `Secp256k1Base` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:56`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L56) | 23 |
+| `Secp256k1Scalar` | [`test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact:18`](../../test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact#L18) | 26 |
+| `Secp256k1Point` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:21`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L21) | 38 |
+| `Secp256r1Base` | [`test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact:20`](../../test-contracts/stdlib/foreign_field/self_subtract/foreign_field_self_subtract.compact#L20) | 19 |
+| `Secp256r1Scalar` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:66`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L66) | 15 |
+| `Secp256r1Point` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:61`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L61) | 27 |
 
 ## Inline entries — 2/2 covered
 
@@ -274,8 +270,8 @@ Declared in `compiler sources — declare-inline-entry`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `serialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:25`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L25) | 7 |
-| `deserialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:26`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L26) | 8 |
+| `serialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:25`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L25) | 38 |
+| `deserialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:26`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L26) | 42 |
 
 ## What this does and does not show
 
