@@ -36371,8 +36371,6 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 3" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness bar at line 2 char 1" ("\n    nature of the disclosure:\n      the value returned from exported circuit foo might disclose the witness value")))
-      message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 10" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness bar at line 2 char 1" ("\n    nature of the disclosure:\n      emit operation might disclose the witness value\n    via this path through the program:\n      the argument to emit at line 4 char 10"))))
     )
 
@@ -36385,8 +36383,6 @@ groups than for single tests.
       "}"
       )
     (oops
-      message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 3" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness bar at line 2 char 1" ("\n    nature of the disclosure:\n      the value returned from exported circuit foo might disclose the witness value")))
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 10" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness bar at line 2 char 1" ("\n    nature of the disclosure:\n      emit operation might disclose the witness value\n    via this path through the program:\n      the argument to emit at line 4 char 10"))))
     )
@@ -36630,6 +36626,49 @@ groups than for single tests.
     (oops
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 8 char 9" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness w at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the binding of s at line 6 char 11\n      the right-hand side of = at line 8 char 9"))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness key(): Bytes<32>;"
+      "witness secret(): Bytes<32>;"
+      "export ledger out: Bytes<32>;"
+      "export circuit entry(): [] {"
+      "  const t = [...emit(ShieldedSpend { nullifier: disclose(key()) }), secret()];"
+      "  out = t[0];"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 7 char 7" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the return value of witness secret at line 3 char 1" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the binding of t at line 6 char 9\n      the right-hand side of = at line 7 char 7"))))
+    )
+
+  ; an emit used as a value contributes no elements to a spread, so t[0] is the
+  ; explicitly disclosed witness value
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness key(): Bytes<32>;"
+      "witness secret(): Bytes<32>;"
+      "export ledger out: Bytes<32>;"
+      "export circuit entry(): [] {"
+      "  const t = [...emit(ShieldedSpend { nullifier: disclose(key()) }), disclose(secret())];"
+      "  out = t[0];"
+      "}"
+      )
+    (succeeds)
+    )
+
+  ; an emit and [] have the same shape, so they can be the two arms of a conditional
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit entry(b: Boolean, n: Bytes<32>): [] {"
+      "  return disclose(b) ? emit(ShieldedSpend { nullifier: disclose(n) }) : [];"
+      "}"
+      )
+    (succeeds)
     )
 )
 
@@ -63928,6 +63967,83 @@ groups than for single tests.
         ))
     )
 
+  ; the value of a ledger update is []
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger counter: Counter;"
+      "export ledger field: Field;"
+      "export circuit returned(): [] {"
+      "  return counter.increment(1);"
+      "}"
+      "export circuit bound(): [] {"
+      "  const r: [] = field = 5 as Field;"
+      "  return r;"
+      "}"
+      "export circuit compound(): [] {"
+      "  return counter += 1;"
+      "}"
+      "export circuit in_tuple(): [[], Field] {"
+      "  return [counter.increment(1), 1 as Field];"
+      "}"
+      "export circuit in_conditional(b: Boolean): [] {"
+      "  return disclose(b) ? counter.increment(1) : [];"
+      "}"
+      "export circuit in_comma(): [[], Field] {"
+      "  return [(counter.increment(1), counter.increment(1)), 1 as Field];"
+      "}"
+      "export circuit in_lambda(): Vector<2, []> {"
+      "  return map((n) => counter.increment(n), [1, 2]);"
+      "}"
+      "export circuit statement(): [] {"
+      "  counter.increment(1);"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const check = async (name: string, args: any[], result: any, count: bigint, field = 0n) => {"
+        "    const r = await C.circuits[name](Ctxt, ...args);"
+        "    expect(r.result).toEqual(result);"
+        "    const L = contractCode.ledger(r.context.callContext.currentQueryContext.state);"
+        "    expect(L.counter).toEqual(count);"
+        "    expect(L.field).toEqual(field);"
+        "  };"
+        "  await check('returned', [], [], 1n);"
+        "  await check('bound', [], [], 0n, 5n);"
+        "  await check('compound', [], [], 1n);"
+        "  await check('in_tuple', [], [[], 1n], 1n);"
+        "  await check('in_conditional', [true], [], 1n);"
+        "  await check('in_conditional', [false], [], 0n);"
+        "  await check('in_comma', [], [[], 1n], 2n);"
+        "  await check('in_lambda', [], [[], []], 3n);"
+        "  await check('statement', [], [], 1n);"
+        "});"
+        ))
+    )
+
+  ; the value of an emit is []
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export circuit returned(): [] {"
+      "  return emit(Paused {});"
+      "}"
+      "export circuit in_tuple(): [[], Field] {"
+      "  return [emit(Paused {}), 1 as Field];"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.returned(Ctxt)).result).toEqual([]);"
+        "  expect((await C.circuits.in_tuple(Ctxt)).result).toEqual([[], 1n]);"
+        "});"
+        ))
+    )
+
   (test
     '(
       "module M<T, #N> {"
@@ -83285,7 +83401,8 @@ groups than for single tests.
         "                                                                                                                                                                                                                                                                                                                                                                                 partialProofData) })),"
         "                                                                                                                                                                                                                                                                                                      alignment: _descriptor_0.alignment() }))"
         "                                                                 .encode() } },"
-        "                                              'log']);"
+        "                                              'log']),"
+        "           [];"
         "  }"
         "}"
         "export function ledger(stateOrChargedState) {"
@@ -91486,6 +91603,65 @@ groups than for single tests.
         "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
         "  const [C, ctxt] = await startContract(contractCode, {}, undefined, c, false);"
         "  await expect(C.circuits.storeFromCircuit(ctxt, c)).rejects.toThrow('Coin commitment not found');"
+        "});"
+        ))
+    )
+
+  ; the value of a coin insertion is []
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger cell: QualifiedShieldedCoinInfo;"
+      "export ledger coins: Set<QualifiedShieldedCoinInfo>;"
+      "export ledger numbered: NumberedSet<QualifiedShieldedCoinInfo>;"
+      "export ledger keyed: Map<Field, QualifiedShieldedCoinInfo>;"
+      "export ledger listed: List<QualifiedShieldedCoinInfo>;"
+      "export circuit in_cell(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return cell.writeCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_set(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return coins.insertCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_numbered_set(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return numbered.insertCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_map(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return keyed.insertCoin(1 as Field, disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_list(c: ShieldedCoinInfo): [] {"
+      "  receiveShielded(disclose(c));"
+      "  return listed.pushFrontCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      "export circuit in_tuple(c: ShieldedCoinInfo): [[], Field] {"
+      "  receiveShielded(disclose(c));"
+      "  return [coins.insertCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self())), 1 as Field];"
+      "}"
+      "export circuit not_received(c: ShieldedCoinInfo): [] {"
+      "  return coins.insertCoin(disclose(c), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, undefined);"
+        "  const c = { nonce: new Uint8Array(32), color: new Uint8Array(32), value: 5n };"
+        "  const q = { ...c, mt_index: 0n };"
+        "  const check = async (name: string, result: any, inserted: (L: any) => any, expected: any) => {"
+        "    const r = await C.circuits[name](Ctxt, c);"
+        "    expect(r.result).toEqual(result);"
+        "    expect(inserted(contractCode.ledger(r.context.callContext.currentQueryContext.state))).toEqual(expected);"
+        "  };"
+        "  await check('in_cell', [], (L) => L.cell, q);"
+        "  await check('in_set', [], (L) => L.coins.member(q), true);"
+        "  await check('in_numbered_set', [], (L) => L.numbered.member(q), true);"
+        "  await check('in_map', [], (L) => L.keyed.lookup(1n), q);"
+        "  await check('in_list', [], (L) => L.listed.head().value, q);"
+        "  await check('in_tuple', [[], 1n], (L) => L.coins.member(q), true);"
+        "  await expect(C.circuits.not_received(Ctxt, c)).rejects.toThrow('Coin commitment not found');"
         "});"
         ))
     )
