@@ -65742,6 +65742,37 @@ groups than for single tests.
         ))
     )
 
+  ; a pure circuit exported under several names is in pureCircuits under each
+  (test
+    '(
+      "module M {"
+      "  export circuit add_one(n: Field): Field {"
+      "    return n + 1;"
+      "  }"
+      "}"
+      "import M prefix A_;"
+      "import M prefix B_;"
+      "import M prefix C_;"
+      "export { A_add_one, B_add_one, C_add_one };"
+      "export circuit other(): Field {"
+      "  return 7 as Field;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  const names = ['A_add_one', 'B_add_one', 'C_add_one'] as const;"
+        "  expect(Object.keys(contractCode.pureCircuits).sort()).toEqual([...names, 'other']);"
+        "  for (const name of names) {"
+        "    expect(contractCode.pureCircuits[name](5n)).toEqual(6n);"
+        "    expect((await C.circuits[name](Ctxt, 5n)).result).toEqual(6n);"
+        "  }"
+        "  expect(contractCode.pureCircuits.other()).toEqual(7n);"
+        "});"
+        ))
+    )
+
   (test
     '(
       "circuit foo(n: Field): Boolean {"

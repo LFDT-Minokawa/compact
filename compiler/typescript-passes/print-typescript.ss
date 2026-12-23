@@ -1404,8 +1404,8 @@
                 (XPelt-case xpelt
                   [(XPelt-exported-circuit src internal-id arg* type stmt external-name* pure?)
                    (if pure?
-                      (for-each
-                        (lambda (external-name)
+                      (fold-right
+                        (lambda (external-name q*)
                           (with-local-unique-names
                             (let* ([args (format-internal-binding unique-local-name (make-temp-id src 'args))]
                                    [q-formal* (map make-Qformal! arg*)]
@@ -1428,8 +1428,9 @@
                                         2 "return _dummyContract." uname "(" (apply (make-Qsep ",") q-formal*) ");"
                                         0 "}"))))
                                 q*))))
+                        q*
                         external-name*)
-                     q*)]
+                      q*)]
                   [else q*]))
               '()
               xpelt*
