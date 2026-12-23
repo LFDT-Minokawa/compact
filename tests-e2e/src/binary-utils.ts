@@ -18,8 +18,6 @@ import fs from 'fs';
 import path from 'path';
 import { isRelease } from './test-utils';
 import { execa, Result } from 'execa';
-import { expectCompilerResult } from './result-assertions';
-import { expectFiles } from './files-assertions';
 import { Compilation, CompilationPaths } from './types';
 
 export enum Arguments {
@@ -32,16 +30,10 @@ export enum Arguments {
     LANGUAGE_VERSION = '--language-version',
     LEDGER_VERSION = '--ledger-version',
     RUNTIME_VERSION = '--runtime-version',
+    FEATURE_LEDGER_10 = '--feature-ledger-10',
     VSCODE = '--vscode',
     LINES_LENGTH = '--line-length',
 }
-
-type FailedContract = {
-    stderr: string;
-    stdout: string;
-    exitCode: number;
-    contract: string;
-};
 
 function getBinary(local: string, system: string): string {
     if (isRelease()) {
@@ -98,10 +90,6 @@ export async function getLanguageVersion(): Promise<string> {
     return result.stdout.trim();
 }
 
-export function withContractPath(compilation: Compilation, contractPath: string): Compilation {
-    return { ...compilation, contractPath };
-}
-
 function compiledPaths(args: string[], cwd: string | undefined): CompilationPaths {
     // filter out flags
     const values = args.filter((argument) => !argument.startsWith('-'));
@@ -125,56 +113,6 @@ export async function compile(args: string[], folderPath?: string): Promise<Comp
     });
 
     return { ...result, ...compiledPaths(args, cwd) };
-}
-
-export function compileWithContractName(
-    contractName: string,
-    contractsDir: string,
-    formatErrors: boolean = false,
-): Promise<Compilation> {
-    const args = [Arguments.SKIP_ZK, contractsDir + `${contractName}.compact`, contractsDir + `${contractName}`];
-
-    if (formatErrors) {
-        args.unshift(Arguments.VSCODE);
-    }
-    return compile(args);
-}
-
-export function compileWithContractPath(path: string, outputDirName: string, contractsDir: string): Promise<Compilation> {
-    return compile([Arguments.VSCODE, Arguments.SKIP_ZK, `${path}`, `${contractsDir}${outputDirName}`]);
-}
-
-export async function compileQueue(contractsDir: string, contractNames: string[]): Promise<void> {
-    for (const contractName of contractNames) {
-        const compilation = await compileWithContractName(contractName, contractsDir);
-
-        expectCompilerResult(compilation).toCompileWithoutErrors();
-        expectFiles(compilation).thatGeneratedJSCodeIsValid();
-    }
-}
-
-export async function compileQueueWithFailures(
-    contractsDir: string,
-    contractNames: string[],
-    failed: FailedContract[],
-    formatErrors: boolean = false,
-): Promise<void> {
-    for (const contractName of contractNames) {
-        const match = failed.find((item) => item.contract === contractName);
-        if (match !== undefined) {
-            logger.info(`found failed contract: ${contractName}`);
-            const compilation = await compileWithContractName(contractName, contractsDir, formatErrors);
-
-            expectCompilerResult(compilation).toReturn(match.stderr, match.stdout, match.exitCode);
-            expectFiles(compilation).thatNoFilesAreGenerated();
-        } else {
-            logger.info(`performing default check: ${contractName}`);
-            const compilation = await compileWithContractName(contractName, contractsDir);
-
-            expectCompilerResult(compilation).toCompileWithoutErrors();
-            expectFiles(compilation).thatGeneratedJSCodeIsValid();
-        }
-    }
 }
 
 export function format(args: string[]): Promise<Result> {

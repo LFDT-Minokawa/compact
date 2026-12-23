@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { MAX_CURVE25519_SCALAR } from '@midnight-ntwrk/compact-runtime';
+import { MAX_CURVE25519_SCALAR } from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';

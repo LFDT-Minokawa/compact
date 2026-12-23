@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { MAX_FIELD } from '@midnight-ntwrk/compact-runtime';
+import { MAX_FIELD } from '@midnightntwrk/compact-runtime-v1';
 
 import type { Contract, PureCircuits } from './.build/contract/index.js';
 import { defineRuntimeTest } from '@test/compact-test';

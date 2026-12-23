@@ -710,3 +710,89 @@ test('sendImmediateShieldedToUserTest', async () => {
   // Verify 1 receive for change coin
   expect(claimedShieldedReceives.length).toBe(1);
 });
+
+// A repeated claim fails inside the on-chain VM, therefore the error is the VM's and not a `CompactError`.
+const repeatedClaimError = 'index out of bounds';
+
+test('receiveShieldedTwiceTest', async () => {
+
+  const [c, context] = await startContract(contractCode, {}, 0);
+
+  const rawSelfAddress = context.callContext.currentQueryContext.address;
+  const color = shieldedTokenColor(sampleDomainSep(), rawSelfAddress);
+  const a = sampleShieldedCoinInfo(color, 100n);
+  const b = sampleShieldedCoinInfo(color, 100n);
+
+  // Two coins of one color and one value differ in their nonces, therefore both are claimed.
+  const result = await c.circuits.receiveShieldedTwiceTest(context, a, b);
+  expect(result.context.callContext.currentQueryContext.effects.claimedShieldedReceives.length).toBe(2);
+});
+
+test('receiveShieldedTwiceTestSameCoin', async () => {
+
+  const [c, context] = await startContract(contractCode, {}, 0);
+
+  const rawSelfAddress = context.callContext.currentQueryContext.address;
+  const color = shieldedTokenColor(sampleDomainSep(), rawSelfAddress);
+  const a = sampleShieldedCoinInfo(color, 100n);
+
+  await expect(c.circuits.receiveShieldedTwiceTest(context, a, a)).rejects.toThrow(repeatedClaimError);
+});
+
+test('mergeCoinTest', async () => {
+
+  const [c, context] = await startContract(contractCode, {}, 0);
+
+  const rawSelfAddress = context.callContext.currentQueryContext.address;
+  const color = shieldedTokenColor(sampleDomainSep(), rawSelfAddress);
+  const a = sampleQualifiedShieldedCoinInfo(color, 100n);
+  const b = sampleQualifiedShieldedCoinInfo(color, 60n);
+
+  const result = await c.circuits.mergeCoinTest(context, a, b);
+  const effects = result.context.callContext.currentQueryContext.effects;
+
+  expect(result.result.value).toBe(160n);
+  expect(effects.claimedNullifiers.length).toBe(2);
+  expect(effects.claimedShieldedSpends.length).toBe(1);
+  expect(effects.claimedShieldedReceives.length).toBe(1);
+});
+
+test('mergeCoinTestSameCoin', async () => {
+
+  const [c, context] = await startContract(contractCode, {}, 0);
+
+  const rawSelfAddress = context.callContext.currentQueryContext.address;
+  const color = shieldedTokenColor(sampleDomainSep(), rawSelfAddress);
+  const a = sampleQualifiedShieldedCoinInfo(color, 100n);
+
+  await expect(c.circuits.mergeCoinTest(context, a, a)).rejects.toThrow(repeatedClaimError);
+});
+
+test('claimZswapCoinSpendTwiceTest', async () => {
+
+  const [c, context] = await startContract(contractCode, {}, 0);
+
+  const result = await c.circuits.claimZswapCoinSpendTwiceTest(context, sampleNonce(), sampleNonce());
+  expect(result.context.callContext.currentQueryContext.effects.claimedShieldedSpends.length).toBe(2);
+});
+
+test('claimZswapCoinSpendTwiceTestSameCommitment', async () => {
+
+  const [c, context] = await startContract(contractCode, {}, 0);
+
+  const commitment = sampleNonce();
+
+  await expect(c.circuits.claimZswapCoinSpendTwiceTest(context, commitment, commitment)).rejects.toThrow(repeatedClaimError);
+});
+
+test('sendShieldedToSelfThenReceiveTest', async () => {
+
+  const [c, context] = await startContract(contractCode, {}, 0);
+
+  const rawSelfAddress = context.callContext.currentQueryContext.address;
+  const color = shieldedTokenColor(sampleDomainSep(), rawSelfAddress);
+  const input = sampleQualifiedShieldedCoinInfo(color, 100n);
+
+  // `sendShielded` to self already receives the sent coin, therefore the explicit receive repeats the claim.
+  await expect(c.circuits.sendShieldedToSelfThenReceiveTest(context, input, 60n)).rejects.toThrow(repeatedClaimError);
+});

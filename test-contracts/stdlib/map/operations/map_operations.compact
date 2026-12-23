@@ -1,0 +1,39 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+export ledger m: Map<Field, Field>;
+
+// insert, insertDefault, remove and resetToDefault change what lookup, member,
+// size and isEmpty report.
+export circuit map_operations(): [] {
+  m.remove(0 as Field);
+  assert(m.isEmpty(), "removing from an empty map leaves it empty");
+  assert(m.size() == 0, "initial size is 0");
+  m.insert(0 as Field, 1 as Field);
+  assert(m.size() == 1, "size after insert is 1");
+  assert(m.lookup(0 as Field) == 1 as Field, "key 0 maps to 1");
+  m.insertDefault(1 as Field);
+  assert(m.size() == 2, "size after insertDefault is 2");
+  assert(m.lookup(1 as Field) == 0 as Field, "key 1 maps to the default value");
+  assert(m.member(1 as Field), "key 1 is a member after insertDefault");
+  m.remove(0 as Field);
+  assert(m.size() == 1, "size after remove is 1");
+  assert(!m.member(0 as Field), "key 0 is not a member after remove");
+  m.resetToDefault();
+  assert(m.size() == 0, "size after reset is 0");
+  assert(m.isEmpty(), "map is empty after reset");
+}

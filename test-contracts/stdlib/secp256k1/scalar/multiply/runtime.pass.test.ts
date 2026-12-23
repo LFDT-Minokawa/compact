@@ -1,0 +1,53 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import { SECP256K1_SCALAR_MODULUS } from '@midnightntwrk/compact-runtime-v1';
+import { expect } from 'vitest';
+
+import type { Contract } from './.build/contract/index.js';
+import { createTestContract, defineRuntimeTest } from '@test/compact-test';
+import { readZkir } from '@test/zkir';
+
+export default defineRuntimeTest<typeof Contract>(
+    import.meta.url,
+    async (Contract) => {
+        const { contract, ctx } = await createTestContract(Contract);
+        const m = SECP256K1_SCALAR_MODULUS;
+
+        // Modulo m, (m - 2)(m - 12345) is 24690; modulo the BLS12-381 field it would not be.
+        expect(
+            (
+                await contract.circuits.secp256k1_scalar_multiply(
+                    ctx,
+                    m - 2n,
+                    m - 12345n,
+                )
+            ).result,
+        ).toBe(24690n);
+
+        const zkir = await readZkir(
+            import.meta.url,
+            'secp256k1_scalar_multiply',
+        );
+        expect(zkir.inputs.map((input) => input.type)).toEqual([
+            'Scalar<Secp256k1>',
+            'Scalar<Secp256k1>',
+        ]);
+        expect(zkir.outputs).toEqual(['Scalar<Secp256k1>']);
+        expect(zkir.instructions.map(({ op }) => op)).toEqual(
+            expect.arrayContaining(['mul']),
+        );
+    },
+);

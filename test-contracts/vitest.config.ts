@@ -26,8 +26,17 @@ export default defineConfig({
             '@test/compact-test': fileURLToPath(
                 new URL('./compact-test.ts', import.meta.url),
             ),
+            '@test/contract': fileURLToPath(
+                new URL('./support/contract.ts', import.meta.url),
+            ),
             '@test/crypto': fileURLToPath(
                 new URL('./support/crypto/index.ts', import.meta.url),
+            ),
+            '@test/serialization': fileURLToPath(
+                new URL('./support/serialization/index.ts', import.meta.url),
+            ),
+            '@test/zkir': fileURLToPath(
+                new URL('./support/zkir.ts', import.meta.url),
             ),
         },
     },

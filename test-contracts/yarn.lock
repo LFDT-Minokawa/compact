@@ -49,9 +49,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@midnight-ntwrk/compact-runtime@link:./.compact-runtime::locator=compact-test-contracts%40workspace%3A.":
+"@midnightntwrk/compact-runtime-v1@link:./.compact-runtime::locator=compact-test-contracts%40workspace%3A.":
   version: 0.0.0-use.local
-  resolution: "@midnight-ntwrk/compact-runtime@link:./.compact-runtime::locator=compact-test-contracts%40workspace%3A."
+  resolution: "@midnightntwrk/compact-runtime-v1@link:./.compact-runtime::locator=compact-test-contracts%40workspace%3A."
+  languageName: node
+  linkType: soft
+
+"@midnightntwrk/compact-runtime-v2@link:./.compact-runtime-v2::locator=compact-test-contracts%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "@midnightntwrk/compact-runtime-v2@link:./.compact-runtime-v2::locator=compact-test-contracts%40workspace%3A."
   languageName: node
   linkType: soft
 
@@ -376,7 +382,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "compact-test-contracts@workspace:."
   dependencies:
-    "@midnight-ntwrk/compact-runtime": "link:./.compact-runtime"
+    "@midnightntwrk/compact-runtime-v1": "link:./.compact-runtime"
+    "@midnightntwrk/compact-runtime-v2": "link:./.compact-runtime-v2"
     "@noble/curves": "npm:^2.2.0"
     "@noble/hashes": "npm:^2.0.1"
     "@types/node": "npm:^25.5.0"
@@ -791,11 +798,11 @@ __metadata:
   linkType: hard
 
 "semver@npm:^7.3.5":
-  version: 7.8.1
-  resolution: "semver@npm:7.8.1"
+  version: 7.8.6
+  resolution: "semver@npm:7.8.6"
   bin:
     semver: bin/semver.js
-  checksum: 10c0/92d6871d6347e1f99d0ba396a70f2545ccf2a032cda3d378fa0699edf7506b5c6d266aed55c8b88e72bd91a30d2351e4f39db479375374430fcdc4b58f4e3c1a
+  checksum: 10c0/bf0a4d16eb067e5391323649e46b4a268644d7f8ee88e37c7668d35e861ec145b6e7df576d898007fc0d9a2cedcbc33f71460aa3bbea18eedfa5af58c064d7fe
   languageName: node
   linkType: hard
 

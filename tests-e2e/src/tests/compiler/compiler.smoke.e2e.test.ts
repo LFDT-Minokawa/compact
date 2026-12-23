@@ -29,6 +29,7 @@ import {
     getAllFilesRecursively,
     getCompactcBinary,
     getCrLfFileCopy,
+    getFileContent,
     buildPathTo,
     HELP_REGEX,
     isRelease,
@@ -36,13 +37,14 @@ import {
     saveContract,
     tsFiles,
     VERSION_REGEX,
+    writeContractWithErrors,
     zkirFiles,
     LEDGER_VERSION_REGEX,
 } from '@';
 
 describe('[Smoke] Compiler', () => {
     const CONTRACT_FILE_PATH = buildPathTo('/compact/test.compact', 'test-center');
-    const CONTRACT_WITH_ERRORS_FILE_PATH = buildPathTo('/errors/multiSource.compact');
+    const CONTRACT_WITH_ERRORS_FILE_PATH = writeContractWithErrors();
 
     const ignoreOutput: AssertOptions = {
         contract: '',
@@ -92,6 +94,24 @@ describe('[Smoke] Compiler', () => {
         expectCompilerResult(result).toBeSuccess('', LEDGER_VERSION_REGEX);
     });
 
+    // --feature-ledger-10 selects the ledger 10 version whichever side of the version
+    // flag it is on, and ledger 10 has a different zkir from ledger 9.
+    test('should get the ledger 10 ledger version with --feature-ledger-10', async () => {
+        const ledger9 = await compile([Arguments.LEDGER_VERSION]);
+        const before = await compile([Arguments.FEATURE_LEDGER_10, Arguments.LEDGER_VERSION]);
+        const after = await compile([Arguments.LEDGER_VERSION, Arguments.FEATURE_LEDGER_10]);
+
+        expectCompilerResult(before).toBeSuccess('', LEDGER_VERSION_REGEX);
+        expect(before.stdout).not.toBe(ledger9.stdout);
+        expect(after.stdout).toBe(before.stdout);
+    });
+
+    test('should get runtime version with --feature-ledger-10', async () => {
+        const result = await compile([Arguments.FEATURE_LEDGER_10, Arguments.RUNTIME_VERSION]);
+
+        expectCompilerResult(result).toBeSuccess('', VERSION_REGEX);
+    });
+
     // The first version flag on the command line is the one that acts, so adding
     // a later one must not change the output.  Compared against the single-flag
     // output rather than a version regex, because LEDGER_VERSION_REGEX also
@@ -129,7 +149,7 @@ describe('[Smoke] Compiler', () => {
         const result = await compile([Arguments.VSCODE, CONTRACT_WITH_ERRORS_FILE_PATH, outputDir]);
 
         expectCompilerResult(result).toBeFailure(
-            'Exception: multiSource.compact line 28 char 10: no compatible function named enabledPower is in scope at this call; one function is incompatible with the supplied argument types; supplied argument types: (Uint<0..1>, Field); declared argument types for function at line 19 char 1: (Boolean, Field)',
+            'Exception: multiSource.compact line 13 char 10: no compatible function named enabledPower is in scope at this call; one function is incompatible with the supplied argument types; supplied argument types: (Uint<0..1>, Field); declared argument types for function at line 4 char 1: (Boolean, Field)',
             compilerDefaultOutput(),
         );
         expectFiles(result).thatNoFilesAreGenerated();
@@ -140,12 +160,12 @@ describe('[Smoke] Compiler', () => {
         const result = await compile([CONTRACT_WITH_ERRORS_FILE_PATH, outputDir]);
 
         expectCompilerResult(result).toBeFailure(
-            'Exception: multiSource.compact line 28 char 10:\n' +
+            'Exception: multiSource.compact line 13 char 10:\n' +
                 '  no compatible function named enabledPower is in scope at this call\n' +
                 '    one function is incompatible with the supplied argument types\n' +
                 '      supplied argument types:\n' +
                 '        (Uint<0..1>, Field)\n' +
-                '      declared argument types for function at line 19 char 1:\n' +
+                '      declared argument types for function at line 4 char 1:\n' +
                 '        (Boolean, Field)',
             compilerDefaultOutput(),
         );
@@ -159,6 +179,18 @@ describe('[Smoke] Compiler', () => {
 
         expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
         expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, [], contractInfoFiles);
+        expect(JSON.parse(getFileContent(`${outputDir}/zkir/bar.zkir`)).version).toEqual({ major: 3, minor: 1 });
+        expect(getFileContent(`${outputDir}/contract/index.js`)).toContain("from '@midnightntwrk/compact-runtime-v1';");
+    });
+
+    test('should transpile for ledger 10 with --skip-zk and --feature-ledger-10', async () => {
+        const outputDir = createTempFolder();
+        const result = await compile([Arguments.FEATURE_LEDGER_10, Arguments.SKIP_ZK, CONTRACT_FILE_PATH, outputDir]);
+
+        expectCompilerResult(result).toBeSuccess('', compilerDefaultOutput());
+        expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, [], contractInfoFiles);
+        expect(JSON.parse(getFileContent(`${outputDir}/zkir/bar.zkir`)).version).toEqual({ major: 4, minor: 0 });
+        expect(getFileContent(`${outputDir}/contract/index.js`)).toContain("from '@midnightntwrk/compact-runtime-v2';");
     });
 
     test('should transpile with --trace-passes', async () => {
@@ -174,12 +206,7 @@ describe('[Smoke] Compiler', () => {
 
     test('should transpile file with --skip-zk and --trace-passes', async () => {
         const outputDir = createTempFolder();
-        const result = await compile([
-            Arguments.SKIP_ZK,
-            Arguments.TRACE_PASSES,
-            CONTRACT_FILE_PATH,
-            outputDir,
-        ]);
+        const result = await compile([Arguments.SKIP_ZK, Arguments.TRACE_PASSES, CONTRACT_FILE_PATH, outputDir]);
 
         // BUG: https://input-output.atlassian.net/browse/PM-8070
         expectCompilerResult(result, ignoreOutput)
@@ -194,6 +221,15 @@ describe('[Smoke] Compiler', () => {
     test('should transpile', async () => {
         const outputDir = createTempFolder();
         const result = await compile([CONTRACT_FILE_PATH, outputDir]);
+
+        expectCompilerResult(result).toBeSuccess('Compiling 1 circuits:', compilerDefaultOutput());
+        expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, keysFiles, contractInfoFiles);
+    });
+
+    // Generates keys with zkir-v4, so this also checks that the release ships it.
+    test('should transpile for ledger 10 with --feature-ledger-10', async () => {
+        const outputDir = createTempFolder();
+        const result = await compile([Arguments.FEATURE_LEDGER_10, CONTRACT_FILE_PATH, outputDir]);
 
         expectCompilerResult(result).toBeSuccess('Compiling 1 circuits:', compilerDefaultOutput());
         expectFiles(result).thatFilesAreGenerated(tsFiles, zkirFiles, keysFiles, contractInfoFiles);

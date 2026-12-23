@@ -17,7 +17,7 @@
   (export vminstr? vminstr-op vminstr-arg*
           VMop? VMop-case
           VMstack VMvoid VMsuppress VM+ VMalign VMaligned-concat VMnull
-          VMmax-sizeof VMvalue->int VMcoin-commit VMleaf-hash VMstate-value-null VMstate-value-cell VMstate-value-ADT
+          VMvalue->int VMcoin-commit VMleaf-hash VMstate-value-null VMstate-value-cell VMstate-value-ADT
           VMstate-value-map VMstate-value-merkle-tree VMstate-value-array
           check-vm-expr check-vm-code
           expand-vm-expr expand-vm-code)
@@ -37,7 +37,6 @@
     (VMalign value bytes)
     (VMaligned-concat x*)
     (VMnull x)
-    (VMmax-sizeof x)
     (VMvalue->int x)
     (VMcoin-commit coin recipient)
     (VMleaf-hash x)
@@ -245,9 +244,6 @@
 
   (define-function (rt-null x)
     (VMnull x))
-
-  (define-function (rt-max-sizeof x)
-    (VMmax-sizeof x))
 
   (define-function (rt-value->int x)
     (VMvalue->int x))

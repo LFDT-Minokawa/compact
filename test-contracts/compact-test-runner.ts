@@ -79,7 +79,7 @@ const { filters, prepareArtifacts, vitestArgs } = parseRunnerArgs(
 );
 
 const resolvedCompilerPath = await requireLocalCompactBinary();
-await requireLocalRuntimeBuild();
+await requireLocalRuntimeBuilds();
 process.env.COMPACT_BINARY = resolvedCompilerPath;
 
 if (prepareArtifacts) {
@@ -299,17 +299,44 @@ async function requireLocalCompactBinary(): Promise<string> {
 }
 
 /**
- * Ensures `@midnight-ntwrk/compact-runtime` is linked to a locally built
- * runtime: either the Nix package substituted from the cache (used by test.sh
- * and CI) or the working-tree build at ../runtime (local development).
+ * Ensures both Compact runtimes are linked to locally built packages. Runtime
+ * v1 runs the default fixtures; runtime v2 runs those compiled with
+ * --feature-ledger-10.
  */
-async function requireLocalRuntimeBuild(): Promise<void> {
-    const localRuntimeDir = path.join(path.dirname(testRoot), 'runtime');
+async function requireLocalRuntimeBuilds(): Promise<void> {
+    await requireLocalRuntimeBuild(
+        'compact-runtime-v1',
+        '.compact-runtime',
+        'COMPACT_RUNTIME_PKG',
+    );
+    await requireLocalRuntimeBuild(
+        'compact-runtime-v2',
+        '.compact-runtime-v2',
+        'COMPACT_RUNTIME_V2_PKG',
+    );
+}
+
+/**
+ * Ensures `@midnightntwrk/<runtime>` is linked, through `link`, to a locally
+ * built runtime: either the Nix package substituted from the cache (used by
+ * test.sh and CI) or the working-tree build at ../runtime/<runtime> (local
+ * development).
+ */
+async function requireLocalRuntimeBuild(
+    runtime: string,
+    link: string,
+    envVar: string,
+): Promise<void> {
+    const localRuntimeDir = path.join(
+        path.dirname(testRoot),
+        'runtime',
+        runtime,
+    );
     const packageDir = path.join(
         testRoot,
         'node_modules',
-        '@midnight-ntwrk',
-        'compact-runtime',
+        '@midnightntwrk',
+        runtime,
     );
 
     let resolvedDir: string;
@@ -318,10 +345,10 @@ async function requireLocalRuntimeBuild(): Promise<void> {
         resolvedDir = await fs.realpath(packageDir);
     } catch {
         fail(
-            'Compact runtime not linked: node_modules/@midnight-ntwrk/compact-runtime is\n' +
+            `Compact runtime not linked: node_modules/@midnightntwrk/${runtime} is\n` +
                 '  absent. ./test-contracts/test.sh links the runtime the Nix shell pulled from\n' +
-                '  the cache. To run by hand, point `.compact-runtime` at a runtime build\n' +
-                '  (the Nix store package via $COMPACT_RUNTIME_PKG, or ../runtime) and run\n' +
+                `  the cache. To run by hand, point \`${link}\` at a runtime build\n` +
+                `  (the Nix store package via $${envVar}, or ../runtime/${runtime}) and run\n` +
                 '  `yarn install`.',
         );
     }
@@ -340,7 +367,7 @@ async function requireLocalRuntimeBuild(): Promise<void> {
                 '  but tests must use either the Nix-built package under\n' +
                 `    ${nixStorePrefix}\n` +
                 `  (substituted from the cache) or the working-tree runtime at\n    ${localRuntimeDir}\n` +
-                '  Point `.compact-runtime` at one of those and reinstall with `yarn install`.',
+                `  Point \`${link}\` at one of those and reinstall with \`yarn install\`.`,
         );
     }
 
@@ -352,7 +379,7 @@ async function requireLocalRuntimeBuild(): Promise<void> {
         );
     } catch {
         fail(
-            'Compact runtime not linked: node_modules/@midnight-ntwrk/compact-runtime is\n' +
+            `Compact runtime not linked: node_modules/@midnightntwrk/${runtime} is\n` +
                 '  missing its package.json. Reinstall with `yarn install`.',
         );
     }
@@ -365,7 +392,7 @@ async function requireLocalRuntimeBuild(): Promise<void> {
         fail(
             `Compact runtime not built: expected ${path.relative(testRoot, mainPath)}.\n` +
                 '  The Nix runtime package ships prebuilt; ./test-contracts/test.sh links it.\n' +
-                '  When using ../runtime instead, build it first with `npm run build` there.',
+                `  When using ../runtime/${runtime} instead, build it first with \`npm run build\` there.`,
         );
     }
 }

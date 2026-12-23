@@ -13,11 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::{
-    path::{Path, PathBuf},
-    str::FromStr,
-    sync::Arc,
-};
+use std::{path::Path, sync::Arc};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use axoupdater::AxoUpdater;
@@ -437,20 +433,10 @@ async fn format(cfg: &CommandLineArguments, command: &FormatCommand) -> Result<(
     let bin = Arc::new(bin);
     let check_mode = command.check;
 
-    for file_path in &command.files {
-        let path = PathBuf::from_str(file_path).unwrap();
+    for file in formatter::files_to_process(&command.files) {
+        let bin = Arc::clone(&bin);
 
-        if path.is_dir() {
-            for path in formatter::compact_files_excluding_gitignore(&path) {
-                let bin = Arc::clone(&bin);
-
-                join_set.spawn(async move { format_file(&bin, check_mode, path).await });
-            }
-        } else {
-            let bin = Arc::clone(&bin);
-
-            join_set.spawn(async move { format_file(&bin, check_mode, path).await });
-        }
+        join_set.spawn(async move { format_file(&bin, check_mode, file).await });
     }
 
     let mut something_failed = false;
@@ -543,25 +529,23 @@ async fn fixup(cfg: &CommandLineArguments, command: &FixupCommand) -> Result<()>
 
     let bin = Arc::new(bin);
     let check_mode = command.check;
+    let feature_ledger_10 = command.feature_ledger_10;
     let update_uint_ranges = command.update_uint_ranges;
     let vscode = command.vscode;
 
-    for file_path in &command.files {
-        let path = PathBuf::from_str(file_path).unwrap();
-
-        if path.is_dir() {
-            for path in fixup::compact_files_excluding_gitignore(&path) {
-                let bin = Arc::clone(&bin);
-                join_set.spawn(async move {
-                    fixup_file(&bin, check_mode, path, update_uint_ranges, vscode).await
-                });
-            }
-        } else {
-            let bin = Arc::clone(&bin);
-            join_set.spawn(async move {
-                fixup_file(&bin, check_mode, path, update_uint_ranges, vscode).await
-            });
-        }
+    for file in fixup::files_to_process(&command.files) {
+        let bin = Arc::clone(&bin);
+        join_set.spawn(async move {
+            fixup_file(
+                &bin,
+                check_mode,
+                file,
+                feature_ledger_10,
+                update_uint_ranges,
+                vscode,
+            )
+            .await
+        });
     }
 
     let mut something_failed = false;

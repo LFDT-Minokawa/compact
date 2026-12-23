@@ -51,7 +51,8 @@
                  (lambda (adt-op)
                    (nanopass-case (Lflattened ADT-Op) adt-op
                      [(,ledger-op ,op-class (,adt-name (,adt-formal* ,adt-arg*) ...)
-                                  (,ledger-op-formal* ...) (,type* ...) ,type ,vm-code)
+                        (,ledger-op-formal* ...) (,type* ...) ,type ((,popeq-name* ,popeq-type*) ...)
+                        ,vm-code)
                       (when (eq? ledger-op 'claimContractCall)
                         (set! kernel-claim-adt-op adt-op))]))
                  adt-op*)]

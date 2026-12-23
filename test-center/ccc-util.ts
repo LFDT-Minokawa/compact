@@ -29,7 +29,7 @@ import {
   ModuleThunk,
   createConstructorContext,
   createCircuitContext,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v1';
 import { checkProofData } from './key-provider.js';
 import {
   Circuits,
@@ -37,6 +37,7 @@ import {
   InitialStateParams,
   Module,
   Witnesses,
+  hasProofCheckInputs,
   registerProofCheck,
 } from './util.js';
 
@@ -104,9 +105,9 @@ export const scheduleProofChecks = (
     }
     const zkirFile = path.join(contractDir, 'zkir', `${entry.circuitId}.zkir`);
     if (!fs.existsSync(zkirFile)) {
-      // Only a circuit with public operations gets a zkir, so an empty public transcript means
-      // there is nothing to check. A missing zkir with a non-empty one is a real failure.
-      if (entry.publicTranscript.length === 0) {
+      // A call with no public operations and no inner proofs has nothing to check; a missing
+      // zkir for any other call is a real failure.
+      if (!hasProofCheckInputs(entry)) {
         continue;
       }
       throw new Error(`ZKIR file not found for circuit ${entry.circuitId} at expected path ${zkirFile}`);

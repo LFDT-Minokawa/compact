@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Curve25519Point } from '@midnight-ntwrk/compact-runtime';
+import type { Curve25519Point } from '@midnightntwrk/compact-runtime-v1';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { bytesToNumberLE } from '@noble/curves/utils.js';
 import { hexToBytes } from '@noble/hashes/utils.js';

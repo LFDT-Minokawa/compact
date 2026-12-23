@@ -1,82 +1,101 @@
-# Release publish of @midnight-ntwrk/compact-runtime.
-#
-# Purpose
-#   Publish a RELEASE-versioned compact-runtime npm package to GitHub Packages,
-#   using the version already committed in runtime/package.json (e.g. 0.18.0-rc.1)
-#   -- NOT a dev-<sha> coordinate. This is the "right names, right place" analogue
-#   of dev-publish.yml's publish-runtime job:
-#
-#     dev-publish.yml  -> WIP builds from any branch: version <base>-dev.<sha>,
-#                         dist-tag `dev`. For downstream folks who want to test a
-#                         work-in-progress. NOT a release.
-#     release-runtime  -> this workflow: the clean committed version, dist-tag
-#                         derived from the prerelease suffix (rc/beta/alpha).
-#
-#   GitHub Packages is the source of truth. Promotion to public npmjs.org is a
-#   separate, manual step run from midnight-ntwrk/artifacts:
-#     gh workflow run push-npm-package.yml --repo midnight-ntwrk/artifacts \
-#       -f library=compact-runtime -f version=<version> -f use_legacy_behavior=false
-#   (that workflow `npm pack`s this package from GitHub Packages and republishes
-#   it to npmjs.org, deriving the same dist-tag and leaving `latest` on the last
-#   stable release).
+# Publish the selected runtime as a public GitHub Package linked to this repository.
 name: Release publish of compact-runtime
 
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: 'Branch or tag to build and publish from (must carry the release version in runtime/package.json)'
+      package:
+        description: 'The runtime package to publish, from the branch or tag chosen under "Use workflow from" (its package.json there must carry the version to release)'
         required: true
-        type: string
-        default: 'release/midnight'
+        type: choice
+        options:
+          - compact-runtime-v1
+          - compact-runtime-v2
 
 permissions: {}
 
 concurrency:
   # Do not cancel an in-flight publish.
-  group: release-runtime-${{ github.workflow }}-${{ inputs.branch }}
+  group: release-runtime-${{ github.workflow }}-${{ inputs.package }}
   cancel-in-progress: false
 
 jobs:
   publish-runtime:
-    name: Publish compact-runtime to GitHub Packages
+    name: Publish ${{ inputs.package }}
     runs-on: ubuntu-latest
-    # npm publish authenticates with the MIDNIGHTCI_PACKAGES_WRITE PAT against the
-    # @midnight-ntwrk scope on GitHub Packages, so contents:read (for checkout) is
-    # sufficient -- GITHUB_TOKEN's packages scope is not used.
+    environment: npm-publish-stable
+    env:
+      PACKAGE: ${{ inputs.package }}
     permissions:
       contents: read
+      packages: write
     steps:
-      - name: Checkout target ref
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          ref: ${{ inputs.branch }}
+          always-auth: true
+          registry-url: https://npm.pkg.github.com/
+          scope: '@lfdt-minokawa'
+          node-version: '24'
+
+      - name: Check the release version in GitHub Packages
+        id: release
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(jq -er '.version' "runtime/$PACKAGE/package.json")"
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]?)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ || "$VERSION" == *-dev.* ]]; then
+            echo "::error::Expected a release version, got '$VERSION' for $PACKAGE"; exit 1
+          fi
+          case "$VERSION" in
+            *-rc.*) TAG=rc ;;
+            *-beta.*) TAG=beta ;;
+            *-alpha.*) TAG=alpha ;;
+            *-*) TAG=prerelease ;;
+            *) TAG=latest ;;
+          esac
+
+          # A missing package or version needs a build. Auth and transport errors must fail.
+          status="$(curl --silent --show-error --output package-metadata.json --write-out '%{http_code}' \
+            --header "Authorization: Bearer $NODE_AUTH_TOKEN" \
+            "https://npm.pkg.github.com/@lfdt-minokawa%2f$PACKAGE")"
+          case "$status" in
+            200) exists="$(jq -er --arg version "$VERSION" '.versions | if type == "object" then has($version) | tostring else error("missing versions") end' package-metadata.json)" ;;
+            404) exists=false ;;
+            *) echo "::error::GitHub Packages lookup failed (HTTP $status)"; exit 1 ;;
+          esac
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$exists" == true ]]; then
+            echo "Using the existing @lfdt-minokawa/$PACKAGE@$VERSION tarball; skipping the build."
+          fi
 
       - name: Setup Nix with cache
+        if: steps.release.outputs.exists == 'false'
         uses: ./.github/actions/setup-nix-cache
         with:
           attic_token: ${{ secrets.ATTIC_CACHE_TOKEN }}
 
-      - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          always-auth: true
-          registry-url: https://npm.pkg.github.com/
-          scope: '@midnight-ntwrk'
-          node-version-file: '.nvmrc'
-
+      # The flake package of compact-runtime-vN is runtime-vN.
       - name: Build publishable runtime
-        run: nix build .#runtime.forPublish -L
+        if: steps.release.outputs.exists == 'false'
+        run: nix build ".#${PACKAGE#compact-}.forPublish" -L
 
-      - name: Publish release version to GitHub Packages
+      - name: Stage the package
+        if: steps.release.outputs.exists == 'false'
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           # `forPublish` emits a publish-ready package *directory* (with the
           # publish package.json), not a tarball:
           #   result/lib/node_modules/<scope>/<name>/   (see nix/pretzel/js.nix).
-          PKG_DIR="result/lib/node_modules/@midnight-ntwrk/compact-runtime"
+          PKG_DIR="result/lib/node_modules/@midnightntwrk/${PACKAGE}"
           if [ ! -d "$PKG_DIR" ]; then
             echo "::error::runtime package not found at $PKG_DIR; tree was:"
             find result/lib -maxdepth 4 -name package.json -print || true
@@ -87,47 +106,43 @@ jobs:
           rm -rf stage && cp -rL "$PKG_DIR" stage && chmod -R u+w stage
           cd stage
 
-          VERSION="$(node -p "require('./package.json').version")"
-          echo "compact-runtime version: ${VERSION}"
-
-          # This is a RELEASE action. Refuse dev/dirty coordinates -- those belong
-          # to dev-publish.yml. Fail loudly rather than silently mis-publishing.
-          case "$VERSION" in
-            "" )
-              echo "::error::runtime/package.json has no version"; exit 1 ;;
-            *-dev.* | *+* )
-              echo "::error::refusing to release a dev/build-metadata version '${VERSION}'; use dev-publish.yml for WIP builds"; exit 1 ;;
-          esac
-
-          # Derive the npm dist-tag from the prerelease suffix. Matches how
-          # midnight-ntwrk/artifacts' uploadToNpm.js tags the public republish, so
-          # GitHub Packages and npmjs stay consistent. Stable -> latest.
-          case "$VERSION" in
-            *-rc.*)    TAG=rc ;;
-            *-beta.*)  TAG=beta ;;
-            *-alpha.*) TAG=alpha ;;
-            *-*)       TAG=prerelease ;;
-            *)         TAG=latest ;;
-          esac
-          echo "dist-tag: ${TAG}"
+          jq -e --arg name "@midnightntwrk/$PACKAGE" --arg version "$VERSION" \
+            '.name == $name and .version == $version' package.json > /dev/null
 
           # forPublish already built dist/, but the publish package.json keeps a
           # prepare->build lifecycle that recompiles via the Scheme/tsc toolchain
           # (absent here). Strip the build scripts outright; a registry tarball
           # needs none of them. `npm pkg` edits package.json without running them.
+          npm pkg set "name=@lfdt-minokawa/$PACKAGE" "repository.type=git" "repository.url=git+https://github.com/LFDT-Minokawa/compact.git"
           npm pkg delete scripts.prepare scripts.prepack scripts.prepublishOnly scripts.build scripts.clean
 
-          REGISTRY="https://npm.pkg.github.com/"
-          # Registry versions are immutable, so a re-run on the same version would
-          # 409. Skip if this exact version is already published (idempotent).
-          if npm view "@midnight-ntwrk/compact-runtime@${VERSION}" version --registry "$REGISTRY" >/dev/null 2>&1; then
-            echo "::notice::@midnight-ntwrk/compact-runtime@${VERSION} already published to GitHub Packages; skipping."
-          else
-            npm publish --ignore-scripts --tag "$TAG" --registry "$REGISTRY"
-            echo "Published @midnight-ntwrk/compact-runtime@${VERSION} (dist-tag ${TAG}) to GitHub Packages"
-          fi
+      - name: Publish to GitHub Packages
+        if: steps.release.outputs.exists == 'false'
+        working-directory: stage
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          set --
+          if [[ "$TAG" != latest ]]; then set -- --tag "$TAG"; fi
+          npm publish --access public --ignore-scripts "$@" --registry=https://npm.pkg.github.com/
 
-          echo ""
-          echo "Next step -- promote to public npmjs.org from midnight-ntwrk/artifacts:"
-          echo "  gh workflow run push-npm-package.yml --repo midnight-ntwrk/artifacts \\"
-          echo "    -f library=compact-runtime -f version=${VERSION} -f use_legacy_behavior=false"
+      - name: Verify public package and record release coordinates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          metadata="$(gh api "orgs/LFDT-Minokawa/packages/npm/$PACKAGE")"
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" '.visibility == "public" and .repository.full_name == $repo' <<<"$metadata" > /dev/null; then
+            echo "::error::Check $PACKAGE in LFDT-Minokawa package settings. Link it to $GITHUB_REPOSITORY and set visibility to Public, then rerun."
+            exit 1
+          fi
+          spec="@lfdt-minokawa/$PACKAGE@$VERSION"
+          integrity="$(npm view "$spec" dist.integrity --json | jq -er 'select(startswith("sha512-"))')"
+          {
+            echo "Public GitHub Package: [$spec](https://github.com/orgs/LFDT-Minokawa/packages/npm/package/$PACKAGE)"
+            echo "Tarball integrity: \`$integrity\`"
+          } >> "$GITHUB_STEP_SUMMARY"

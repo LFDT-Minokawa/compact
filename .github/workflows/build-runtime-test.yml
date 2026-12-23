@@ -12,9 +12,22 @@ concurrency:
 
 jobs:
   build:
+    name: Test ${{ matrix.package }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each runtime's directory under runtime/ has the name of its npm package.
+        include:
+          - package: compact-runtime-v1
+            flake_package: runtime-v1
+          - package: compact-runtime-v2
+            flake_package: runtime-v2
+    env:
+      RUNTIME_DIR: runtime/${{ matrix.package }}
+      FLAKE_PACKAGE: ${{ matrix.flake_package }}
     steps:
       - name: Checkout compactc repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,7 +39,7 @@ jobs:
 
       - name: Setup .npmrc
         run: |
-          cd ./runtime
+          cd "./$RUNTIME_DIR"
           echo "
           //npm.pkg.github.com/:_authToken=${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
           @midnight-ntwrk:registry=https://npm.pkg.github.com/
@@ -34,14 +47,14 @@ jobs:
 
       - name: Configure yarn
         run: |
-          cd ./runtime
+          cd "./$RUNTIME_DIR"
           yarn config set 'npmScopes.midnight-ntwrk.npmAuthToken' "${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}"
           echo 'checksumBehavior: update' >> ./.yarnrc.yml
 
       - name: Build lib
         run: |
-          nix build .#runtime.forPublish
+          nix build ".#$FLAKE_PACKAGE.forPublish"
 
       - name: Build and test
         run: |
-          nix develop --command bash -c "cd ./runtime ; npm run build ; npm run test"
+          nix develop --command bash -c "cd ./$RUNTIME_DIR ; npm run build ; npm run test"

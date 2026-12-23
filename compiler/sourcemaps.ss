@@ -21,6 +21,7 @@
           display-sourcemap)
   (import (chezscheme)
           (vlq)
+          (only (json) format-json-string)
           (only (utils)
                 compact-input-transcoder
                 registered-source-root
@@ -387,8 +388,11 @@
             (fprintf map-port "{\n")
             (fprintf map-port "  \"version\": 3,\n")
             (fprintf map-port "  \"file\": \"index.js\",\n")
-            (fprintf map-port "  \"sourceRoot\": \"~a\",\n" source-root)
-            (fprintf map-port "  \"sources\": [~{\"~a\"~^, ~}],\n" (map replacement-source-path srcpath*))
+            ; pathnames are written as json strings because they can contain any character
+            (fprintf map-port "  \"sourceRoot\": ~a,\n" (format-json-string source-root))
+            (fprintf map-port "  \"sources\": [~{~a~^, ~}],\n"
+                     (map (lambda (srcpath) (format-json-string (replacement-source-path srcpath)))
+                          srcpath*))
             ; some tools don't like having sourcesContent, and it should be unnecessary
             ; (fprintf map-port "  \"sourcesContent\": [~{~a~^, ~}],\n" (map (lambda (x) "null") srcpath*))
             (fprintf map-port "  \"names\": [],\n")

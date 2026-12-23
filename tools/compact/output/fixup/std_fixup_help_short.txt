@@ -8,6 +8,7 @@ Arguments:
 Options:
   -c, --check                  Check if inputs need fixup without changing them
       --directory <DIRECTORY>  Set the compact artifact directory [env: COMPACT_DIRECTORY=] [default: [COMPACT_DIR]]
+      --feature-ledger-10      Treat inputs as programs for ledger 10 instead of ledger 9
       --update-Uint-ranges     Adjust Uint range endpoints
       --vscode                 Format error messages as single line (for VS Code extension)
   -v, --verbose                Print verbose output

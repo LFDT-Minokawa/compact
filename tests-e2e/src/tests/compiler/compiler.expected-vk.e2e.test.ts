@@ -18,7 +18,7 @@
 // wrong one. Here the keys are really `compactc`'s, so here the compiler's arithmetic is checked.
 
 import { beforeAll, describe, expect, test } from 'vitest';
-import { buildPathTo, compile, createTempFolder, ExitCodes, expectCompilerResult } from '@';
+import { compile, createTempFolder, ExitCodes, expectCompilerResult, writeContract } from '@';
 import { ContractOperation } from '@midnightntwrk/onchain-runtime-v4';
 import * as acorn from 'acorn';
 import { createHash } from 'node:crypto';
@@ -27,9 +27,25 @@ import path from 'path';
 
 /**
  * Everything downstream is keyed by external name, so a contract whose two names coincide proves
- * nothing. `module_wpp` exports `$brad` — `M.brad` under `import M prefix $` — so they differ.
+ * nothing. This one exports `$brad` — `M.brad` under `import M prefix $` — so they differ. The
+ * ledger write makes the circuit provable, so it gets a key.
  */
-const CONTRACT = buildPathTo('/wpp/module_wpp.compact');
+const CONTRACT = writeContract(
+    'prefixed_export.compact',
+    `module M {
+  export ledger b: Field;
+
+  export circuit brad(a: Field): Field {
+    b = disclose(a);
+    return b;
+  }
+}
+
+import M prefix $;
+
+export { $brad };
+`,
+);
 
 /** The external name, and the internal one the table must not be keyed by. */
 const EXTERNAL_NAME = '$brad';

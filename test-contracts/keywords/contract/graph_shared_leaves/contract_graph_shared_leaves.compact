@@ -1,0 +1,45 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+contract Leaf { circuit up(i: Uint<16>): [];}
+
+contract Branch { circuit visit(i: Uint<16>): [];}
+
+export ledger count: Counter;
+
+ledger firstLeaf: Leaf;
+
+ledger secondLeaf: Leaf;
+
+constructor(a: Leaf, c: Leaf) {
+  firstLeaf = disclose(a);
+  secondLeaf = disclose(c);
+}
+
+export circuit up(i: Uint<16>): [] {
+  count.increment(disclose(i));
+}
+
+export circuit visit(i: Uint<16>): [] {
+  firstLeaf.up(disclose(i));
+  secondLeaf.up(disclose(i));
+}
+
+export circuit contract_graph_shared_leaves(b: Branch, d: Branch): [] {
+  disclose(b).visit(1);
+  disclose(d).visit(2);
+}

@@ -45,7 +45,7 @@ this document.
 | Artifact | Version lives in | Published to |
 | -------- | ---------------- | ------------ |
 | **compactc**, the compiler (the toolchain) | `compiler/compiler-version.ss`, `flake.nix` | GitHub releases, three repositories (below) |
-| **compact-runtime** | `runtime/package.json` | npm, via GitHub Packages first |
+| **compact-runtime-v1** and **compact-runtime-v2**, the runtimes for ledger 9 and ledger 10 | `runtime/compact-runtime-v1/package.json` and `runtime/compact-runtime-v2/package.json`; each package has its own version | LFDT GitHub Packages under `@lfdt-minokawa`; downstream distribution under `@midnightntwrk` |
 | **compact**, the CLI (the launcher people install) | `Cargo.toml`, `[workspace.package]` | GitHub releases, by pushing a tag |
 
 The Compact language is versioned too (`compiler/language-version.ss`), but it is not
@@ -57,13 +57,21 @@ Every toolchain release passes through some or all of three repositories.
 | Repository | Who can see it | What lands there |
 | ---------- | -------------- | ---------------- |
 | `midnight-ntwrk/artifacts` | Midnight, internal | Every internal release. This is the store the public release is later copied *from*. |
-| `LFDT-Minokawa/compact` | Public — this is the source repository | Candidates, published as **prereleases** — publicly visible. Public releases as full releases. Also where all the tags live. |
-| `midnightntwrk/compact` | Public | Public releases only. **This is the one the `compact` tool reads**, so a build that is not here cannot be installed with `compact update`. |
+| `LFDT-Minokawa/compact` | Public | Source, tags, release candidates (prereleases) and final releases. CLI versions 0.6.0 and later fetch toolchains here. |
+| `midnightntwrk/compact` | Public | Final toolchain releases and CLI binaries. CLI versions up to 0.5.3 fetch toolchains here. |
 
-Because `compact update` only ever looks at `midnightntwrk/compact`, and only public
-releases go there, **release candidates cannot be installed with the `compact` tool**.
-Whoever is validating a candidate gets it from the internal store or from
-the release page and unpacks it themselves.
+With `compact` 0.6.0 or later, use `compact list --pre` to find release candidates.
+Both `compact update` and partial versions such as `compact update 0.38` select
+only final releases. To try a candidate without changing your default compiler,
+specify its exact version and use `--no-set-default`.
+
+```sh
+compact update 0.38.0-rc.1 --no-set-default
+compact compile +0.38.0-rc.1 --version
+```
+
+With an older CLI, download and unpack the candidate from the internal store or
+the [LFDT-Minokawa/compact release page](https://github.com/LFDT-Minokawa/compact/releases).
 
 ### The one structural rule
 
@@ -135,9 +143,9 @@ Bump each version that has actually changed, then regenerate the docs that embed
 | `compiler/language-version.ss` | the language version |
 | `compiler/compact-reference-proto.mdx` | the language version the Compact reference was last reviewed against, on the line under its title |
 | `flake.nix` | the compactc version again — CI checks the two agree |
-| `runtime/package.json` | the runtime version |
-| `runtime/package-lock.json` | the runtime version again; `npm install` in `runtime/` updates it |
-| `CHANGELOG.md` | the entry for this release |
+| `runtime/compact-runtime-v1/package.json`, `runtime/compact-runtime-v2/package.json` | each runtime package's own version — the two need not be the same |
+| `runtime/compact-runtime-v1/package-lock.json`, `runtime/compact-runtime-v2/package-lock.json` | the runtime version again; `npm install` in each directory updates its lock file |
+| `CHANGELOG.md` | the entry for this release; its header names every version above, as `## [Toolchain x, language y, runtime-v1 z, runtime-v2 w]`, and CI checks each against its file |
 
 Only bump what changed: a version ending `.0` — say a runtime at `0.15.0` — means that
 component has not changed since the last release, so leave it alone; a version shaped
@@ -268,8 +276,9 @@ You can do this in the same pull request as step 9. In
 | `LATEST_COMPACTC_VERSION` | the compactc version you just published |
 | `PREVIOUS_COMPACTC_VERSION` | the compactc version before it |
 
-Leave `COMPACT_VERSION` and `PREVIOUS_COMPACT_VERSION` alone — those are the `compact`
-CLI's own versions and belong to §4, not here.
+Leave `published::COMPACT_VERSION` and `published::PREVIOUS_COMPACT_VERSION` unchanged.
+They track published CLI releases (§4, step 5). The top-level `COMPACT_VERSION`
+comes from Cargo and tracks the CLI built from this checkout.
 
 Expect to re-record some fixtures. The tool's tests compare against recorded output,
 and some of that output names versions. `output/list/std_latest_selected.txt` is the
@@ -303,11 +312,11 @@ not happened, not a replacement for it.
 
 ### Step 12 — You are done
 
-Check that the release is visible on
-[midnightntwrk/compact](https://github.com/midnightntwrk/compact/releases), since that
-is where `compact update` will look for it, and that its binary answers for itself:
-download one archive and run `compactc --version` — it must print the version you
-released, with the commit from step 8.
+Check that the toolchain appears as a final release in both
+[LFDT-Minokawa/compact](https://github.com/LFDT-Minokawa/compact/releases) and
+[midnightntwrk/compact](https://github.com/midnightntwrk/compact/releases) so all
+supported CLI versions can find it. Download and unpack one archive, then run
+`compactc --version`. Verify the version and commit against the final build from step 8.
 
 ### Releasing the runtime alongside
 
@@ -336,9 +345,13 @@ proceed to the next round.
 
 ## 3. Releasing compact-runtime
 
-The runtime is an npm package. The release workflow publishes it to GitHub Packages,
-and a promotion workflow pushes it from there to public npm — so a release is: put the
-right version on the branch, run the workflow, promote, verify.
+The runtime is two npm packages: `@midnightntwrk/compact-runtime-v1`, built from
+`runtime/compact-runtime-v1/` for ledger 9, and `@midnightntwrk/compact-runtime-v2`,
+built from `runtime/compact-runtime-v2/` for ledger 10. Code compiled with
+`--feature-ledger-10` imports the second; all other compiled code imports the first.
+Each has its own version. Compact publishes the upstream tarball to GitHub
+Packages as `@lfdt-minokawa/compact-runtime-v1` or `@lfdt-minokawa/compact-runtime-v2`,
+linked to this repository. Downstream promotion to the Midnight scope is separate.
 
 Two rules before anything else:
 
@@ -354,74 +367,101 @@ Two rules before anything else:
 
 1. If the ledger dependencies are changing, update them first — see
    ["When the ledger dependencies change"](#when-the-ledger-dependencies-change) below.
-2. Set the version in `runtime/package.json` on `release/midnight`, which should be
-   sitting at `x.y.0`: `0.9.0-rc.0` for a candidate, `0.9.0` for the final. Run
-   `npm install` in `runtime/` so the lock file matches, and commit.
+2. Set the version of each package being released, in
+   `runtime/compact-runtime-v1/package.json` or `runtime/compact-runtime-v2/package.json`,
+   on `release/midnight`, which should be sitting at `x.y.0`: `0.9.0-rc.0` for a
+   candidate, `0.9.0` for the final. The two versions need not be the same. Run
+   `npm install` in that package's directory so its lock file matches, and commit.
 3. Run [Release publish of compact-runtime](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml)
-   with that branch — its only input. It builds `nix build .#runtime.forPublish` from
-   the branch's committed state and publishes the result to
-   [GitHub Packages](https://github.com/midnight-ntwrk/artifacts/pkgs/npm/compact-runtime);
-   confirm the version appears there. It derives the npm dist-tag from the version's
-   suffix — `rc`, `beta`, `alpha`, any other suffix `prerelease`, none `latest` — which
-   is the rule the public republisher applies too, and it refuses a version containing
-   `-dev.` or `+`.
-4. Promote it: run the
-   [push-npm-package](https://github.com/midnight-ntwrk/artifacts/actions/workflows/push-npm-package.yml)
-   workflow in `midnight-ntwrk/artifacts`. Give the version **without** a leading `v` —
-   `1.2.3-rc.0`, not `v1.2.3-rc.0`.
-5. Check it landed on
-   [npm](https://www.npmjs.com/package/@midnight-ntwrk/compact-runtime?activeTab=versions).
+   from that branch — choose it under "Use workflow from" — with the package to
+   release, once per package. If its exact LFDT-scoped version already exists,
+   the workflow skips the build and verifies the published package. For a new
+   version it builds the runtime and changes the staged package name to the LFDT scope.
+4. On first publication, a package admin may need to set the package visibility
+   to **Public** in the LFDT organization’s package settings. GitHub makes this
+   change permanent. Rerun the workflow after changing visibility. A successful
+   run links the public package and records its exact version and tarball integrity.
+   Downloading an npm package from GitHub Packages requires authentication even
+   when the package is public.
+5. Once [Midnight promotion](https://github.com/midnightntwrk/midnight-iac/pull/630)
+   is active, this completes the Languages release action. Midnight checks for new
+   LFDT versions daily at 15:17 UTC, stages the matching version in Midnight GitHub
+   Packages, and publishes that tarball to npm. Check the
+   [promotion run](https://github.com/midnightntwrk/midnight-iac/actions/workflows/promote-compact-runtime.yml)
+   and verify the exact scoped name and version with
+   `npm view @midnightntwrk/compact-runtime-v2@<version> dist.integrity`
+   (use `-v1` for ledger 9). Release candidates use the `rc` tag.
 
 Releases come from `release/midnight`, because that is the only branch that carries
 release-shaped versions — `main` holds the `x.y.10z` development shapes (§6). The one
 exception is a maintenance release of a superseded line, cut from a branch off the old
-release commit; the runtime gets no git tag, so that commit is the one where
-`runtime/package.json` last carried the old version, and the workflow's branch input
-accepts such a branch.
+release commit; the runtime gets no git tag, so that commit is the one where the
+runtime's `package.json` last carried the old version. Run the workflow from that
+branch, so that the line is published the way it was built to be: a line from before
+the rename has one package, `@midnight-ntwrk/compact-runtime`, which goes to GitHub
+Packages and is then promoted to npm by `push-npm-package` in
+`midnight-ntwrk/artifacts`, and its form also asks for the branch in a `branch` field.
+A superseded line of `compact-runtime-v1` or `compact-runtime-v2` cannot be published
+yet: its version is lower than `latest`, so npm refuses it until the workflow gives such
+a release a dist-tag of its own.
 
 There is deliberately no by-hand `npm publish` here. The workflow builds from a
 committed state, strips the package's build scripts before publishing, and derives the
 dist-tag; `npm publish` from a working tree does none of that, so the two paths can
 ship different bytes under the same version. If the workflow itself is broken, fix it —
-every step it performs is written in `release-runtime.yml`.
+the build and GitHub Packages publish steps are in `release-runtime.yml`.
 
 ### When the ledger dependencies change
 
-The runtime pulls `zkir` and `onchain-runtime` from the ledger. Both are declared in
-`flake.nix`:
+Each runtime takes its on-chain runtime from a `midnight-ledger` release, and the
+compiler takes the matching zkir from a `midnight-zkir` release. They are inputs in
+`flake.nix`, one set for each ledger:
 
 ```nix
 inputs = {
-  zkir = {
-    url = "github:midnightntwrk/midnight-ledger-prototype/ledger-5.0.0";
-    inputs.compactc.follows = "";
-    inputs.zkir.follows = "zkir";
+  # ledger 9: runtime/compact-runtime-v1 and the default compiler target
+  onchain-runtime-v4 = {
+    url = "github:midnightntwrk/midnight-ledger/ledger-9.1.0.2";
   };
-  onchain-runtime = {
-    url = "github:midnightntwrk/midnight-ledger-prototype/ledger-5.0.0";
-    inputs.compactc.follows = "";
-    inputs.zkir.follows = "zkir";
+  zkir-v3 = {
+    url = "github:midnightntwrk/midnight-zkir/zkir-3.2.1"; # zkir-v3
+    …
+  };
+  # ledger 10: runtime/compact-runtime-v2 and --feature-ledger-10
+  onchain-runtime-v5 = {
+    url = "github:midnightntwrk/midnight-ledger/ledger-10.1.0.0-rc.0";
+  };
+  zkir-v4 = {
+    url = "github:midnightntwrk/midnight-zkir/zkir-4.0.0-rc.2"; # zkir-v4
+    …
   };
 ```
 
-Point both at the ledger tag you need. Three things differ between an internal ledger
-version and a public one:
+Point the inputs of the ledger you are updating at the tags you need. Each zkir input
+has a twin, `zkir-v3-wasm` and `zkir-v4-wasm`, which the tests use; keep it on the same
+tag. Pin each zkir input to the zkir tag its ledger release pins, so the compiler
+generates keys with the zkir the ledger's proof server proves with. Leave the
+`# zkir-v3` and `# zkir-v4` comments where they are: the compiler build finds the pinned
+tag by them, and `compactc --ledger-version` prints it.
+
+Three things differ between an internal ledger version and a public one:
 
 | | Internal ledger version | Public ledger version |
 | --- | --- | --- |
 | The ledger tag in `flake.nix` | carries `-alpha`, `-beta` or `-rc` | carries no suffix |
-| `@midnight-ntwrk/onchain-runtime` in `runtime/package.json` | leave it — npm cannot see internal releases, so nix supplies the right one from the URL above | set it to the matching public version |
-| `@midnight-ntwrk:registry=…` in `~/.npmrc` | irrelevant | must be **absent**, so `npm install` resolves the dependency from public npm rather than GitHub Packages |
+| `@midnightntwrk/onchain-runtime-v4` in `runtime/compact-runtime-v1/package.json`, or `-v5` in `runtime/compact-runtime-v2/package.json` | leave it — npm cannot see internal releases, so nix supplies the right one from the URL above | set it to the matching public version |
+| `@midnightntwrk:registry=…` in `~/.npmrc` | irrelevant | must be **absent**, so `npm install` resolves the dependency from public npm rather than GitHub Packages |
 
 Then, either way:
 
-1. Run `npm install` in `runtime/` for the lock file.
+1. Run `npm install` in `runtime/compact-runtime-v1/` or `runtime/compact-runtime-v2/`,
+   whichever depends on that ledger, for the lock file.
 2. From the repository root:
 
    ```
    nix flake update
    nix flake metadata
-   nix build .#runtime.forPublish
+   nix build .#runtime-v1.forPublish .#runtime-v2.forPublish
    ```
 
    The ledger commit `nix flake metadata` prints must match the tag you asked for;
@@ -429,7 +469,12 @@ Then, either way:
    against. If `nix flake update` fails with a cargo authorisation error, put the
    commit hash in `flake.nix` instead of the tag.
 3. Confirm the built package carries the dependency you wanted — read it out of
-   `result/lib/node_modules/@midnight-ntwrk/compact-runtime/package.json` — and commit.
+   `result/lib/node_modules/@midnightntwrk/compact-runtime-v1/package.json`, or
+   `result-1/lib/node_modules/@midnightntwrk/compact-runtime-v2/package.json` — and
+   commit. If the on-chain runtime you read there, or the zkir you pinned, has a new
+   major or minor version, change that ledger's two versions in `compiler/target.ss` in
+   the same commit: `contract-manifest.json` records them, and two tests in
+   `compiler/test.ss` expect them.
 
 A dependency change is a change, so bump the runtime version with it: `x.y.0` becomes
 `x.y.100`, and `x.y.10z` increments `z` (§6). The release-shaped version is then set in
@@ -468,15 +513,16 @@ Check your version appears there.
 
 ### Step 5 — Point the tests at the version you just published
 
-In `tools/compact/tests/common/mod.rs`, in a follow-up pull request:
+After publication, open a follow-up pull request to update the self-update tests
+in `tools/compact/tests/common/mod.rs`.
 
 | Constant | Set to |
 | -------- | ------ |
-| `COMPACT_VERSION` | the CLI version you just published |
-| `PREVIOUS_COMPACT_VERSION` | the CLI version before it |
+| `published::COMPACT_VERSION` | the CLI version you just published |
+| `published::PREVIOUS_COMPACT_VERSION` | the CLI version before it |
 
-These are the CLI's own versions. The `*_COMPACTC_*` constants are the compiler's and
-belong to §2 step 10.
+The top-level `COMPACT_VERSION` reads `CARGO_PKG_VERSION` automatically.
+Update the compiler versions separately in §2, step 10.
 
 ---
 
@@ -584,9 +630,14 @@ leftovers, but the version number is spent — continue with the next candidate 
 
 ### An internal npm package
 
-Find the version in
-[GitHub Packages](https://github.com/midnight-ntwrk/artifacts/pkgs/npm/compact-runtime/versions)
-and delete it there.
+Find the version in GitHub Packages, under
+[compact-runtime-v1](https://github.com/orgs/midnightntwrk/packages/npm/package/compact-runtime-v1)
+or
+[compact-runtime-v2](https://github.com/orgs/midnightntwrk/packages/npm/package/compact-runtime-v2)
+in the `midnightntwrk` organisation, and delete it there. That undoes a development
+build, which goes to GitHub Packages only. If the version was also promoted to
+npmjs.org, undo that as well: see
+["A public npm package"](#a-public-npm-package) below.
 
 ### An internal docker image
 
@@ -613,7 +664,7 @@ ones you start by hand; the second are called by them and never run directly.
 | -------- | ----------- | ------ |
 | [**Internal release of compact toolchain**](https://github.com/LFDT-Minokawa/compact/actions/workflows/internal-release.yml) (`internal-release.yml`) | Any build of the toolchain: a candidate, an alpha or beta, a throwaway for testing, **or the final build that gets promoted**. | Builds four platforms, tests them, pushes the tag, publishes to the internal store. A candidate is also published on `LFDT-Minokawa/compact`; a final version is not, leaving that to the promoting workflow. |
 | [**Public release of compact toolchain**](https://github.com/LFDT-Minokawa/compact/actions/workflows/public-release.yml) (`public-release.yml`) | The final internal build exists and QA has signed off. | Republishes that build's archives to the two public repositories, and can open the docs and release-notes pull requests. |
-| [**Release publish of compact-runtime**](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml) (`release-runtime.yml`) | You need to publish the runtime and the version in `runtime/package.json` is already correct on the branch. | Builds and publishes the runtime package to GitHub Packages (§3 — npmjs.org is a further step). |
+| [**Release publish of compact-runtime**](https://github.com/LFDT-Minokawa/compact/actions/workflows/release-runtime.yml) (`release-runtime.yml`) | You need to publish a runtime package and its `package.json` on the branch already holds the version to publish. | Publishes and verifies the public LFDT-scoped runtime on GitHub Packages (§3). |
 | [**Copy Compact docs to midnight-docs**](https://github.com/LFDT-Minokawa/compact/actions/workflows/copy-docs.yml) (`copy-docs.yml`) | You want the language reference, API docs, grammar and so on updated without doing a release. | Opens a pull request on `midnight-docs`. |
 | [**Copy release notes to midnight-docs**](https://github.com/LFDT-Minokawa/compact/actions/workflows/copy-release-notes.yml) (`copy-release-notes.yml`) | You want just the release-notes pages updated without doing a release. | Opens a separate pull request on `midnight-docs`. |
 | [**On-demand dev publish**](https://github.com/LFDT-Minokawa/compact/actions/workflows/dev-publish.yml) (`dev-publish.yml`) | Somebody needs an installable build of a branch that is not a release at all. | Publishes `compactc-dev-<commit>` as a prerelease reporting `x.y.10z-dev (<commit> <date>)`, and optionally the runtime as a `dev` package. Not part of releasing; `doc/dev-builds.md` covers coordinates, consumption and retention. |

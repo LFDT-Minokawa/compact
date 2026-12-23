@@ -24,7 +24,8 @@
           (langs)
           (vm)
           (language-version)
-          (compiler-version))
+          (compiler-version)
+          (target))
 
   (define (ledger-adt-definitions)
     (define ledger-adt* '())
@@ -155,7 +156,7 @@
                   (list (reverse radt-op*) (reverse radt-rt-op*))
                   (let ([clause (car clause*)] [clause* (cdr clause*)])
                     (let add-cond ([clause clause] [adt-op-cond* '()])
-                      (syntax-case clause (when function js-only = allowed-in-constructor)
+                      (syntax-case clause (when function js-only results = allowed-in-constructor)
                         [(function js-only op-name ([input-name input-type] ...) result-type-string doc-string (runtime-string ...))
                          (begin
                            (check-identifier #'op-name)
@@ -172,27 +173,62 @@
                                          ,result-type
                                          ,runtime-code))
                                    radt-rt-op*)))]
-                        [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type doc-string (vm-op ...))
+                        [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type
+                           (results (popeq-name0 popeq-type0) (popeq-name1 popeq-type1)
+                             (popeq-name* popeq-type*) ...)
+                           doc-string
+                           (vm-op ...))
                          (begin
                            (check-class #'class)
                            (check-identifier #'op-name)
                            (check-boolean #'constructor-ok?)
-                           (check-vm-code (syntax->datum #`(input-name ... #,@adt-formal*)) #'(vm-op ...))
                            (for-each check-identifier #'(input-name ...))
+                           (for-each check-identifier #'(popeq-name0 popeq-name1 popeq-name* ...))
+                           (check-vm-code
+                             (syntax->datum #`(input-name ... popeq-name0 popeq-name1 popeq-name* ... #,@adt-formal*))
+                             #'(vm-op ...))
                            (loop clause*
-                                 (cons
-                                   (with-syntax ([(input-type ...) (map expand-type #'(input-type ...))]
-                                                 [result-type (expand-type #'result-type)]
-                                                 [(adt-op-cond ...) adt-op-cond*]
-                                                 [(discloses? ...) (map parse-disclosure #'(disclosure ...))]
-                                                 [constructor-ok? #'constructor-ok?])
-                                     #'(op-name class ((input-name input-type discloses?) ...)
-                                         result-type
-                                         ,(make-vm-code #'(vm-op ...))
-                                         ,constructor-ok?
-                                         adt-op-cond ...))
-                                   radt-op*)
-                                 radt-rt-op*))]
+                             (cons
+                               (with-syntax ([(input-type ...) (map expand-type #'(input-type ...))]
+                                             [result-type (expand-type #'result-type)]
+                                             [(popeq-name* ...) #'(popeq-name0 popeq-name1 popeq-name* ...)]
+                                             [(popeq-type* ...)
+                                              (map expand-type #'(popeq-type0 popeq-type1 popeq-type* ...))]
+                                             [(adt-op-cond ...) adt-op-cond*]
+                                             [(discloses? ...) (map parse-disclosure #'(disclosure ...))]
+                                             [constructor-ok? #'constructor-ok?])
+                                 #'(op-name class ((input-name input-type discloses?) ...)
+                                     result-type
+                                     ((popeq-name* popeq-type*) ...)
+                                     ,(make-vm-code #'(vm-op ...))
+                                     ,constructor-ok?
+                                     adt-op-cond ...))
+                               radt-op*)
+                             radt-rt-op*))]
+                        [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type
+                           doc-string
+                           (vm-op ...))
+                         (begin
+                           (check-class #'class)
+                           (check-identifier #'op-name)
+                           (check-boolean #'constructor-ok?)
+                           (for-each check-identifier #'(input-name ...))
+                           (check-vm-code (syntax->datum #`(input-name ... #,@adt-formal*)) #'(vm-op ...))
+                           (loop clause*
+                             (cons
+                               (with-syntax ([(input-type ...) (map expand-type #'(input-type ...))]
+                                             [result-type (expand-type #'result-type)]
+                                             [(adt-op-cond ...) adt-op-cond*]
+                                             [(discloses? ...) (map parse-disclosure #'(disclosure ...))]
+                                             [constructor-ok? #'constructor-ok?])
+                                 #'(op-name class ((input-name input-type discloses?) ...)
+                                     result-type
+                                     ()
+                                     ,(make-vm-code #'(vm-op ...))
+                                     ,constructor-ok?
+                                     adt-op-cond ...))
+                               radt-op*)
+                             radt-rt-op*))]
                         [(when (= tvar-name tvar-name^) clause)
                          (begin
                            (check-identifier #'tvar-name)
@@ -259,8 +295,16 @@
               (s0 0 '()))))
         (syntax-case q ()
           [(k)
-           (lambda (ct-env)
-             (define (emit-adt-clauses kernel? adt-formal* clause*)
+           (let ()
+             (define ledger-9-only
+               "**not available when compiling for ledger 10 (`--feature-ledger-10`)**")
+             (define ledger-10-only
+               "**available only when compiling for ledger 10 (`--feature-ledger-10`)**")
+             ;; adt9 and adt10 are an ADT's definitions for each ledger, or #f for a ledger that
+             ;; lacks it.  An entry both ledgers print alike is printed once.  An entry only one
+             ;; prints is followed by that ledger's note, unless the other ledger lacks the
+             ;; whole ADT, which emit-adt notes once.
+             (define (emit-adt-clauses kernel? adt9 adt10)
                (define (expand-when clause*)
                  (let f ([clause* clause*] [rexpr* '()] [new-clause* '()])
                    (fold-right
@@ -291,25 +335,68 @@
                        (id<? #'op-name1 #'op-name2)]
                       [else (syntax-error c2 "unhandled case")])]
                    [else (syntax-error c1 "unhandled case")]))
-               (let* ([clause* (sort clause<? (expand-when clause*))]
-                      [read-op* (if kernel? '() (read-ops clause*))])
+               (define (entries adt ledger-type*)
+                 (if adt
+                     (let-values ([(adt-name adt-formal* doc-string clause*) (apply values adt)])
+                       (let* ([clause* (sort clause<? (expand-when clause*))]
+                              [read-op* (if kernel? '() (read-ops clause*))]
+                              [read-getter? (and (memq 'read read-op*) (not (has-js-only? clause*)))])
+                         (map (lambda (clause)
+                                (cons clause
+                                      (with-output-to-string
+                                        (lambda ()
+                                          (emit-adt-clause adt-formal* clause read-op* read-getter? ledger-type*)))))
+                              clause*)))
+                     '()))
+               (define (in? entry entry*)
+                 (exists (lambda (entry^) (string=? (cdr entry) (cdr entry^))) entry*))
+               (let ([entry9* (entries adt9 ledger-9-type*)]
+                     [entry10* (entries adt10 ledger-10-type*)])
                  (for-each
-                   (lambda (clause) (emit-adt-clause adt-formal* clause read-op*))
-                   clause*)))
+                   (lambda (entry+note)
+                     (display (cdar entry+note))
+                     (when (cdr entry+note) (paragraph (cdr entry+note))))
+                   (sort (lambda (x y) (clause<? (caar x) (caar y)))
+                         (append
+                           (map (lambda (entry)
+                                  (cons entry (and adt10 (not (in? entry entry10*)) ledger-9-only)))
+                                entry9*)
+                           (map (lambda (entry) (cons entry (and adt9 ledger-10-only)))
+                                (remp (lambda (entry) (in? entry entry9*)) entry10*)))))))
+             ;; Mirrors print-typescript's read-getter?: a field whose ADT has a read
+             ;; operation is exposed in TypeScript as a getter for that operation
+             ;; alone, unless the ADT also has JS-only operations, which would then
+             ;; be unreachable.
+             (define (has-js-only? clause*)
+               (ormap (lambda (clause)
+                        (syntax-case clause (function js-only)
+                          [(when (expr ...) (function js-only . stuff)) #t]
+                          [else #f]))
+                      clause*))
              (define (read-ops clause*)
                (let ([op* (fold-left
                             (lambda (op* clause)
-                              (syntax-case clause (function js-only allowed-in-constructor)
-                                [(when (expr ...) (function js-only op-name ([input-name input-type] ...) result-type-string doc-string (runtime-string ...)))
+                              (syntax-case clause (function js-only results allowed-in-constructor)
+                                [(when (expr ...)
+                                   (function js-only op-name ([input-name input-type] ...)
+                                     result-type-string doc-string (runtime-string ...)))
                                  op*]
-                                [(when (expr ...) (function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type doc-string (vm-instruction ...)))
+                                [(when (expr ...)
+                                   (function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...)
+                                     result-type (results . _) doc-string (vm-instruction ...)))
+                                 (if (eq? (datum class) 'read)
+                                     (cons (datum op-name) op*)
+                                     op*)]
+                                [(when (expr ...)
+                                   (function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...)
+                                     result-type doc-string (vm-instruction ...)))
                                  (if (eq? (datum class) 'read)
                                      (cons (datum op-name) op*)
                                      op*)]
                                 [else (syntax-error clause)]))
                             '()
                             clause*)])
-                 (if (memq 'read op*)
+                 (if (and (memq 'read op*) (not (has-js-only? clause*)))
                      (list 'read)
                      op*)))
              ;; Ensure a blank line between formatted markdown text lines.
@@ -323,11 +410,11 @@
                     (printf "```~a\n" language)
                     (let () body1 body2 ...)
                     (printf "\n```\n\n"))]))
-             (define (emit-adt-clause adt-formal* clause read-op*)
+             (define (emit-adt-clause adt-formal* clause read-op* read-getter? ledger-type*)
                (define (expand-type x)
                  (define (handle-ledger-type id args)
-                   (let ([ledger-type (ct-env id)])
-                     (unless (and (pair? ledger-type) (eq? (car ledger-type) ledger-type-marker))
+                   (let ([ledger-type (assq (syntax->datum id) ledger-type*)])
+                     (unless ledger-type
                        (syntax-error id "unrecognized ledger type"))
                      (let-values ([(type-formal* type) (apply values (cdr ledger-type))])
                        (let ([n-expected (length type-formal*)] [n-received (length args)])
@@ -416,7 +503,7 @@
                  (when cond-str
                    (paragraph "**~a**" cond-str))
                  (when (memq op-name read-op*)
-                   (if (eq? op-name 'read)
+                   (if (and (eq? op-name 'read) read-getter?)
                        (paragraph "*available from Typescript as a getter on the ledger field*")
                        (paragraph "*available from Typescript as `~a(~{~a~^, ~}): ~a`*"
                          (to-camel-case op-name #f)
@@ -433,11 +520,19 @@
                         (and (fx>= (string-length str) 0)
                              (char=? (string-ref str (fx1- (string-length str))) #\?)))))
                (define (function-clause clause cond-str)
-                 (syntax-case clause (function js-only allowed-in-constructor)
-                   [(function js-only op-name ([input-name input-type] ...) result-type-string doc-string (runtime-string ...))
-                    (emit-js-function (datum op-name) (datum (input-name ...)) #'(input-type ...) (datum result-type-string) (datum doc-string) cond-str)]
-                   [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type doc-string (vm-instruction ...))
-                    (emit-function (datum op-name) (datum (input-name ...)) #'(input-type ...) #'result-type (datum doc-string) (datum constructor-ok?) cond-str)]
+                 (syntax-case clause (function js-only results allowed-in-constructor)
+                   [(function js-only op-name ([input-name input-type] ...) result-type-string
+                      doc-string (runtime-string ...))
+                    (emit-js-function (datum op-name) (datum (input-name ...)) #'(input-type ...)
+                      (datum result-type-string) (datum doc-string) cond-str)]
+                   [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type
+                      (results . _) doc-string (vm-instruction ...))
+                    (emit-function (datum op-name) (datum (input-name ...)) #'(input-type ...)
+                      #'result-type (datum doc-string) (datum constructor-ok?) cond-str)]
+                   [(function class op-name (allowed-in-constructor constructor-ok?) ([input-name input-type . disclosure] ...) result-type
+                      doc-string (vm-instruction ...))
+                    (emit-function (datum op-name) (datum (input-name ...)) #'(input-type ...)
+                      #'result-type (datum doc-string) (datum constructor-ok?) cond-str)]
                    [else (syntax-error clause)]))
                (syntax-case clause (when)
                  [(when () clause) (function-clause #'clause #f)]
@@ -448,19 +543,38 @@
                               (datum tvar-name^)
                               (datum tvar-name))))]
                  [else (syntax-error clause "unhandled case")]))
-             (define (process-form q)
-               (syntax-case q (declare-ledger-type declare-ledger-adt initial-value)
-                 [(declare-ledger-type type-name (type-formal ...) type rust-type)
-                  (void)]
-                 [(declare-ledger-adt adt-name ([meta-type adt-formal] ...) doc-string (initial-value vm-expr) clause ...)
-                  (string? (datum doc-string))
-                  (let ([adt-name (datum adt-name)] [adt-formal* (datum (adt-formal ...))])
-                    (if (null? adt-formal*)
-                        (paragraph "## ~a" adt-name)
-                        (paragraph "## ~a\\<~{~a~^, ~}>" adt-name adt-formal*))
-                    (paragraph "This ADT is ~a." (datum doc-string))
-                    (emit-adt-clauses (eq? adt-name 'Kernel) #'(adt-formal ...) #'(clause ...)))]
-                 [else (syntax-error q "unexpected form found by emit-documentation")]))
+             ;; (read-definitions path) is the ledger types and the ADTs that the file at path
+             ;; declares, each ADT as (name formal* doc-string clause*).
+             (define (read-definitions path)
+               (let ([ledger-type* '()] [adt* '()])
+                 (load path
+                   (lambda (x)
+                     (let ([q (datum->syntax #'k x)])
+                       (syntax-case q (declare-ledger-type declare-ledger-adt initial-value)
+                         [(declare-ledger-type type-name (type-formal ...) type rust-type)
+                          (set! ledger-type*
+                            (cons (list (datum type-name) #'(type-formal ...) #'type) ledger-type*))]
+                         [(declare-ledger-adt adt-name ([meta-type adt-formal] ...) doc-string (initial-value vm-expr) clause ...)
+                          (string? (datum doc-string))
+                          (set! adt*
+                            (cons (list (datum adt-name) #'(adt-formal ...) (datum doc-string) #'(clause ...)) adt*))]
+                         [else (syntax-error q "unexpected form found by emit-documentation")]))))
+                 (values ledger-type* (reverse adt*))))
+             (define-values (ledger-9-type* ledger-9-adt*)
+               (read-definitions "ledger-9/midnight-ledger.ss"))
+             (define-values (ledger-10-type* ledger-10-adt*)
+               (read-definitions "ledger-10/midnight-ledger.ss"))
+             (define (emit-adt adt-name)
+               (let ([adt9 (assq adt-name ledger-9-adt*)] [adt10 (assq adt-name ledger-10-adt*)])
+                 (let-values ([(adt-name adt-formal* doc-string clause*) (apply values (or adt9 adt10))])
+                   (let ([adt-formal* (syntax->datum adt-formal*)])
+                     (if (null? adt-formal*)
+                         (paragraph "## ~a" adt-name)
+                         (paragraph "## ~a\\<~{~a~^, ~}>" adt-name adt-formal*)))
+                   (paragraph "This ADT is ~a." doc-string)
+                   (unless adt10 (paragraph ledger-9-only))
+                   (unless adt9 (paragraph ledger-10-only))
+                   (emit-adt-clauses (eq? adt-name 'Kernel) adt9 adt10))))
              (unless (file-exists? "doc") (mkdir "doc"))
              (with-output-to-file "doc/ledger-adt.mdx"
                (lambda ()
@@ -475,13 +589,20 @@
                  (paragraph "Compact language version ~a, compiler version ~a."
                    language-version-string
                    compiler-version-triple-string)
-                 (load "midnight-ledger.ss"
-                   (lambda (x) (process-form (datum->syntax #'k x))))
+                 (for-each emit-adt
+                   (append
+                     (map car ledger-9-adt*)
+                     (remp (lambda (adt-name) (assq adt-name ledger-9-adt*)) (map car ledger-10-adt*))))
                  (newline))
                'replace)
              #'(void))])))
 
-      (include "midnight-ledger.ss")
       (emit-documentation)
-      ledger-adt*)
+      (target-case
+        [ledger-9
+         (include "ledger-9/midnight-ledger.ss")
+         ledger-adt*]
+        [ledger-10
+         (include "ledger-10/midnight-ledger.ss")
+         ledger-adt*]))
 )

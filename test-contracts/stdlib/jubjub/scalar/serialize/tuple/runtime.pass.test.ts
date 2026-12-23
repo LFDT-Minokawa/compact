@@ -14,7 +14,7 @@
 // limitations under the License.
 
 import { concatBytes, numberToBytesLE } from '@noble/curves/utils.js';
-import { MAX_FIELD, MAX_JUBJUB_SCALAR } from '@midnight-ntwrk/compact-runtime';
+import { MAX_FIELD, MAX_JUBJUB_SCALAR } from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
@@ -33,11 +33,11 @@ export default defineRuntimeTest<typeof Contract>(
             (await c.serialize_tuple(ctx, [MAX_FIELD, MAX_JUBJUB_SCALAR, true]))
                 .result,
         ).toEqual(
-            concatBytes(le(MAX_FIELD), le(MAX_JUBJUB_SCALAR), Uint8Array.of(1)),
+            concatBytes(Uint8Array.of(0, 0), le(MAX_FIELD), le(MAX_JUBJUB_SCALAR), Uint8Array.of(1)),
         );
 
         const same = le(MAX_FIELD);
-        const bytes = concatBytes(same, same, Uint8Array.of(0));
+        const bytes = concatBytes(Uint8Array.of(0, 0), same, same, Uint8Array.of(0));
         expect((await c.deserialize_tuple(ctx, bytes)).result).toEqual([
             MAX_FIELD,
             MAX_FIELD % R,

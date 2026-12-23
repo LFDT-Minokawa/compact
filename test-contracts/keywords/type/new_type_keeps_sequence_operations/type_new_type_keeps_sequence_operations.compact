@@ -1,0 +1,59 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+new type Bytes4 = Bytes<4>;
+
+new type Empty = [];
+
+new type Bytes0 = Bytes<0>;
+
+new type U32 = Uint<32>;
+
+new type Quad = [U32, U32, U32, U32];
+
+new type Item = Uint<8>;
+
+new type Items = Vector<3, Item>;
+
+export ledger total: Field;
+
+// A new type over Bytes, a Vector or a tuple can be indexed, sliced, spread,
+// iterated and passed to map and fold.
+export circuit index_items(v: Items): Item {
+  return v[2];
+}
+
+export circuit slice_bytes(b: Bytes4): Bytes<2> {
+  return slice<2>(b, 1);
+}
+
+export circuit spread_bytes(b: Bytes4): Vector<4, Uint<8>> {
+  return [...b, ...slice<0>(default<Empty>, 0), ...default<Bytes0>];
+}
+
+export circuit map_bytes(b: Bytes4): Vector<4, Boolean> {
+  return map((x) => x == 0, b);
+}
+
+export circuit fold_tuple(t: Quad): U32 {
+  return fold((acc: U32, x: U32) => acc + x, 0 as U32, t);
+}
+
+export circuit iterate_items(v: Items): Field {
+  for (const item of disclose(v)) {
+    total = total + (item as Field);
+  }
+  return total;
+}

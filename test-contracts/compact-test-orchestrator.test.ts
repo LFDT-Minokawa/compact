@@ -253,7 +253,7 @@ async function runCompileTest(fixture: SelectedFixture) {
     try {
         const result = await compileFixture(fixture);
 
-        assertExpectedCompileResult(fixture.compileDefinition, result);
+        await assertExpectedCompileResult(fixture.compileDefinition, result);
 
         if (result.exitCode === 0) {
             await assertGeneratedKeys(fixture);
@@ -269,7 +269,12 @@ async function runCompileTest(fixture: SelectedFixture) {
  * compile deletes its output, so there is nothing to check then.
  */
 async function assertGeneratedKeys(fixture: SelectedFixture) {
-    const problems = await checkGeneratedKeys(fixture.outputDir);
+    const problems = await checkGeneratedKeys(
+        fixture.outputDir,
+        (fixture.compileDefinition.options.compilerArgs ?? []).includes(
+            '--feature-ledger-10',
+        ),
+    );
 
     if (problems.length > 0) {
         throw new Error(
@@ -503,7 +508,7 @@ function releaseCompileSlot(exclusive: boolean) {
 /**
  * Checks whether the compiler result matches the compile fixture expectation.
  */
-function assertExpectedCompileResult(
+async function assertExpectedCompileResult(
     expectation: CompileTestDefinition,
     result: CompileResult,
 ) {
@@ -521,11 +526,49 @@ function assertExpectedCompileResult(
         );
     }
 
+    if (expectation.result === 'fail') {
+        await assertCleanCompileFailure(result);
+    }
+
     if (
         expectation.result === 'fail' &&
         expectation.options.expectedError !== undefined
     ) {
         assertExpectedCompileError(result, expectation.options.expectedError);
+    }
+}
+
+/**
+ * Checks that a compile-fail fixture failed with a compile error, not an
+ * internal error, and generated no files.
+ */
+async function assertCleanCompileFailure(result: CompileResult) {
+    // The compiler exits with 255 for a compile error and 254 for an internal
+    // error, which can follow the expected diagnostic.
+    if (result.exitCode !== 255) {
+        throw new Error(
+            `${result.contractPath} exited with ${result.exitCode}, expected 255 (a compile error):\n${compilerOutput(result)}`,
+        );
+    }
+
+    const files = (
+        await fs.readdir(result.outputDir, {
+            recursive: true,
+            withFileTypes: true,
+        })
+    ).filter((entry) => entry.isFile());
+
+    if (files.length > 0) {
+        throw new Error(
+            `${result.contractPath} failed to compile but generated files: ${files
+                .map((entry) =>
+                    path.relative(
+                        result.outputDir,
+                        path.join(entry.parentPath, entry.name),
+                    ),
+                )
+                .join(', ')}`,
+        );
     }
 }
 
