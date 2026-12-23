@@ -308,6 +308,32 @@ describe('builtin hash functions', () => {
     // g + neg(g) should equal the identity point (0, 1)
     const sum = compactRuntime.ecAdd(g, neg_g);
     expect(sum).toEqual({ x: 0n, y: 1n });
+    // the identity is its own negation
+    expect(compactRuntime.ecNeg(sum)).toEqual(sum);
+  });
+
+  test('Jubjub point construction accepts points in the prime-order subgroup', () => {
+    const g = compactRuntime.ecMulGenerator(1n);
+    expect(compactRuntime.constructJubjubPoint(g.x, g.y)).toEqual(g);
+    // the identity point
+    expect(compactRuntime.constructJubjubPoint(0n, 1n)).toEqual({ x: 0n, y: 1n });
+  });
+
+  test('Jubjub point construction rejects coordinates outside the range of a Field', () => {
+    const p = compactRuntime.FIELD_MODULUS;
+    const g = compactRuntime.ecMulGenerator(1n);
+    // each is congruent to the generator or the identity
+    for (const [x, y] of [
+      [g.x + p, g.y],
+      [g.x, g.y + p],
+      [g.x - p, g.y],
+      [g.x, g.y - p],
+      [p, 1n],
+      [0n, p + 1n],
+    ]) {
+      expect(() => compactRuntime.constructJubjubPoint(x, y)).toThrow(compactRuntime.CompactError);
+      expect(() => compactRuntime.constructJubjubPoint(x, y)).toThrow('not in the range of a Field');
+    }
   });
 });
 
