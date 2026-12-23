@@ -1,0 +1,94 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+struct Mixed {
+  a: Field,
+  b: JubjubScalar,
+  c: Secp256k1Point
+}
+
+export ledger point: JubjubPoint;
+
+// hashToCurve of a value of each type with an anative component, a struct
+// mixing native and anative fields, and Field as the control. Each anative
+// part is encoded into native field values before the hash, and the point
+// matches the runtime's.
+
+export circuit curve_field(x: Field): JubjubPoint {
+  point = disclose(hashToCurve<Field>(x));
+  return point;
+}
+
+export circuit curve_jubjub_point(x: JubjubPoint): JubjubPoint {
+  point = disclose(hashToCurve<JubjubPoint>(x));
+  return point;
+}
+
+export circuit curve_jubjub_scalar(x: JubjubScalar): JubjubPoint {
+  point = disclose(hashToCurve<JubjubScalar>(x));
+  return point;
+}
+
+export circuit curve_secp256k1_point(x: Secp256k1Point): JubjubPoint {
+  point = disclose(hashToCurve<Secp256k1Point>(x));
+  return point;
+}
+
+export circuit curve_secp256k1_scalar(x: Secp256k1Scalar): JubjubPoint {
+  point = disclose(hashToCurve<Secp256k1Scalar>(x));
+  return point;
+}
+
+export circuit curve_secp256k1_base(x: Secp256k1Base): JubjubPoint {
+  point = disclose(hashToCurve<Secp256k1Base>(x));
+  return point;
+}
+
+export circuit curve_secp256r1_point(x: Secp256r1Point): JubjubPoint {
+  point = disclose(hashToCurve<Secp256r1Point>(x));
+  return point;
+}
+
+export circuit curve_secp256r1_scalar(x: Secp256r1Scalar): JubjubPoint {
+  point = disclose(hashToCurve<Secp256r1Scalar>(x));
+  return point;
+}
+
+export circuit curve_secp256r1_base(x: Secp256r1Base): JubjubPoint {
+  point = disclose(hashToCurve<Secp256r1Base>(x));
+  return point;
+}
+
+export circuit curve_curve25519_point(x: Curve25519Point): JubjubPoint {
+  point = disclose(hashToCurve<Curve25519Point>(x));
+  return point;
+}
+
+export circuit curve_curve25519_scalar(x: Curve25519Scalar): JubjubPoint {
+  point = disclose(hashToCurve<Curve25519Scalar>(x));
+  return point;
+}
+
+export circuit curve_curve25519_base(x: Curve25519Base): JubjubPoint {
+  point = disclose(hashToCurve<Curve25519Base>(x));
+  return point;
+}
+
+export circuit curve_mixed(x: Mixed): JubjubPoint {
+  point = disclose(hashToCurve<Mixed>(x));
+  return point;
+}

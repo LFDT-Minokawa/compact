@@ -10,6 +10,7 @@
             "@test/compact-test": ["./compact-test.ts"],
             "@test/contract": ["./support/contract.ts"],
             "@test/crypto": ["./support/crypto/index.ts"],
+            "@test/serialization": ["./support/serialization/index.ts"],
             "@test/zkir": ["./support/zkir.ts"]
         },
         "strict": true,

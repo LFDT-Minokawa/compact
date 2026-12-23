@@ -269,7 +269,12 @@ async function runCompileTest(fixture: SelectedFixture) {
  * compile deletes its output, so there is nothing to check then.
  */
 async function assertGeneratedKeys(fixture: SelectedFixture) {
-    const problems = await checkGeneratedKeys(fixture.outputDir);
+    const problems = await checkGeneratedKeys(
+        fixture.outputDir,
+        (fixture.compileDefinition.options.compilerArgs ?? []).includes(
+            '--feature-ledger-10',
+        ),
+    );
 
     if (problems.length > 0) {
         throw new Error(

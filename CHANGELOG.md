@@ -5,14 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
+## [Toolchain 0.38.103, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
 ### Changed
 
 - The compiler uses ZKIR byte operations for certain constant slices of
-  byte-aligned inputs and Keccak-256 or persistentHash results across a limb
-  boundary. Recompiling affected circuits changes their ZKIR and requires
-  new prover and verifier keys.
+  byte-aligned inputs and Keccak-256 or persistentHash results, including
+  slices that cross a limb boundary. Recompiling affected circuits changes
+  their ZKIR and requires new prover and verifier keys.
+
+## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
+
+### Fixed
+
+- A ledger update or an `emit` used as a value, such as
+  `return counter.increment(1);`, now evaluates to `[]` in the generated
+  JavaScript. It previously evaluated to `undefined`.
+- The witness-protection program now properly treats `emit` as evaluating
+  to `[]` rather than to the value of the emitted payload.
 
 ## [Toolchain 0.38.101, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
@@ -84,6 +94,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This release includes all changes for compiler versions in the range between
 0.37.100 and 0.38.0; language versions in the range between 0.29.100 and 0.30.0;
 and Compact runtimes versions in the range between 0.22.100 and 0.23.0.
+
+### Changed
+
+- The Compact release workflow publishes the ledger 9 and ledger 10 runtimes to
+  GitHub Packages as `@lfdt-minokawa/compact-runtime-v1` and
+  `@lfdt-minokawa/compact-runtime-v2`. The release summary reports the public
+  package version and tarball integrity for downstream publishers.
 
 ## [Toolchain 0.37.106, language 0.29.104, runtime-v1 0.22.103, runtime-v2 0.22.105]
 

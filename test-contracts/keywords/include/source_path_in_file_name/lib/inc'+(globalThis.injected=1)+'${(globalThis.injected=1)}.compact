@@ -1,0 +1,62 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+export enum Shade {
+  light,
+  dark,
+  darker
+}
+
+export ledger bytes: Bytes<32>;
+
+export ledger stored: Field;
+
+export ledger narrow: Uint<8>;
+
+export ledger shade: Shade;
+
+export ledger coins: List<QualifiedShieldedCoinInfo>;
+
+witness secret(): Field;
+
+// The conversions name their location on every call.
+export circuit to_bytes(x: Field): [] {
+  bytes = disclose(x) as Bytes<32>;
+}
+
+export circuit from_bytes(b: Bytes<32>): [] {
+  stored = disclose(b) as Field;
+}
+
+// The rest name it when a check fails.
+export circuit to_uint8(x: Field): [] {
+  narrow = disclose(x) as Uint<8>;
+}
+
+export circuit to_shade(x: Field): [] {
+  shade = disclose(x) as Shade;
+}
+
+export circuit shade_to_uint(s: Shade): [] {
+  narrow = disclose(s) as Uint<0..2>;
+}
+
+export circuit read_secret(): [] {
+  stored = disclose(secret());
+}
+
+export circuit receive_coin(coin: ShieldedCoinInfo): [] {
+  coins.pushFrontCoin(disclose(coin), right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));
+}
