@@ -65316,6 +65316,118 @@ groups than for single tests.
   )
 
 (run-tests save-manifest
+  ;; A 20-byte cut crosses the 31-byte boundary (#621).  Compact lists
+  ;; limbs high first, while bytes_from_natives takes them low first.
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger sink: Bytes<20>;"
+      "export circuit cut(x: Bytes<32>): [] {"
+      "  sink = disclose(slice<20>(x, 12));"
+      "}"
+      )
+    (pass-returns reduce-to-zkir
+      (program
+        (circuit (cut) ((%x.1 "Scalar<BLS12-381>")
+                        (%x.0 "Scalar<BLS12-381>"))
+          ()
+          (constrain_bits %x.1 8)
+          (constrain_bits %x.0 248)
+          (bytes_from_natives %bytes.22 32 %x.0 %x.1)
+          (slice %part.23 %bytes.22 12 20)
+          (bytes_into_natives (%tmp.24) %part.23)
+          (impact 1 16 1 1 1 0)
+          (impact 1 17 1 1 20 %tmp.24)
+          (impact 1 145))))
+    (stage-javascript
+      '(
+        "test('slice across two native limbs', async () => {"
+        "  const [C, ctx] = await startContract(contractCode, {}, 0);"
+        "  for (const i of [11, 12, 30, 31]) {"
+        "    const x = Uint8Array.from({ length: 32 }, (_, j) => j);"
+        "    x[i] ^= 0x80;"
+        "    const { context } = await C.circuits.cut(ctx, x);"
+        "    expect(contractCode.ledger(context.callContext.currentQueryContext.state).sink).toEqual(x.slice(12));"
+        "  }"
+        "});"
+        ))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger sink: Bytes<20>;"
+      "export ledger item: Uint<8>;"
+      "export circuit shared(x: Bytes<32>): [] {"
+      "  sink = disclose(slice<20>(x, 12));"
+      "  item = disclose(x[31]);"
+      "}"
+      "export circuit last20(x: Bytes<64>): [] {"
+      "  sink = disclose(slice<20>(x, 44));"
+      "}"
+      "export circuit hashed(x: Bytes<32>): [] {"
+      "  const d = persistentHash<Bytes<32>>(x);"
+      "  sink = disclose(slice<20>(d, 12));"
+      "  item = disclose(d[31]);"
+      "}"
+      "export circuit prefix20(x: Bytes<32>): [] {"
+      "  sink = disclose(slice<20>(persistentHash<Bytes<32>>(x), 0));"
+      "}"
+      "export circuit mixed(x: Bytes<32>): [] {"
+      "  const d = persistentHash<Bytes<32>>(x);"
+      "  const k = keccak256<Bytes<32>>(x);"
+      "  sink = disclose(Bytes[...slice<19>(d, 12), k[31]]);"
+      "}"
+      "export circuit guardedHash(x: Bytes<32>, b: Boolean): [] {"
+      "  sink = disclose(b ? slice<20>(persistentHash<Bytes<32>>(x), 12) : default<Bytes<20>>);"
+      "}"
+      "export circuit guarded(x: Bytes<32>, b: Boolean): [] {"
+      "  sink = disclose(b ? slice<20>(x, 12) : default<Bytes<20>>);"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('a shared byte remains live and guarded inputs keep their guards', async () => {"
+        "  const [C, ctx] = await startContract(contractCode, {}, 0);"
+        "  const x = Uint8Array.from({ length: 32 }, (_, j) => 255 - j);"
+        "  expect(zkirOperations(contractCode, 'shared').filter(s => s === 'slice')).toHaveLength(1);"
+        "  const { context } = await C.circuits.shared(ctx, x);"
+        "  const state = contractCode.ledger(context.callContext.currentQueryContext.state);"
+        "  expect(state.sink).toEqual(x.slice(12));"
+        "  expect(state.item).toEqual(BigInt(x[31]));"
+        "  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', x));"
+        "  const hashed = await C.circuits.hashed(ctx, x);"
+        "  const result = contractCode.ledger(hashed.context.callContext.currentQueryContext.state);"
+        "  expect(zkirOperations(contractCode, 'hashed')).toContain('slice');"
+        "  expect(result.sink).toEqual(digest.slice(12));"
+        "  expect(result.item).toEqual(BigInt(digest[31]));"
+        "  expect(zkirOperations(contractCode, 'prefix20')).toContain('slice');"
+        "  const read = (call: typeof hashed) => contractCode.ledger(call.context.callContext.currentQueryContext.state).sink;"
+        "  // Bytes<64> has two full limbs and a two-byte tail. Skip the first limb."
+        "  const wide = Uint8Array.from({ length: 64 }, (_, i) => i);"
+        "  expect(zkirOperations(contractCode, 'last20')).toContain('slice');"
+        "  expect(read(await C.circuits.last20(ctx, wide))).toEqual(wide.slice(44));"
+        "  expect(read(await C.circuits.prefix20(ctx, x))).toEqual(digest.slice(0, 20));"
+        "  // Only the first 19 bytes may be sliced together. The final byte is from Keccak."
+        "  const mixed = read(await C.circuits.mixed(ctx, x));"
+        "  expect(mixed.slice(0, 19)).toEqual(digest.slice(12, 31));"
+        "  const k = runtime.keccak256(new runtime.CompactTypeBytes(32), x);"
+        "  expect(mixed[19]).toBe(k[31]);"
+        "  for (const id of ['guarded', 'guardedHash']) {"
+        "    expect(zkirOperations(contractCode, id)).not.toContain('slice');"
+        "  }"
+        "  expect(zkirOperations(contractCode, 'guardedHash')).toContain('bytes_into_natives');"
+        "  for (const b of [true, false]) {"
+        "    const { context } = await C.circuits.guarded(ctx, x, b);"
+        "    const { sink } = contractCode.ledger(context.callContext.currentQueryContext.state);"
+        "    expect(sink).toEqual(b ? x.slice(12) : new Uint8Array(20));"
+        "    const gh = read(await C.circuits.guardedHash(ctx, x, b));"
+        "    expect(gh).toEqual(b ? digest.slice(12) : new Uint8Array(20));"
+        "  }"
+        "});"
+        ))
+    )
+
   (test-group
     ((create-file "C1interface.compact"
        '(
@@ -87177,6 +87289,10 @@ groups than for single tests.
     (stage-javascript
       '(
         "test('Ethereum address byte order', async () => {"
+        "  const ops = zkirOperations(contractCode, 'test');"
+        "  expect(ops).toContain('keccak256');"
+        "  expect(ops).toContain('slice');"
+        "  expect(ops).not.toContain('reconstitute_field');"
         "  const [contract, context] = await startContract(contractCode, {}, 0);"
         "  // A public key and (case insensitive) address from a random private key"
         "  // (secp256k1 scalar), generated by"

@@ -178,6 +178,86 @@
               [else (cons instr instr*)]))
           '() instr*)))
 
+    ;; Track unguarded byte references to checked unsigned arguments or
+    ;; native digest bytes.  For arguments, require an exact whole-byte
+    ;; range so bytes_from_natives adds no new restriction.
+    (define arg-widths)
+    (define digest-limbs)
+    (define byte-refs)
+    (define projections)
+    (define sliced?)
+    (define (record-arg! name type)
+      (nanopass-case (Lflattened Primitive-Type) type
+        [(tunsigned ,nat)
+         (let ([bits (integer-length nat)])
+           (when (and (<= 8 bits (* 8 (field-bytes))) (zero? (modulo bits 8))
+                      (= (1+ nat) (expt 2 bits)))
+             (hashtable-set! arg-widths name (quotient bits 8))))]
+        [else (void)]))
+    (define (arg-width x) (hashtable-ref arg-widths x 0))
+
+    ;; Keep the original byte vector behind an unconditional 32-byte digest.
+    ;; Compact lists the high limb first, bytes_into_natives produces it last.
+    (define (split-digest test names bytes)
+      (with-output-language (Lzkir Instruction)
+        (let ([split `(bytes_into_natives (,(reverse names) ...) ,bytes)])
+          (when (eqv? test 1)
+            (hashtable-set! digest-limbs (cadr names) (cons bytes 0))
+            (hashtable-set! digest-limbs (car names) (cons bytes (field-bytes)))
+            (hashtable-set! projections split names))
+          split)))
+
+    (define (byte-origin x i)
+      (cond
+        [(< i (arg-width x)) (cons x i)]
+        [(hashtable-ref digest-limbs x #f) =>
+         (lambda (ref)
+           (and (< i (field-bytes)) (< (+ (cdr ref) i) 32)
+                (cons (car ref) (+ (cdr ref) i))))]
+        [else #f]))
+
+    ;; Look for 2..31 consecutive bytes from one digest or from arguments
+    ;; in byte order.  Only a full first argument may be followed by byte
+    ;; zero of another argument.  Never mix two distinct digests.
+    (define (byte-slice triv triv*)
+      (let ([first (hashtable-ref byte-refs triv #f)])
+        (and first (pair? triv*) (< (length triv*) (field-bytes))
+             (let loop ([ls triv*] [limbs (list (car first))] [i (1+ (cdr first))])
+               (cond
+                 [(null? ls) (cons (cdr first) (reverse limbs))]
+                 [(hashtable-ref byte-refs (car ls) #f) =>
+                  (lambda (ref)
+                    (if (eq? (car ref) (car limbs))
+                        (and (= (cdr ref) i) (loop (cdr ls) limbs (1+ i)))
+                        ;; Only arguments may be joined across different sources.
+                        (and (= i (field-bytes)) (= i (arg-width (car limbs)))
+                             (positive? (arg-width (car ref))) (zero? (cdr ref))
+                             (loop (cdr ls) (cons (car ref) limbs) 1))))]
+                 [else #f])))))
+
+    ;; Track each division pair by the final byte, and a digest split by both
+    ;; results.  A guard, impact or return can keep either projection live.
+    (define-pass mark-inputs! : (Lzkir Instruction) (ir live) -> (Lzkir Instruction) ()
+      (Instruction : Instruction (ir live) -> Instruction ())
+      (Output : Output (ir live) -> Output ())
+      (Input : Input (ir live) -> Input ()
+        [,fr ir]
+        [,var-name (hashtable-set! live var-name #t) ir]))
+    (define (finish-body body)
+      (if (not sliced?)
+          (reverse body)
+          (let ([live (make-eq-hashtable)])
+            ;; body is in reverse execution order.
+            (fold-left
+              (lambda (kept instr)
+                (let ([outs (hashtable-ref projections instr #f)])
+                  (if (and outs (not (ormap (lambda (x) (hashtable-contains? live x)) outs)))
+                      kept
+                      (begin
+                        (mark-inputs! instr live)
+                        (cons instr kept)))))
+              '() body))))
+
     (define (make-native name arg*)
       ;; Get the list of alignment atoms for a 0-based arg index.
       (define (arg->alignment arg* index)
@@ -257,7 +337,7 @@
                (let-values ([(alignment* triv* instr*)
                              (circuit-alignment-for src alignment* triv* instr*)])
                  (cons*
-                   `(bytes_into_natives (,(reverse var-name*) ...) ,bytes)
+                   (split-digest test var-name* bytes)
                    `(keccak256 ,bytes (,alignment* ...) ,triv* ...)
                    instr*)))]
             [(mul)
@@ -288,7 +368,7 @@
                (let-values ([(alignment* triv* instr*)
                              (circuit-alignment-for src alignment* triv* instr*)])
                  (cons*
-                   `(bytes_into_natives (,(reverse var-name*) ...) ,bytes)
+                   (split-digest test var-name* bytes)
                    `(persistent_hash ,bytes (,alignment* ...) ,triv* ...)
                    instr*)))]
             [(secp256k1PointX secp256r1PointX curve25519PointX)
@@ -992,8 +1072,11 @@
      ;; - Insert type constraints for inputs
      ;; - Translate the statements in the body
      ;; - Emit an (output ...) terminator with the result trivs as operands.
-     (fluid-let ([default-src src])
+     (fluid-let ([default-src src] [arg-widths (make-eq-hashtable)]
+                 [digest-limbs (make-eq-hashtable)]
+                 [byte-refs (make-eq-hashtable)] [projections (make-eq-hashtable)] [sliced? #f])
        (let-values ([(var-name* arg-type*) (unzip-arguments arg*)])
+         (for-each record-arg! var-name* arg-type*)
          (let* ([constraint*
                   (fold-left (lambda (constraint* var-name type)
                                (emit-constraints-for var-name type constraint*))
@@ -1011,7 +1094,7 @@
              `(circuit ,src (,(hashtable-ref export-ht function-name '()) ...)
                 ((,var-name* ,(map type->string arg-type*)) ...)
                 (,(map type->string primitive-type*) ...)
-                ,(merge-accumulates (reverse body)) ...)))))])
+                ,(merge-accumulates (finish-body body)) ...)))))])
 
   (Statement : Statement (ir instr*) -> * (instr*)
     [(= ,test (,var-name* ...) (call ,src ,function-name ,triv* ...))
@@ -1352,7 +1435,7 @@
                           (cons triv acc*)
                           (cons `(encode (,enc* ...) ,triv) instr*)))])))))]
     [(= ,test ,var-name ,single)
-     (Single single var-name instr*)]
+     (Single single test var-name instr*)]
     [(assert ,src ,test ,mesg)
      (with-output-language (Lzkir Instruction)
        (cons `(assert ,test) instr*))]
@@ -1360,7 +1443,7 @@
       (fprintf (current-error-port) "unimplemented: ~s\n" (unparse-Lflattened ir))
       (assert cannot-happen)])
 
-  (Single : Single (ir var-name instr*) -> * (instr*)
+  (Single : Single (ir test var-name instr*) -> * (instr*)
     [(+ ,primitive-type ,triv0 ,triv1)
      (with-output-language (Lzkir Instruction)
        (cons `(add ,var-name ,triv0 ,triv1) instr*))]
@@ -1385,13 +1468,17 @@
        (cons `(cond_select ,var-name ,triv0 ,triv1 ,triv2) instr*))]
     [(bytes-ref ,triv ,nat)
      (with-output-language (Lzkir Instruction)
-       (let ([quo (make-temp-id default-src 'quo)]
-             [ig0 (make-temp-id default-src 'ignore)]
-             [ig1 (make-temp-id default-src 'ignore)])
-         (cons*
-           `(div_mod_power_of_two ,ig1 ,var-name ,quo ,8)
-           `(div_mod_power_of_two ,quo ,ig0 ,triv ,(* nat 8))
-           instr*)))]
+       (let* ([quo (make-temp-id default-src 'quo)]
+              [ig0 (make-temp-id default-src 'ignore)]
+              [ig1 (make-temp-id default-src 'ignore)]
+              [shift `(div_mod_power_of_two ,quo ,ig0 ,triv ,(* nat 8))]
+              [extract `(div_mod_power_of_two ,ig1 ,var-name ,quo ,8)])
+         (let ([ref (and (eqv? test 1) (byte-origin triv nat))])
+           (when ref
+             (hashtable-set! byte-refs var-name ref)
+             (hashtable-set! projections shift (list var-name))
+             (hashtable-set! projections extract (list var-name))))
+         (cons* extract shift instr*)))]
     [(bytes->field ,src ,ftype ,len ,triv* ...)
      (with-output-language (Lzkir Instruction)
        ;; Handle a Bytes<32> field.  The bytes are little-endian in two chunks, the high one
@@ -1446,8 +1533,23 @@
             [(curve-secp256r1) (handle-bytes32-field)])]))]
     [(vector->bytes ,triv ,triv* ...)
      (with-output-language (Lzkir Instruction)
-       (if (null? triv*)
-           (cons `(copy ,var-name ,triv) instr*)
+       (cond
+         [(null? triv*) (cons `(copy ,var-name ,triv) instr*)]
+         [(and (eqv? test 1) (byte-slice triv triv*)) =>
+          (lambda (cut)
+            (let* ([start (car cut)] [limbs (cdr cut)]
+                   [n (apply + (map arg-width limbs))]
+                   ;; A digest already names a byte vector. Only arguments need unpacking.
+                   [bytes (if (zero? n) (car limbs) (make-temp-id default-src 'bytes))]
+                   [part (make-temp-id default-src 'part)])
+              (set! sliced? #t)
+              (cons*
+                `(bytes_into_natives (,var-name) ,part)
+                `(slice ,part ,bytes ,start ,(1+ (length triv*)))
+                (if (zero? n)
+                    instr*
+                    (cons `(bytes_from_natives ,bytes ,n ,limbs ...) instr*)))))]
+         [else
            (let recur ([result var-name] [current triv] [triv+ triv*] [instr* instr*])
              (let-values ([(div instr*)
                            (if (null? (cdr triv+))
@@ -1457,7 +1559,7 @@
                  ; TODO: use of reconstitute_field should be conditioned on test
                  ; NB: missing-guard-workarounds now implements a workaround that ensures
                  ; vector->bytes gets valid inputs when test turns out to be false
-                 (cons `(reconstitute_field ,result ,div ,current ,8) instr*)))))]
+                 (cons `(reconstitute_field ,result ,div ,current ,8) instr*)))]))]
     [(cast-to-field ,ftype ,primitive-type ,triv)
      ;; The types are distinct, which means that the source for a Scalar<Jubjub> target must be
      ;; Scalar<BLS12-381> (Compact `Field` or `Uint` types) and the source for a Scalar<BLS12-381>
