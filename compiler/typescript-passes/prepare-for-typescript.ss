@@ -37,7 +37,7 @@
            (nanopass-case (Ltypescript Type) ty clause ... [else #f])]))
       (define (subst-tcontract type)
         (nanopass-case (Ltypescript Type) (de-alias type)
-          [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+          [(tcontract ,src ,contract-name ,tcc* ...)
            (with-output-language (Ltypescript Type)
              `(tstruct ,src ContractAddress (bytes (tbytes ,src 32))))]
           [else type]))
@@ -75,7 +75,7 @@
              (lambda (hc type) (update hc (type-hash type)))
              37919937
              (list-head type* (min (length type*) max-tuple-elts-to-hash)))]
-          [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+          [(tcontract ,src ,contract-name ,tcc* ...)
            (type-hash (subst-tcontract type))]
           [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
            (fold-left
@@ -144,7 +144,8 @@
                (T type2
                   [(tvector ,src2 ,len2 ,type2)
                    (and (= len1 len2)
-                        (type=? type1 type2))]
+                        ; a zero-length vector has no elements, so its element type is immaterial
+                        (or (= len1 0) (type=? type1 type2)))]
                   [(ttuple ,src2 ,type2* ...)
                    (and (= len1 (length type2*))
                         (andmap (lambda (type2) (type=? type1 type2)) type2*))])]
@@ -157,7 +158,7 @@
                    (and (= (length type1*) (length type2*))
                         (andmap type=? type1* type2*))])]
               [(tunknown) (T type2 [(tunknown) #t])]
-              [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+              [(tcontract ,src1 ,contract-name1 ,tcc* ...)
                ; since we substitute out tcontract types, this is not exercised
                (assert cannot-happen)]
               [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
@@ -195,7 +196,7 @@
                 (for-each register-descriptor! type*)]
                [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
                 (for-each register-descriptor! type*)]
-               [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+               [(tcontract ,src ,contract-name ,tcc* ...)
                 (assert cannot-happen)])
             (let ([a (hashtable-cell descriptor-table type #f)])
               (unless (cdr a)

@@ -5,6 +5,56 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.103, language 0.30.102, runtime-v1 0.23.100, runtime-v2 0.23.100]
+
+### Fixed
+
+- The compiler's rule for computing the least upper bound of a set of types
+  was too restrictive, requiring at least one of the types to be a supertype
+  of the others.
+  Specifically, this is incorrect for sets of tuple and vector types and for
+  sets of contract types:
+  A set of tuple and vector types more generally has a least upper bound if each
+  set of corresponding element types has a least upper bound.
+  A set of contract types has a least upper whenever they have the same name:
+  the contract type of the shared name with the set of circuits common to both.
+  For example, neither `[Uint<8>, Uint<16>]` nor `[Uint<32>, Uint<8>]` is a
+  subtype of the other, but the set of the two types has the least upper bound
+  `[Uint<32>, Uint<16>]`.
+  One effect of this bug is that multiple uses of `return` in the same circuit to
+  return values of different types sometimes resulted in a static type error even
+  when the types have a least upper bound (and, if the return type is declared,
+  even when the least upper bound is a subtype of the return type).
+  For example,
+  `circuit f(x: Boolean): [Uint<8>, Uint<8>] { if (x) return [5, 9]; return [17, 4]; }`
+  was previously rejected even though both `[5, 9]` and `[17, 4]` have types that
+  are subtypes of `[Uint<8>, Uint<8>]`.
+  Another effect is that uses of tuples as vector values in `for`, `map`, `fold`,
+  and `spread` forms sometimes resulted in a static type error even when the
+  types of the tuple elements have a least upper bound.
+  For example, `map` over `[[5, 9], [17, 4]]` was rejected but is now accepted.
+
+### Changed
+
+- A conditional expression `e0 ? e1 : e2`, where the type of `e0` is `Boolean`,
+  previously type-checked only when the type of `e1` or the type of `e2` is a
+  subtype of the other.  It now type-checks more generally when the types of the
+  branches have a least upper bound, using the corrected interpretation of least
+  upper bounds for tuples described above.
+  For example, the type of `b ? [5, 9] : [17, 4]`, where `b` has type `Boolean`,
+  is `[Uint<0..18>, Uint<0..10>]`, whereas it previously failed to type-check.
+- The equality operators `==` and `!=` likewise now type-check more generally
+  when the types of the operands have a least upper bound using the corrected
+  interpretation of least upper bounds for tuples above.
+  For example, `[5, 9] == [17, 4]` now type-checks.
+- Two zero-length Vector types are now the same type even when the declared
+  element types differ.  This eliminates a bit of strangeness in that, for example,
+  `Vector<0, Field>` and `Vector<0, Boolean>` were both treated as equivalent to
+  `[]` but were not equivalent to each other.
+  A program that declares two circuits of the same name whose parameter types
+  differ only in the element types of zero-length vectors can no longer call
+  either one, because the call is ambiguous.
+
 ## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
 ### Fixed

@@ -327,4 +327,8 @@
                      ,triv)))))))]
     [else (internal-errorf 'Rhs "unexpected ir ~s" (unparse-Lnovectorref ir))])
   (Type : Type (ir) -> Type ())
+  ;; Lcircuit's tcontract lists each circuit's pieces directly rather than as a Type-Contract-Circuit
+  (Contract-Type : Contract-Type (ir) -> Type ()
+    [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,[type**] ...) ,[type*]) ...)
+     `(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)])
   )

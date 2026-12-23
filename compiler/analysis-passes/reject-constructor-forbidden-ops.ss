@@ -109,10 +109,9 @@
         [(public-ledger-declaration ,public-binding* ... ,lconstructor)
          (for-each record-ledger-adt! public-binding*)]
         [else (void)]))
-    (define (name-of-contract type)
-      (nanopass-case (Lnodca Type) (de-alias type)
-        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-          contract-name]
+    (define (name-of-contract contract-type)
+      (strict-nanopass-case (Lnodca Contract-Type) contract-type
+        [(tcontract ,src ,contract-name ,tcc* ...) contract-name]
         [else (assert cannot-happen)]))
   )
   (Program : Program (ir) -> Program ()
@@ -186,8 +185,8 @@
     [(prepare-verification ,src ,vk (,[pubin*] ...) ,[expr])
      (let ([what (format "verify a proof against ~s" (verifying-key-pathname vk))])
        (raise (make-forbidden-condition what (verifying-key-keyword vk) src '())))]
-    [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
-     (let ([what (format "call circuit ~a from external contract ~a" elt-name (name-of-contract type))])
+    [(contract-call ,src ,elt-name (,expr ,contract-type) ,expr* ...)
+     (let ([what (format "call circuit ~a from external contract ~a" elt-name (name-of-contract contract-type))])
        (raise (make-forbidden-condition what elt-name src '())))])
   (Ledger-Accessor : Ledger-Accessor (ir function-name) -> Ledger-Accessor ())
   (Tuple-Argument : Tuple-Argument (ir function-name) -> Tuple-Argument ())
