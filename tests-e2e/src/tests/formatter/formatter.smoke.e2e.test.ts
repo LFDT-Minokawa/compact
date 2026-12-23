@@ -24,12 +24,12 @@ import {
     format,
     FORMATTER_HELP_REGEX,
     formatterManualPage,
-    buildPathTo,
     isMacOS,
     VERSION_REGEX,
+    writeContractWithErrors,
 } from '@';
 
-const CONTRACT_WITH_ERRORS_FILE_PATH = buildPathTo('/errors/multiSource.compact');
+const CONTRACT_WITH_ERRORS_FILE_PATH = writeContractWithErrors();
 // A contract with no errors, written here so these smoke tests do not depend on examples/.
 const CONTRACT_NO_ERRORS = path.join(createTempFolder(), 'counter.compact');
 fs.writeFileSync(

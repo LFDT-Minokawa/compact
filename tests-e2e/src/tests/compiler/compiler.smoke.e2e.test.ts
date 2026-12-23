@@ -37,13 +37,14 @@ import {
     saveContract,
     tsFiles,
     VERSION_REGEX,
+    writeContractWithErrors,
     zkirFiles,
     LEDGER_VERSION_REGEX,
 } from '@';
 
 describe('[Smoke] Compiler', () => {
     const CONTRACT_FILE_PATH = buildPathTo('/compact/test.compact', 'test-center');
-    const CONTRACT_WITH_ERRORS_FILE_PATH = buildPathTo('/errors/multiSource.compact');
+    const CONTRACT_WITH_ERRORS_FILE_PATH = writeContractWithErrors();
 
     const ignoreOutput: AssertOptions = {
         contract: '',
@@ -148,7 +149,7 @@ describe('[Smoke] Compiler', () => {
         const result = await compile([Arguments.VSCODE, CONTRACT_WITH_ERRORS_FILE_PATH, outputDir]);
 
         expectCompilerResult(result).toBeFailure(
-            'Exception: multiSource.compact line 28 char 10: no compatible function named enabledPower is in scope at this call; one function is incompatible with the supplied argument types; supplied argument types: (Uint<0..1>, Field); declared argument types for function at line 19 char 1: (Boolean, Field)',
+            'Exception: multiSource.compact line 13 char 10: no compatible function named enabledPower is in scope at this call; one function is incompatible with the supplied argument types; supplied argument types: (Uint<0..1>, Field); declared argument types for function at line 4 char 1: (Boolean, Field)',
             compilerDefaultOutput(),
         );
         expectFiles(result).thatNoFilesAreGenerated();
@@ -159,12 +160,12 @@ describe('[Smoke] Compiler', () => {
         const result = await compile([CONTRACT_WITH_ERRORS_FILE_PATH, outputDir]);
 
         expectCompilerResult(result).toBeFailure(
-            'Exception: multiSource.compact line 28 char 10:\n' +
+            'Exception: multiSource.compact line 13 char 10:\n' +
                 '  no compatible function named enabledPower is in scope at this call\n' +
                 '    one function is incompatible with the supplied argument types\n' +
                 '      supplied argument types:\n' +
                 '        (Uint<0..1>, Field)\n' +
-                '      declared argument types for function at line 19 char 1:\n' +
+                '      declared argument types for function at line 4 char 1:\n' +
                 '        (Boolean, Field)',
             compilerDefaultOutput(),
         );
@@ -205,12 +206,7 @@ describe('[Smoke] Compiler', () => {
 
     test('should transpile file with --skip-zk and --trace-passes', async () => {
         const outputDir = createTempFolder();
-        const result = await compile([
-            Arguments.SKIP_ZK,
-            Arguments.TRACE_PASSES,
-            CONTRACT_FILE_PATH,
-            outputDir,
-        ]);
+        const result = await compile([Arguments.SKIP_ZK, Arguments.TRACE_PASSES, CONTRACT_FILE_PATH, outputDir]);
 
         // BUG: https://input-output.atlassian.net/browse/PM-8070
         expectCompilerResult(result, ignoreOutput)

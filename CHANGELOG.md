@@ -5,13 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Toolchain 0.38.101, language 0.30.100, runtime-v1 0.23.0, runtime-v2 0.23.0]
+## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
 ### Fixed
 
 - A ledger update or an `emit` used as a value, such as
   `return counter.increment(1);`, now evaluates to `[]` in the generated
   JavaScript. It previously evaluated to `undefined`.
+- The witness-protection program now properly treats `emit` as evaluating
+  to `[]` rather than to the value of the emitted payload.
+
+## [Toolchain 0.38.101, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
+
+### Fixed
+
+- The standard library circuit `jubjubSchnorrVerify` and the Compact runtime
+  function of the same name now accept one encoding of each signature, where
+  they used to accept eight. `JubjubSchnorrSignature.response` was a `Field`,
+  whose range is more than eight times the Jubjub scalar order, and the
+  verifier reduced it modulo that order, so `response + k * order` verified
+  for every `k` from 0 through 7. Anyone holding a valid signature could
+  therefore produce seven more valid signatures over the same message without
+  the signing key, and a contract that recorded a signature, or a hash of one,
+  to refuse its reuse did not recognise them.
+
+### Changed
+
+- `JubjubSchnorrSignature.response` now has type `JubjubScalar`. Previously
+  this type was `Field`. This is a **BREAKING CHANGE**: a contract that builds
+  a `JubjubSchnorrSignature` from a `Field` needs an `as JubjubScalar` cast,
+  and one that reads `response` as a `Field` needs an `as Field` cast. The
+  TypeScript type of `response` is still `bigint`, and a circuit now rejects
+  a `response` at or above the scalar order as a value that is not of its
+  argument type.
+
+- The Compact runtime function `jubjubSchnorrVerify` returns false for a
+  `response` at or above the Jubjub scalar order.
+
+- The circuit of `jubjubSchnorrVerify` has changed, so a contract that calls
+  it has different ZKIR and different prover and verifier keys when it is
+  recompiled.
 
 ## [Toolchain 0.38.100, language 0.30.100, runtime-v1 0.23.0, runtime-v2 0.23.0]
 
@@ -52,6 +85,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This release includes all changes for compiler versions in the range between
 0.37.100 and 0.38.0; language versions in the range between 0.29.100 and 0.30.0;
 and Compact runtimes versions in the range between 0.22.100 and 0.23.0.
+
+### Changed
+
+- The Compact release workflow publishes the ledger 9 and ledger 10 runtimes to
+  GitHub Packages as `@lfdt-minokawa/compact-runtime-v1` and
+  `@lfdt-minokawa/compact-runtime-v2`. The release summary reports the public
+  package version and tarball integrity for downstream publishers.
 
 ## [Toolchain 0.37.106, language 0.29.104, runtime-v1 0.22.103, runtime-v2 0.22.105]
 

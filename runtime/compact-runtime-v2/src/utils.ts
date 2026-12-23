@@ -28,7 +28,12 @@ import {
   Secp256r1Point,
 } from './compact-types.js';
 import { convertNumericToJubjubScalar } from './casts.js';
-import { CURVE25519_BASE_MODULUS, SECP256K1_BASE_MODULUS, SECP256R1_BASE_MODULUS } from './constants.js';
+import {
+  CURVE25519_BASE_MODULUS,
+  JUBJUB_SCALAR_MODULUS,
+  SECP256K1_BASE_MODULUS,
+  SECP256R1_BASE_MODULUS
+} from './constants.js';
 import { ecAdd, ecMul, ecMulGenerator } from './built-ins.js';
 
 /**
@@ -355,9 +360,10 @@ export function jubjubSchnorrSign<A>(rtType: CompactType<A>, msg: A, signingKey:
  * - `pk`: verifying key (a JubJubPoint / EmbeddedGroupAffine)
  * - `sig`: signature as returned by {@link jubjubSchnorrSign}
  *
- * Returns `true` if the signature is valid (i.e. `s·G == R + c·pk`). As in the
- * standard library's `jubjubSchnorrVerify`, the identity point is not a valid
- * verifying key: any signature would verify under it.
+ * Returns `true` if the signature is valid (i.e. `s·G == R + c·pk` and `s` is
+ * below the JubJub scalar order, as a `JubjubScalar` is).  As in the standard
+ * library's `jubjubSchnorrVerify`, the identity point is not a valid verifying
+ * key: any signature would verify under it.
  *
  * Throws a `CompactError` if the coordinates of `pk` are not `bigint`s.
  */
@@ -377,6 +383,11 @@ export function jubjubSchnorrVerify<A>(
   }
 
   const { announcement, response } = sig;
+
+  // Reject because the generator has order r, so s and s + r would both verify.
+  if (response < 0n || response >= JUBJUB_SCALAR_MODULUS) {
+    return false;
+  }
 
   const challengeAlignment: ocrt.Alignment = [
     ...CompactTypeJubjubPoint.alignment(),
