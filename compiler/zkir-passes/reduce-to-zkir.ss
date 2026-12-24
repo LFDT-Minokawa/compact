@@ -184,6 +184,11 @@
         (nanopass-case (Lflattened Argument) (list-ref arg* index)
           [(argument (,var-name ...) (ty (,alignment* ...) (,primitive-type* ...)))
            alignment*]))
+      ;; Look up the foreign field or curve of a 0-based arg index in `alist`.
+      (define (arg->foreign arg* index alist)
+        (nanopass-case (Lflattened Alignment) (car (arg->alignment arg* index))
+          [(anative ,zkir-type) (cdr (assert (assoc zkir-type alist)))]
+          [else (assert cannot-happen)]))
       (lambda (var-name* src test triv* instr*)
         (with-output-language (Lzkir Instruction)
           ;; Generally assume that the arity is correct here.
@@ -198,7 +203,10 @@
              (cons `(verify_accumulator ,(car triv*)) instr*)]
             [(constructJubjubPoint)
              (assert (= (length var-name*) 1))
-             (cons `(from_coordinates ,(car var-name*) ,(car triv*) ,(cadr triv*)) instr*)]
+             ;; The coordinates might not be valid.  The identity is (0, 1).
+             (let*-values ([(x instr*) (guard-input src test (car triv*) 0 instr*)]
+                           [(y instr*) (guard-input src test (cadr triv*) 1 instr*)])
+               (cons `(from_coordinates ,(car var-name*) ,x ,y) instr*))]
             [(degradeToTransient)
              (assert (= (length var-name*) 1))
              (cons `(copy ,(car var-name*) ,(cadr triv*)) instr*)]
@@ -241,7 +249,13 @@
                (cons `(hash_to_curve ,(car var-name*) ,triv* ...) instr*))]
             [(inv)
              (assert (= (length var-name*) 1))
-             (cons `(inv ,(car var-name*) ,(car triv*)) instr*)]
+             ;; The operand might be 0, which has no inverse.
+             (let*-values ([(field) (arg->foreign arg* 0 foreign-field-alist)]
+                           [(v instr*)
+                            (guard-foreign-input src test (car triv*)
+                              (lambda (one instr*) (load-foreign-field field one 1 instr*))
+                              instr*)])
+               (cons `(inv ,(car var-name*) ,v) instr*))]
             [(jubjubPointX)
              (assert (= (length var-name*) 1))
              (let ([y (make-temp-id src 'ignore)])
@@ -293,12 +307,18 @@
                    instr*)))]
             [(secp256k1PointX secp256r1PointX curve25519PointX)
              (assert (= (length var-name*) 1))
-             (let ([y (make-temp-id src 'ignore)])
-               (cons `(into_coordinates ,(car var-name*) ,y ,(car triv*)) instr*))]
+             (let-values ([(pt instr*)
+                           (guard-foreign-point src test (car triv*)
+                             (arg->foreign arg* 0 foreign-curve-alist) instr*)])
+               (let ([y (make-temp-id src 'ignore)])
+                 (cons `(into_coordinates ,(car var-name*) ,y ,pt) instr*)))]
             [(secp256k1PointY secp256r1PointY curve25519PointY)
              (assert (= (length var-name*) 1))
-             (let ([x (make-temp-id src 'ignore)])
-               (cons `(into_coordinates ,x ,(car var-name*) ,(car triv*)) instr*))]
+             (let-values ([(pt instr*)
+                           (guard-foreign-point src test (car triv*)
+                             (arg->foreign arg* 0 foreign-curve-alist) instr*)])
+               (let ([x (make-temp-id src 'ignore)])
+                 (cons `(into_coordinates ,x ,(car var-name*) ,pt) instr*)))]
             [(sha512)
              (assert (= (length var-name*) 3))
              (let ([alignment* (arg->alignment arg* 0)]
@@ -948,17 +968,49 @@
         [(tunsigned ,nat) (zero? nat)]
         [else #f]))
 
-    ;; Guard the inputs by `test`: when test may be false, the inputs may have been computed by code
-    ;; that was not executed off circuit.  Select 0 for them instead.
-    (define (guard-inputs src test triv* instr*)
-      (if (eqv? test 1)
-          (values triv* instr*)
-          (let ([var* (maplr (lambda (triv) (make-temp-id src 'inp)) triv*)])
-            (values var*
-              (with-output-language (Lzkir Instruction)
-                (fold-left
-                  (lambda (instr* var triv) (cons `(cond_select ,var ,test ,triv 0) instr*))
-                  instr* var* triv*))))))
+    (module (guard-input guard-inputs guard-foreign-input guard-foreign-point)
+      (define (select-input src test triv safe instr*)
+        (with-output-language (Lzkir Instruction)
+          (let ([var (make-temp-id src 'inp)])
+            (values
+              var
+              (cons `(cond_select ,var ,test ,triv ,safe) instr*)))))
+
+      ;; Guard an input by `test`: when test may be false, the input may have been computed by code
+      ;; that was not executed off circuit.  Select `safe` for it instead.
+      (define (guard-input src test triv safe instr*)
+        (if (eqv? test 1)
+            (values triv instr*)
+            (select-input src test triv safe instr*)))
+
+      ;; Guard each of the inputs by `test`, selecting 0 instead.
+      (define (guard-inputs src test triv* instr*)
+        (if (eqv? test 1)
+            (values triv* instr*)
+            (let f ([triv* triv*] [instr* instr*])
+              (if (null? triv*)
+                  (values '() instr*)
+                  (let*-values ([(triv instr*) (select-input src test (car triv*) 0 instr*)]
+                                [(triv* instr*) (f (cdr triv*) instr*)])
+                    (values (cons triv triv*) instr*))))))
+
+      ;; Guard an input of a foreign type by `test`.  The safe value cannot be an immediate, so
+      ;; `(load-safe var-name instr*)` accumulates an instruction that loads it, if it is needed.
+      (define (guard-foreign-input src test triv load-safe instr*)
+        (if (eqv? test 1)
+            (values triv instr*)
+            (let ([safe (make-temp-id src 'safe)])
+              (select-input src test triv safe (load-safe safe instr*)))))
+
+      ;; Guard a foreign curve point whose coordinates are needed by `test`.  The identity of a
+      ;; Weierstrass curve has no affine coordinates, so select the generator instead.  Every point
+      ;; of an Edwards curve has them.
+      (define (guard-foreign-point src test triv curve instr*)
+        (if (foreign-curve-edwards? curve)
+            (values triv instr*)
+            (guard-foreign-input src test triv
+              (lambda (g instr*) (load-foreign-curve-point curve g #f instr*))
+              instr*))))
     )
 
   (Program : Program (ir) -> Program ()

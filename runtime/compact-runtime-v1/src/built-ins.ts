@@ -16,6 +16,7 @@
 import * as ocrt from '@midnightntwrk/onchain-runtime-v4';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { sha512 as nobleSha512 } from '@noble/hashes/sha2.js';
+import { jubjub } from '@noble/curves/misc.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { p256 } from '@noble/curves/nist.js';
 import { ed25519 } from '@noble/curves/ed25519.js';
@@ -233,10 +234,25 @@ export function jubjubPointY(pt: JubjubPoint): bigint {
  * The Compact builtin `constructJubjubPoint` function
  *
  * This function constructs a Compact `JubjubPoint` from the x- and
- * y-coordinates.  NOTE that it does not check that the coordinates represent a
- * valid point on the Jubjub curve.
+ * y-coordinates.  The coordinates must be a point on the curve and in the
+ * Jubjub prime-order subgroup.
  */
 export function constructJubjubPoint(x: bigint, y: bigint): JubjubPoint {
+  // `fromAffine` allows coordinates up to 2^256 without reducing them, and we return x and y as given.
+  if (x < 0n || x >= FIELD_MODULUS || y < 0n || y >= FIELD_MODULUS) {
+    throw new CompactError('coordinates are not in the range of a Field');
+  }
+  let point;
+  try {
+    point = jubjub.Point.fromAffine({ x, y });
+    // `assertValidity` rejects the identity (`default<JubjubPoint>`).
+    if (!point.is0()) point.assertValidity();
+  } catch {
+    throw new CompactError('coordinates are not a point on the Jubjub curve');
+  }
+  if (!point.isTorsionFree()) {
+    throw new CompactError('coordinates are not in the Jubjub prime-order subgroup');
+  }
   return { x, y };
 }
 

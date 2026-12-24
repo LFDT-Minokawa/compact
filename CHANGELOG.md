@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.103, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
+
+### Fixed
+
+- Circuits that call `inv`, `constructJubjubPoint`, `secp256k1PointX`,
+  `secp256k1PointY`, `secp256r1PointX`, or `secp256r1PointY` in a branch that is
+  not taken could not be proved when the ZKIR operands were invalid for that
+  operation.  Such operands are now replaced by valid ones when the branch is
+  not taken.  Circuits that conditionally call these operations have new prover
+  and verifier keys.  This includes circuits that conditionally call the
+  standard library circuits `secp256k1EcdsaVerify`, `secp256r1EcdsaVerify`, or
+  `secp256k1EthereumAddress`, which use these operations.
+
+- `constructJubjubPoint` in the Compact runtime (both `compact-runtime-v1` and
+  `compact-runtime-v2`) accepted coordinates that are not a Jubjub point, which
+  the circuit rejects.  It now throws a `CompactError` for coordinates that are
+  not in the range of a `Field`, not on the Jubjub curve, or not in its
+  prime-order subgroup.  The circuit would fail anyway; this catches the error
+  before proof construction.  The runtime's `ecNeg` for a `JubjubPoint` now
+  rejects invalid points in the same way.
+
 ## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
 ### Fixed
