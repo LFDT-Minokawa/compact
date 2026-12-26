@@ -2001,6 +2001,16 @@
          (nanopass-case (Ltypes Type) (de-alias type #t)
            [(tunsigned ,src ,nat) (<= nat 255)]
            [else #f]))
+       ; the standard library's ContractAddress
+       (define (contract-address-type? type)
+         (nanopass-case (Ltypes Type) type
+           [(tstruct ,src ,struct-name (,elt-name ,type))
+            (and (eq? struct-name 'ContractAddress)
+                 (eq? elt-name 'bytes)
+                 (nanopass-case (Ltypes Type) (de-alias type #t)
+                   [(tbytes ,src ,len) (eqv? len 32)]
+                   [else #f]))]
+           [else #f]))
        (define (u8-supertype? type)
          (nanopass-case (Ltypes Type) (de-alias type #t)
            [(tunsigned ,src ,nat) (>= nat 255)]
@@ -2179,7 +2189,14 @@
               [(tenum ,src1 ,enum-name ,elt-name ,elt-name* ...)
                ;; replace-enums lowers casts from a field to cast-from-field on the native field.
                (guard (T source-type [(tfield ,src (field-native)) #t] [(tunsigned ,src ,nat) #t]))
-               `(cast-to-enum ,src ,target-type ,source-type ,expr)])
+               `(cast-to-enum ,src ,target-type ,source-type ,expr)]
+              [(tstruct ,src1 ,struct-name (,elt-name* ,type*) ...)
+               ;; A contract value is its address, so this cast changes only the type.
+               (guard (contract-address-type? target-type)
+                      (T source-type
+                         [(tcontract ,src2 ,contract-name (,elt-name^* ,pure-dcl* (,type^** ...) ,type^*) ...)
+                          #t]))
+               `(safe-cast ,src ,target-type ,source-type ,expr)])
            (source-errorf src "cannot cast from type ~a to type ~a"
                           (format-type source-type)
                           (format-type target-type))))
