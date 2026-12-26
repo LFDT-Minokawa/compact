@@ -530,6 +530,8 @@
             (if (eq? (car elt-name*) elt-name)
                 (car wump*)
                 (loop (cdr elt-name*) (cdr wump*))))]
+         ; a contract value cast to ContractAddress: the struct's one field is the value itself
+         [(Wump-bytes elt*) (assert (eq? elt-name 'bytes)) wump]
          [else (assert cannot-happen)]))
      '()]
     [(public-ledger ,src ,ledger-field-name ,sugar? (,[path-elt*] ...) ,src^ ,[adt-op -> adt-op^] ,[* actual-wump*] ...)

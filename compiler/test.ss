@@ -21689,6 +21689,119 @@ groups than for single tests.
       irritants: '("testfile.compact line 4 char 4" "expected ~:r argument of ~s to have type ~a but received ~a" (1 decrement "Uint<16>" "Boolean")))
     )
 
+  ; a contract reference can be cast to ContractAddress, and to nothing else
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "contract Wrapper { circuit shield(amount: Uint<64>): []; }"
+      "export circuit f(w: Wrapper): ContractAddress {"
+      "  return disclose(w) as ContractAddress;"
+      "}"
+      )
+    (returns
+      (program
+        (public-ledger-declaration %kernel.0 (Kernel))
+        (circuit %f.1 ([%w.2 (tcontract Wrapper
+                               (shield #f ((tunsigned 18446744073709551615))
+                                 (ttuple)))])
+             (tstruct ContractAddress (bytes (tbytes 32)))
+          (safe-cast (tstruct ContractAddress (bytes (tbytes 32)))
+                     (tcontract Wrapper
+                       (shield #f ((tunsigned 18446744073709551615))
+                         (ttuple)))
+            (disclose %w.2)))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "contract Wrapper { circuit shield(amount: Uint<64>): []; }"
+      "export circuit f(w: Wrapper): Bytes<32> {"
+      "  return disclose(w) as Bytes<32>;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 10" "cannot cast from type ~a to type ~a" ("contract Wrapper<shield(Uint<64>): []>" "Bytes<32>")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "contract Wrapper { circuit shield(amount: Uint<64>): []; }"
+      "export circuit f(w: Wrapper): UserAddress {"
+      "  return disclose(w) as UserAddress;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 10" "cannot cast from type ~a to type ~a" ("contract Wrapper<shield(Uint<64>): []>" "struct UserAddress<bytes: Bytes<32>>")))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "contract Wrapper { circuit shield(amount: Uint<64>): []; }"
+      "export circuit f(a: ContractAddress): Wrapper {"
+      "  return disclose(a) as Wrapper;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 10" "cannot cast from type ~a to type ~a" ("struct ContractAddress<bytes: Bytes<32>>" "contract Wrapper<shield(Uint<64>): []>")))
+    )
+
+  ; a struct is the same type as the standard library's ContractAddress when its name and field match
+  (test
+    '(
+      "struct ContractAddress { bytes: Bytes<32> }"
+      "contract Wrapper { circuit shield(amount: Uint<64>): []; }"
+      "export circuit f(w: Wrapper): ContractAddress {"
+      "  return disclose(w) as ContractAddress;"
+      "}"
+      )
+    (returns
+      (program
+        (public-ledger-declaration %kernel.0 (Kernel))
+        (circuit %f.1 ([%w.2 (tcontract Wrapper
+                               (shield #f ((tunsigned 18446744073709551615))
+                                 (ttuple)))])
+             (tstruct ContractAddress (bytes (tbytes 32)))
+          (safe-cast (tstruct ContractAddress (bytes (tbytes 32)))
+                     (tcontract Wrapper
+                       (shield #f ((tunsigned 18446744073709551615))
+                         (ttuple)))
+            (disclose %w.2)))))
+    )
+
+  ; as with other casts, the target can be a new type declared as ContractAddress
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "new type Recipient = ContractAddress;"
+      "contract Wrapper { circuit shield(amount: Uint<64>): []; }"
+      "export circuit f(w: Wrapper): Recipient {"
+      "  return disclose(w) as Recipient;"
+      "}"
+      )
+    (returns
+      (program
+        (public-ledger-declaration %kernel.0 (Kernel))
+        (circuit %f.1 ([%w.2 (tcontract Wrapper
+                               (shield #f ((tunsigned 18446744073709551615))
+                                 (ttuple)))])
+             (talias #t Recipient
+               (tstruct ContractAddress (bytes (tbytes 32))))
+          (safe-cast (talias #t Recipient
+                       (tstruct ContractAddress (bytes (tbytes 32))))
+                     (tstruct ContractAddress (bytes (tbytes 32)))
+            (safe-cast (tstruct ContractAddress (bytes (tbytes 32)))
+                       (tcontract Wrapper
+                         (shield #f ((tunsigned 18446744073709551615))
+                           (ttuple)))
+              (disclose %w.2))))))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -35270,6 +35383,39 @@ groups than for single tests.
       irritants: '("testfile.compact line 4 char 14" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter y of exported circuit foo at line 3 char 30" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to lookup at line 4 char 14")))
       message: "~a:\n  ~?"
       irritants: '("testfile.compact line 4 char 24" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter z of exported circuit foo at line 3 char 40" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to increment at line 4 char 24"))))
+    )
+
+  ; the address of a contract reference discloses the reference
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "contract Wrapper { circuit shield(amount: Uint<64>): []; }"
+      "export ledger last: ContractAddress;"
+      "export circuit f(w: Wrapper): [] {"
+      "  last = w as ContractAddress;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 8" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter w of exported circuit f at line 4 char 18" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the right-hand side of = at line 5 char 8"))))
+    )
+
+  ; an upcast from one version of a contract to another is still a contract reference
+  (test
+    '(
+      "module Wide {"
+      "  export contract C { circuit a(): []; circuit b(): []; }"
+      "}"
+      "module Narrow {"
+      "  export contract C { circuit a(): []; }"
+      "}"
+      "import Wide prefix W;"
+      "import Narrow prefix N;"
+      "export circuit pick(c: Boolean, x: WC, y: NC): NC {"
+      "  return c ? x : y;"
+      "}"
+      )
+    (succeeds)
     )
 
   (test
@@ -59831,6 +59977,53 @@ groups than for single tests.
         "}"))
     )
 
+  ; a contract reference cast to ContractAddress compares as the address it is, at no cost
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "contract Wrapper {"
+      "  circuit shield(amount: Uint<64>): [];"
+      "}"
+      ""
+      "sealed ledger wrapper: Wrapper;"
+      ""
+      "constructor(w: Wrapper) {"
+      "  wrapper = disclose(w);"
+      "}"
+      ""
+      "export circuit same(a: ContractAddress): Boolean {"
+      "  return disclose(a) == wrapper as ContractAddress;"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/same.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%a.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%a.1\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "    \"Scalar<BLS12-381>\""
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%a.0\", \"bits\": 8 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%a.1\", \"bits\": 248 },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.2\", \"guard\": null },"
+        "    { \"op\": \"public_input\", \"type\": \"Scalar<BLS12-381>\", \"output\": \"%t.3\", \"guard\": null },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x30\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x50\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0c\", \"0x01\", \"0x20\", \"%t.2\", \"%t.3\"] },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.4\", \"a\": \"%a.0\", \"b\": \"%t.2\" },"
+        "    { \"op\": \"test_eq\", \"output\": \"%t.5\", \"a\": \"%a.1\", \"b\": \"%t.3\" },"
+        "    { \"op\": \"cond_select\", \"output\": \"%t.6\", \"bit\": \"%t.4\", \"a\": \"%t.5\", \"b\": \"0x00\" },"
+        "    { \"op\": \"output\", \"vals\": [\"%t.6\"] }"
+        "  ]"
+        "}"))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -71688,6 +71881,70 @@ groups than for single tests.
         "  expect(tmp.result).toEqual(false);"
         "  let L = contractCode.ledger(tmp.context.callContext.currentQueryContext.state);"
         "  expect(L.counter).toEqual(4n);"
+        "});"
+        ))
+    )
+
+  ; a contract reference cast to ContractAddress
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "contract Wrapper {"
+      "  circuit shield(amount: Uint<64>): [];"
+      "}"
+      ""
+      "sealed ledger wrapper: Wrapper;"
+      "export ledger last: ContractAddress;"
+      ""
+      "constructor(w: Wrapper) {"
+      "  wrapper = disclose(w);"
+      "}"
+      ""
+      "export circuit address(): ContractAddress {"
+      "  return wrapper as ContractAddress;"
+      "}"
+      ""
+      "export circuit same(a: ContractAddress): Boolean {"
+      "  return disclose(a) == wrapper as ContractAddress;"
+      "}"
+      ""
+      "export circuit addressBytes(): Bytes<32> {"
+      "  return (wrapper as ContractAddress).bytes;"
+      "}"
+      ""
+      "export circuit chosen(useWrapper: Boolean): Bytes<32> {"
+      "  return (disclose(useWrapper) ? (wrapper as ContractAddress) : last).bytes;"
+      "}"
+      ""
+      "export circuit record(): [] {"
+      "  last = wrapper as ContractAddress;"
+      "}"
+      ""
+      "export circuit pay(amount: Uint<64>): [] {"
+      "  sendUnshielded(nativeToken(), disclose(amount), left<ContractAddress, UserAddress>(wrapper as ContractAddress));"
+      "}"
+      ""
+      "export pure circuit bytesOf(w: Wrapper): Bytes<32> {"
+      "  return (w as ContractAddress).bytes;"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('a contract reference cast to ContractAddress is the address of the contract', async () => {"
+        "  const wrapper = { bytes: runtime.encodeContractAddress(runtime.sampleContractAddress()) };"
+        "  const other = { bytes: runtime.encodeContractAddress(runtime.sampleContractAddress()) };"
+        "  let [C, ctx] = await startContract(contractCode, {}, 0, wrapper);"
+        "  expect((await C.circuits.address(ctx)).result).toEqual(wrapper);"
+        "  expect((await C.circuits.addressBytes(ctx)).result).toEqual(wrapper.bytes);"
+        "  expect((await C.circuits.chosen(ctx, true)).result).toEqual(wrapper.bytes);"
+        "  expect((await C.circuits.chosen(ctx, false)).result).toEqual(new Uint8Array(32));"
+        "  expect((await C.circuits.same(ctx, wrapper)).result).toEqual(true);"
+        "  expect((await C.circuits.same(ctx, other)).result).toEqual(false);"
+        "  ctx = (await C.circuits.record(ctx)).context;"
+        "  expect(contractCode.ledger(ctx.callContext.currentQueryContext.state).last).toEqual(wrapper);"
+        "  expect(contractCode.pureCircuits.bytesOf(other)).toEqual(other.bytes);"
+        "  await C.circuits.pay(ctx, 5n);"
         "});"
         ))
     )

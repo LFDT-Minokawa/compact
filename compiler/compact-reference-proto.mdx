@@ -3218,6 +3218,35 @@ There are no casts to or from the curve *point* types.  A point is obtained
 from a witness or a circuit argument, or built with `constructJubjubPoint`, and
 its coordinates are read with the corresponding accessor circuits.
 
+#### Casts of contract types to `ContractAddress`
+
+- Any cast from a [contract type](#contract-types) to `ContractAddress` is
+  allowed, cannot cause a dynamic error, and requires no run-time conversion.
+  The result is the address of the contract to which the value refers.
+  For example, a contract can pay a contract on which it depends:
+
+  ```compact
+  import CompactStandardLibrary;
+
+  contract Vault {
+    circuit deposit(amount: Uint<64>): [];
+  }
+
+  sealed ledger vault: Vault;
+
+  constructor(v: Vault) {
+    vault = disclose(v);
+  }
+
+  export circuit pay(amount: Uint<64>): [] {
+    sendUnshielded(nativeToken(),
+                   disclose(amount),
+                   left<ContractAddress, UserAddress>(vault as ContractAddress));
+  }
+  ```
+- Apart from upcasts, there are no casts *to* a contract type.  In particular,
+  a `ContractAddress` cannot be cast to a contract type.
+
 ### Ledger state operations
 
 A Compact program interacts with its public state by invoking operations upon

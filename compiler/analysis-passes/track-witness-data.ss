@@ -876,7 +876,15 @@
     [(cast-to-field ,src ,ftype ,type ,[* abs]) abs]
     [(cast-from-field ,src ,nat ,ftype ,[* abs]) abs]
     [(downcast-unsigned ,src ,nat2 ,nat1 ,[* abs]) abs]
-    [(safe-cast ,src ,type ,type^ ,[* abs]) abs]
+    [(safe-cast ,src ,type ,type^ ,[* abs])
+     (nanopass-case (Lwithpaths Type) (de-alias type)
+       [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
+        (nanopass-case (Lwithpaths Type) (de-alias type^)
+          [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+           ; a contract value cast to ContractAddress becomes the struct's one field
+           (Abs-multiple (list abs))]
+          [else abs])]
+       [else abs])]
 
     [(public-ledger ,src ,ledger-field-name ,sugar? (,path-elt* ...) ,src^ ,adt-op ,[* abs*] ...)
      (nanopass-case (Lwithpaths ADT-Op) adt-op
