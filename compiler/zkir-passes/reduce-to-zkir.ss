@@ -658,6 +658,9 @@
           ;; add --> 0x14
           [("add") (list #x14)]
 
+          ;; sub --> 0x15
+          [("sub") (list #x15)]
+
           ;; concat  --> 0x16 u21
           ;; concatc --> 0x17 u21
           [("concat")

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.103, language 0.30.102, runtime-v1 0.23.100, runtime-v2 0.23.100]
+
+### Changed
+
+- The `increment` and `decrement` operations of the `Counter` and
+  `NumberedSet` ledger ADTs, and the `+=` and `-=` abbreviations for them, now
+  take a `Uint<64>` amount. Previously the amount was a `Uint<16>`.
+- An amount whose type is wider than `Uint<32>` is compiled to different VM
+  code, which costs up to four more circuit rows. A contract written for the
+  old limit has the same ZKIR and the same prover and verifier keys when it is
+  recompiled.
+
 ## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
 ### Fixed

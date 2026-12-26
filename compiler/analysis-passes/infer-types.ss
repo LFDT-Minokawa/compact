@@ -842,24 +842,34 @@
                            (record-alias! src elt-name new-elt-name)
                            new-elt-name)]
                         [else elt-name])])
+        ; see ledger-op-base-name
+        (define (defines-elt-name? adt-op)
+          (nanopass-case (Ltypes ADT-Op) adt-op
+            [(,ledger-op ,op-class ((,var-name* ,type^* ,discloses?*) ...) ,type
+               ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
+             (eq? (ledger-op-base-name ledger-op) elt-name)]))
         (let loop ([adt-op* adt-op*])
           (if (null? adt-op*)
               (fail)
               (nanopass-case (Ltypes ADT-Op) (car adt-op*)
                 [(,ledger-op ,op-class ((,var-name* ,type^* ,discloses?*) ...) ,type
                    ((,popeq-name* ,popeq-type*) ...) ,vm-code ,constructor-ok?)
-                 (if (eq? ledger-op elt-name)
+                 (if (and (defines-elt-name? (car adt-op*))
+                          ; the first definition that accepts the arguments, else the last
+                          (or (and (fx= (length type*) (length type^*))
+                                   (andmap subtype? type* type^*))
+                              (not (exists defines-elt-name? (cdr adt-op*)))))
                      (let ([ndeclared (length type^*)] [nactual (length type*)])
                        (unless (fx= nactual ndeclared)
                          (source-errorf src "~a ~a requires ~a argument~:*~p but received ~a"
-                           adt-name ledger-op ndeclared nactual))
+                           adt-name elt-name ndeclared nactual))
                        (when (and (memq adt-name '(MerkleTree HistoricMerkleTree))
-                                  (memq ledger-op '(insert insertIndex))
+                                  (memq elt-name '(insert insertIndex))
                                   (> nactual 0)
                                   (contains-js-opaque? (car type*)))
                          (source-errorf src
                            "~a ~a cannot be applied to a first argument containing opaque JavaScript values, received ~a"
-                           adt-name ledger-op (format-type (car type*))))
+                           adt-name elt-name (format-type (car type*))))
                        (for-each
                          (lambda (declared-type actual-type i)
                            (unless (subtype? actual-type declared-type)
@@ -870,14 +880,14 @@
                                                 (format-type actual-type))
                                  (source-errorf src "expected ~:r argument of ~s to have type ~a but received ~a"
                                                 (fx1+ i)
-                                                ledger-op
+                                                elt-name
                                                 (format-type declared-type)
                                                 (format-type actual-type)))))
                          type^* type* (iota ndeclared))
                        (values
                          (let ([expr* (map (maybe-safecast src) type^* type* expr*)])
                            (with-output-language (Ltypes Expression)
-                             `(ledger-call ,src ,elt-name ,sugar? ,expr ,expr* ...)))
+                             `(ledger-call ,src ,ledger-op ,sugar? ,expr ,expr* ...)))
                          type))
                      (loop (cdr adt-op*)))])))))
     (define (adt-op-error! src elt-name sugar? adt-name adt-rt-op* adt-arg*)

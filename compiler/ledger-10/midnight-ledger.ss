@@ -33,9 +33,9 @@
   (primitive-type Bytes 32)
   "HashOutput")
 
-(declare-ledger-type Uint16 ()
-  (primitive-type Uint 16)
-  "u16")
+(declare-ledger-type Uint32 ()
+  (primitive-type Uint 32)
+  "u32")
 
 (declare-ledger-type Uint64 ()
   (primitive-type Uint 64)
@@ -692,16 +692,35 @@
      (push [storage #f] [value (state-value 'cell threshold)])
      (lt)
      (popeq [cached #t] [result (void)])))
-  (function update increment (allowed-in-constructor #t) ([amount Uint16]) Void
+  (function update increment (allowed-in-constructor #t) ([amount Uint32]) Void
     "Increments the counter by the given amount."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (addi [immediate (rt-value->int amount)])
      (ins [cached #t] [n (length f)])))
-  (function update decrement (allowed-in-constructor #t) ([amount Uint16]) Void
+  ;; increment for an amount wider than Uint<32>, the operand size of addi (see ledger-op-base-name)
+  (function update increment/uint64 (allowed-in-constructor #t) ([amount Uint64]) Void
+    "Increments the counter by the given amount. Incrementing above the largest \
+    `Uint<64>` value results in a run-time error. An amount of type `Uint<32>` or \
+    narrower produces a smaller public transcript than a wider one and can reduce \
+    circuit costs."
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     (push [storage #f] [value (state-value 'cell amount)])
+     (add)
+     (ins [cached #t] [n (length f)])))
+  (function update decrement (allowed-in-constructor #t) ([amount Uint32]) Void
     "Decrements the counter by a given amount. Decrementing below zero \
     results in a run-time error."
     ((idx [cached f-cached] [pushPath #t] [path f])
      (subi [immediate (rt-value->int amount)])
+     (ins [cached #t] [n (length f)])))
+  ;; decrement for an amount wider than Uint<32>, the operand size of subi (see ledger-op-base-name)
+  (function update decrement/uint64 (allowed-in-constructor #t) ([amount Uint64]) Void
+    "Decrements the counter by a given amount. Decrementing below zero \
+    results in a run-time error. An amount of type `Uint<32>` or narrower \
+    produces a smaller public transcript than a wider one and can reduce circuit costs."
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     (push [storage #f] [value (state-value 'cell amount)])
+     (sub)
      (ins [cached #t] [n (length f)])))
   (function update raiseTo (allowed-in-constructor #t) ([threshold Uint64]) Void
     "Sets the counter to the larger of its current value and the given threshold."
@@ -914,7 +933,7 @@
      (ins [cached #t] [n 2])
      (ins [cached #t] [n (length f)])))
      ;; [context, effects, state]
-  (function update increment (allowed-in-constructor #t) ([amount Uint16]) Void
+  (function update increment (allowed-in-constructor #t) ([amount Uint32]) Void
     "Increments the embedded counter by the given amount.  Inserting a new element already increments \
     the embedded counter by one, so this is needed only to skip numbers."
     ;; [context, effects, state]
@@ -927,7 +946,23 @@
      (ins [cached #t] [n 1])
      ;; [context, effects, path, [counter + amount, map]]
      (ins [cached #t] [n (length f)])))
-  (function update decrement (allowed-in-constructor #t) ([amount Uint16]) Void
+  (function update increment/uint64 (allowed-in-constructor #t) ([amount Uint64]) Void
+    "Increments the embedded counter by the given amount.  Incrementing above the largest `Uint<64>` \
+    value results in a run-time error.  An amount of type `Uint<32>` or narrower produces a smaller \
+    public transcript than a wider one and can reduce circuit costs.  Inserting a new element already increments \
+    the embedded counter by one, so this is needed only to skip numbers."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
+     (push [storage #f] [value (state-value 'cell amount)])
+     (add)
+     ;; [context, effects, path, [counter, map], 0, counter + amount]
+     (ins [cached #t] [n 1])
+     ;; [context, effects, path, [counter + amount, map]]
+     (ins [cached #t] [n (length f)])))
+  (function update decrement (allowed-in-constructor #t) ([amount Uint32]) Void
     "Decrements the embedded counter by the given amount. Decrementing below zero results in \
     a run-time error. Elements inserted afterwards can receive numbers already in use."
     ;; [context, effects, state]
@@ -936,6 +971,21 @@
      (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
      ;; [context, effects, path, [counter, map], 0, counter]
      (subi [immediate (rt-value->int amount)])
+     ;; [context, effects, path, [counter, map], 0, counter - amount]
+     (ins [cached #t] [n 1])
+     (ins [cached #t] [n (length f)])))
+  (function update decrement/uint64 (allowed-in-constructor #t) ([amount Uint64]) Void
+    "Decrements the embedded counter by the given amount. Decrementing below zero results in \
+    a run-time error. An amount of type `Uint<32>` or narrower produces a smaller public transcript \
+    than a wider one and can reduce circuit costs. Elements inserted afterwards can receive numbers \
+    already in use."
+    ;; [context, effects, state]
+    ((idx [cached f-cached] [pushPath #t] [path f])
+     ;; [context, effects, path, [counter, map]]
+     (idx [cached #f] [pushPath #t] [path (list (align 0 1))])
+     ;; [context, effects, path, [counter, map], 0, counter]
+     (push [storage #f] [value (state-value 'cell amount)])
+     (sub)
      ;; [context, effects, path, [counter, map], 0, counter - amount]
      (ins [cached #t] [n 1])
      (ins [cached #t] [n (length f)])))

@@ -15835,7 +15835,13 @@ groups than for single tests.
         (public-ledger-declaration %kernel.0 (Kernel))
         (public-ledger-declaration %field1.1 (Counter))
         (constructor ([%state.2 (tunsigned 65535)])
-          (seq (ledger-call increment %field1.1 %state.2) (tuple)))))
+          (seq
+            (ledger-call increment
+              %field1.1
+              (safe-cast (tunsigned 4294967295)
+                         (tunsigned 65535)
+                %state.2))
+            (tuple)))))
     )
 
   (test
@@ -18274,10 +18280,10 @@ groups than for single tests.
             (ledger-call resetToDefault %field0.3)
             (ledger-call increment
               %field0.3
-              (safe-cast (tunsigned 65535) (tunsigned 5) 5))
+              (safe-cast (tunsigned 4294967295) (tunsigned 5) 5))
             (ledger-call decrement
               %field0.3
-              (safe-cast (tunsigned 65535) (tunsigned 2) 2))
+              (safe-cast (tunsigned 4294967295) (tunsigned 2) 2))
             (assert
               (ledger-call lessThan
                 %field0.3
@@ -18482,7 +18488,7 @@ groups than for single tests.
                     (if %i.4
                         (ledger-call increment
                           %x.0
-                          (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+                          (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
                         (tuple))
                     (tuple))
                   %t.3))
@@ -18539,7 +18545,7 @@ groups than for single tests.
                   (seq
                     (ledger-call increment
                       %x.0
-                      (safe-cast (tunsigned 65535) (tunsigned 6) %i.3))
+                      (safe-cast (tunsigned 4294967295) (tunsigned 6) %i.3))
                     (tuple))
                   %t.2))
               (tuple)
@@ -19679,10 +19685,10 @@ groups than for single tests.
           (seq
             (ledger-call increment
               (ledger-call lookup (ledger-call lookup %mapmap.1 #t) #f)
-              (safe-cast (tunsigned 65535) (tunsigned 11) 11))
+              (safe-cast (tunsigned 4294967295) (tunsigned 11) 11))
             (ledger-call decrement
               (ledger-call lookup (ledger-call lookup %mapmap.1 #t) #f)
-              (safe-cast (tunsigned 65535) (tunsigned 6) 6))
+              (safe-cast (tunsigned 4294967295) (tunsigned 6) 6))
             (safe-cast (tfield (field-native))
                        (tunsigned 18446744073709551615)
               (ledger-call read
@@ -19733,7 +19739,7 @@ groups than for single tests.
             (ledger-call insert %field1.1 #t (default (Counter)))
             (ledger-call increment
               (ledger-call lookup %field1.1 #t)
-              (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+              (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
             (safe-cast (tfield (field-native))
                        (tunsigned 18446744073709551615)
               (ledger-call read (ledger-call lookup %field1.1 #t)))))))
@@ -19763,7 +19769,7 @@ groups than for single tests.
             (ledger-call insert %field1.1 #t (default (Counter)))
             (ledger-call increment
               (ledger-call lookup %field1.1 #t)
-              (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+              (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
             (safe-cast (tfield (field-native))
                        (tunsigned 18446744073709551615)
               (ledger-call read (ledger-call lookup %field1.1 #t)))))))
@@ -19795,7 +19801,7 @@ groups than for single tests.
               (ledger-call insert %field1.1 #t %q.3)
               (ledger-call increment
                 (ledger-call lookup %field1.1 #t)
-                (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+                (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
               (safe-cast (tfield (field-native))
                          (tunsigned 18446744073709551615)
                 (ledger-call read (ledger-call lookup %field1.1 #t))))))))
@@ -19851,7 +19857,7 @@ groups than for single tests.
               (ledger-call insert %field1.1 #t %q.3)
               (ledger-call increment
                 (ledger-call lookup %field1.1 #t)
-                (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+                (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
               (safe-cast (tfield (field-native))
                          (tunsigned 18446744073709551615)
                 (ledger-call read (ledger-call lookup %field1.1 #t))))))))
@@ -21400,10 +21406,10 @@ groups than for single tests.
           (seq
             (ledger-call increment
               %fld.1
-              (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+              (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
             (ledger-call increment
               %fld.1
-              (safe-cast (tunsigned 65535) (tunsigned 2) 2))
+              (safe-cast (tunsigned 4294967295) (tunsigned 2) 2))
             (ledger-call insert
               %fld.4
               (safe-cast (tunsigned 9) (tunsigned 3) 3)
@@ -21647,7 +21653,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("+=" "Uint<16>" "Boolean")))
+      irritants: '("testfile.compact line 4 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("+=" "Uint<64>" "Boolean")))
     )
 
   (test
@@ -21660,7 +21666,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 4" "expected ~:r argument of ~s to have type ~a but received ~a" (1 increment "Uint<16>" "Boolean")))
+      irritants: '("testfile.compact line 4 char 4" "expected ~:r argument of ~s to have type ~a but received ~a" (1 increment "Uint<64>" "Boolean")))
     )
 
   (test
@@ -21673,7 +21679,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("-=" "Uint<16>" "Boolean")))
+      irritants: '("testfile.compact line 4 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("-=" "Uint<64>" "Boolean")))
     )
 
   (test
@@ -21686,7 +21692,57 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 4" "expected ~:r argument of ~s to have type ~a but received ~a" (1 decrement "Uint<16>" "Boolean")))
+      irritants: '("testfile.compact line 4 char 4" "expected ~:r argument of ~s to have type ~a but received ~a" (1 decrement "Uint<64>" "Boolean")))
+    )
+
+  ; an amount wider than Uint<32> selects increment/uint64 or decrement/uint64
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger X: Counter;"
+      "ledger S: NumberedSet<Uint<8>>;"
+      "export circuit foo(a: Uint<32>, b: Uint<33>): [] {"
+      "  X.increment(a);"
+      "  X -= b;"
+      "  S += b;"
+      "  S.decrement(a);"
+      "}"
+      )
+    (returns
+      (program
+        (public-ledger-declaration %kernel.0 (Kernel))
+        (public-ledger-declaration %X.1 (Counter))
+        (public-ledger-declaration %S.2 (NumberedSet (tunsigned 255)))
+        (circuit %foo.3 ([%a.4 (tunsigned 4294967295)]
+                         [%b.5 (tunsigned 8589934591)])
+             (ttuple)
+          (seq
+            (ledger-call increment %X.1 %a.4)
+            (ledger-call decrement/uint64
+              %X.1
+              (safe-cast (tunsigned 18446744073709551615)
+                         (tunsigned 8589934591)
+                %b.5))
+            (ledger-call increment/uint64
+              %S.2
+              (safe-cast (tunsigned 18446744073709551615)
+                         (tunsigned 8589934591)
+                %b.5))
+            (ledger-call decrement %S.2 %a.4)
+            (tuple)))))
+    )
+
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "ledger X: Counter;"
+      "export circuit foo(n: Uint<65>): [] {"
+      "  X.increment(n);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 4" "expected ~:r argument of ~s to have type ~a but received ~a" (1 increment "Uint<64>" "Uint<65>")))
     )
 
   (test
@@ -21716,7 +21772,7 @@ groups than for single tests.
                 (if (== %b.4 (safe-cast (tfield (field-native)) (tunsigned 0) 0))
                     (ledger-call decrement
                       %ledger_counter.1
-                      (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+                      (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
                     7)
                 (tuple))
             (tuple)))))
@@ -21752,7 +21808,7 @@ groups than for single tests.
                     (if (== %b.4 0)
                         (ledger-call decrement
                           %ledger_counter.1
-                          (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+                          (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
                         7)
                     (tuple))))
             (tuple)))))
@@ -21788,7 +21844,7 @@ groups than for single tests.
                     (if (== %b.4 0)
                         (ledger-call decrement
                           %ledger_counter.1
-                          (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+                          (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
                         (ledger-call read %ledger_counter.1))
                     (tuple))))
             (tuple)))))
@@ -23121,9 +23177,17 @@ groups than for single tests.
         (circuit %foo.3 ([%x.4 (tunsigned 65535)])
              (ttuple)
           (if (< %x.4 (safe-cast (tunsigned 65535) (tunsigned 100) 100))
-              (ledger-call increment %counter.1 (disclose %x.4))
+              (ledger-call increment
+                %counter.1
+                (safe-cast (tunsigned 4294967295)
+                           (tunsigned 65535)
+                  (disclose %x.4)))
               (if (< %x.4 (safe-cast (tunsigned 65535) (tunsigned 200) 200))
-                  (ledger-call decrement %counter.1 (disclose %x.4))
+                  (ledger-call decrement
+                    %counter.1
+                    (safe-cast (tunsigned 4294967295)
+                               (tunsigned 65535)
+                      (disclose %x.4)))
                   (ledger-call write
                     %field.2
                     (safe-cast (tfield (field-native)) (tunsigned 65535) (disclose %x.4))))))))
@@ -23150,9 +23214,17 @@ groups than for single tests.
         (circuit %foo.3 ([%x.4 (tunsigned 65535)])
              (ttuple)
           (if (< %x.4 (safe-cast (tunsigned 65535) (tunsigned 100) 100))
-              (ledger-call increment %counter.1 (disclose %x.4))
+              (ledger-call increment
+                %counter.1
+                (safe-cast (tunsigned 4294967295)
+                           (tunsigned 65535)
+                  (disclose %x.4)))
               (if (< %x.4 (safe-cast (tunsigned 65535) (tunsigned 200) 200))
-                  (ledger-call decrement %counter.1 (disclose %x.4))
+                  (ledger-call decrement
+                    %counter.1
+                    (safe-cast (tunsigned 4294967295)
+                               (tunsigned 65535)
+                      (disclose %x.4)))
                   (ledger-call write
                     %field.2
                     (safe-cast (tfield (field-native)) (tunsigned 65535) (disclose %x.4))))))))
@@ -23185,7 +23257,11 @@ groups than for single tests.
           (if (< %x.4
                  (safe-cast (tunsigned 65535) (tunsigned 100) 100))
               (seq
-                (ledger-call increment %counter.1 (disclose %x.4))
+                (ledger-call increment
+                  %counter.1
+                  (safe-cast (tunsigned 4294967295)
+                             (tunsigned 65535)
+                    (disclose %x.4)))
                 (safe-cast (tfield (field-native))
                            (tunsigned 4294836225)
                   (* (tunsigned 4294836225)
@@ -23196,7 +23272,11 @@ groups than for single tests.
               (if (< %x.4
                      (safe-cast (tunsigned 65535) (tunsigned 200) 200))
                   (seq
-                    (ledger-call decrement %counter.1 (disclose %x.4))
+                    (ledger-call decrement
+                      %counter.1
+                      (safe-cast (tunsigned 4294967295)
+                                 (tunsigned 65535)
+                        (disclose %x.4)))
                     (safe-cast (tfield (field-native))
                                (tunsigned 4294836225)
                       (* (tunsigned 4294836225)
@@ -23246,10 +23326,18 @@ groups than for single tests.
           (seq
             (call (circuit ()
                        (ttuple)
-                    (ledger-call increment %counter.1 (disclose %x.4))))
+                    (ledger-call increment
+                      %counter.1
+                      (safe-cast (tunsigned 4294967295)
+                                 (tunsigned 65535)
+                        (disclose %x.4)))))
             (call (circuit ()
                        (ttuple)
-                    (ledger-call decrement %counter.1 (disclose %x.4))))
+                    (ledger-call decrement
+                      %counter.1
+                      (safe-cast (tunsigned 4294967295)
+                                 (tunsigned 65535)
+                        (disclose %x.4)))))
             (call (circuit ()
                        (ttuple)
                     (ledger-call write
@@ -23283,16 +23371,20 @@ groups than for single tests.
                        (ttuple)
                     (ledger-call increment
                       %counter.1
-                      (if %b.4
-                          (safe-cast (tunsigned 65535) (tunsigned 7) 7)
-                          (disclose %x.5)))))
+                      (safe-cast (tunsigned 4294967295)
+                                 (tunsigned 65535)
+                        (if %b.4
+                            (safe-cast (tunsigned 65535) (tunsigned 7) 7)
+                            (disclose %x.5))))))
             (call (circuit ()
                        (ttuple)
                     (ledger-call decrement
                       %counter.1
-                      (if %b.4
-                          (safe-cast (tunsigned 65535) (tunsigned 7) 7)
-                          (disclose %x.5)))))
+                      (safe-cast (tunsigned 4294967295)
+                                 (tunsigned 65535)
+                        (if %b.4
+                            (safe-cast (tunsigned 65535) (tunsigned 7) 7)
+                            (disclose %x.5))))))
             (call (circuit ()
                        (ttuple)
                     (ledger-call write
@@ -23320,7 +23412,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 6 char 20" "expected right-hand side of ~a to have type ~a but received ~a" ("-=" "Uint<16>" "[]")))
+      irritants: '("testfile.compact line 6 char 20" "expected right-hand side of ~a to have type ~a but received ~a" ("-=" "Uint<64>" "[]")))
     )
 
   (test
@@ -25981,7 +26073,7 @@ groups than for single tests.
           (seq
             (ledger-call increment
               %C.1
-              (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+              (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
             (tuple)))))
     )
 
@@ -26003,7 +26095,7 @@ groups than for single tests.
           (seq
             (ledger-call decrement
               %C.1
-              (safe-cast (tunsigned 65535) (tunsigned 1) 1))
+              (safe-cast (tunsigned 4294967295) (tunsigned 1) 1))
             (tuple)))))
     )
 
@@ -28921,9 +29013,9 @@ groups than for single tests.
              (tfield (field-native))
           (seq
             (public-ledger %field1.1
-              (increment (safe-cast (tunsigned 65535) (tunsigned 5) 5)))
+              (increment (safe-cast (tunsigned 4294967295) (tunsigned 5) 5)))
             (public-ledger %field1.1
-              (decrement (safe-cast (tunsigned 65535) (tunsigned 2) 2)))
+              (decrement (safe-cast (tunsigned 4294967295) (tunsigned 2) 2)))
             (public-ledger %field2.2 (write %x.4))
             (* (tfield (field-native))
                (safe-cast (tfield (field-native))
@@ -29235,7 +29327,7 @@ groups than for single tests.
             (public-ledger %field1.1 (insert #t (default (Counter))))
             (public-ledger %field1.1
               (lookup #t)
-              (increment (safe-cast (tunsigned 65535) (tunsigned 1) 1)))
+              (increment (safe-cast (tunsigned 4294967295) (tunsigned 1) 1)))
             (safe-cast (tfield (field-native))
                        (tunsigned 18446744073709551615)
               (public-ledger %field1.1 (lookup #t) (read)))))))
@@ -29264,7 +29356,7 @@ groups than for single tests.
             (public-ledger %field1.1 (insert #t (default (Counter))))
             (public-ledger %field1.1
               (lookup #t)
-              (increment (safe-cast (tunsigned 65535) (tunsigned 1) 1)))
+              (increment (safe-cast (tunsigned 4294967295) (tunsigned 1) 1)))
             (safe-cast (tfield (field-native))
                        (tunsigned 18446744073709551615)
               (public-ledger %field1.1 (lookup #t) (read)))))))
@@ -30828,9 +30920,9 @@ groups than for single tests.
           (seq
             (public-ledger %field0.1 (resetToDefault))
             (public-ledger %field0.1
-              (increment (safe-cast (tunsigned 65535) (tunsigned 5) 5)))
+              (increment (safe-cast (tunsigned 4294967295) (tunsigned 5) 5)))
             (public-ledger %field0.1
-              (decrement (safe-cast (tunsigned 65535) (tunsigned 2) 2)))
+              (decrement (safe-cast (tunsigned 4294967295) (tunsigned 2) 2)))
             (assert
               (public-ledger %field0.1
                 (lessThan
@@ -31042,7 +31134,7 @@ groups than for single tests.
                     (if %i.3
                         (public-ledger %x
                           (increment
-                            (safe-cast (tunsigned 65535) (tunsigned 1) 1)))
+                            (safe-cast (tunsigned 4294967295) (tunsigned 1) 1)))
                         (tuple))
                     (tuple))
                   %t.2))
@@ -31102,7 +31194,7 @@ groups than for single tests.
                   (seq
                     (public-ledger %x.1
                       (increment
-                        (safe-cast (tunsigned 65535) (tunsigned 6) %i.4)))
+                        (safe-cast (tunsigned 4294967295) (tunsigned 6) %i.4)))
                     (tuple))
                   %t.3))
               (tuple)
@@ -35272,6 +35364,20 @@ groups than for single tests.
       irritants: '("testfile.compact line 4 char 24" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter z of exported circuit foo at line 3 char 40" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to increment at line 4 char 24"))))
     )
 
+  ; increment/uint64 is reported as increment
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "export ledger c: Counter;"
+      "export circuit foo(z: Uint<64>): [] {"
+      "  c.increment(z);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 4" "potential witness-value disclosure must be declared but is not:\n    witness value potentially disclosed:\n      ~a~{~a~}" ("the value of parameter z of exported circuit foo at line 3 char 20" ("\n    nature of the disclosure:\n      ledger operation might disclose the witness value\n    via this path through the program:\n      the argument to increment at line 4 char 4"))))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -35675,18 +35781,24 @@ groups than for single tests.
                    (ttuple)
                 (seq
                   (seq
-                    (let* ([[%tmp.6 (tunsigned 65535)]
-                            (cast-from-field 65535 (field-native) %p.3)])
+                    (let* ([[%tmp.6 (tunsigned 4294967295)]
+                            (safe-cast (tunsigned 4294967295)
+                                       (tunsigned 65535)
+                              (cast-from-field 65535 (field-native) %p.3))])
                       (public-ledger %counter.1 (0) increment %tmp.6))
                     (tuple))
                   %t.4))
               (tuple)
               (seq
-                (let* ([[%tmp.7 (tunsigned 65535)]
-                        (safe-cast (tunsigned 65535) (tunsigned 7) 7)])
+                (let* ([[%tmp.7 (tunsigned 4294967295)]
+                        (safe-cast (tunsigned 4294967295)
+                                   (tunsigned 65535)
+                          (safe-cast (tunsigned 65535) (tunsigned 7) 7))])
                   (public-ledger %counter.1 (0) decrement %tmp.7))
-                (let* ([[%tmp.8 (tunsigned 65535)]
-                        (safe-cast (tunsigned 65535) (tunsigned 3) 3)])
+                (let* ([[%tmp.8 (tunsigned 4294967295)]
+                        (safe-cast (tunsigned 4294967295)
+                                   (tunsigned 65535)
+                          (safe-cast (tunsigned 65535) (tunsigned 3) 3))])
                   (public-ledger %counter.1 (0) increment %tmp.8))))
             (tuple)))))
     )
@@ -35717,18 +35829,24 @@ groups than for single tests.
                    (ttuple)
                 (seq
                   (seq
-                    (let* ([[%tmp.6 (tunsigned 65535)]
-                            (cast-from-field 65535 (field-native) %p.3)])
+                    (let* ([[%tmp.6 (tunsigned 4294967295)]
+                            (safe-cast (tunsigned 4294967295)
+                                       (tunsigned 65535)
+                              (cast-from-field 65535 (field-native) %p.3))])
                       (public-ledger %counter.1 (0) increment %tmp.6))
                     (tuple))
                   %t.4))
               (tuple)
               (seq
-                (let* ([[%tmp.7 (tunsigned 65535)]
-                        (safe-cast (tunsigned 65535) (tunsigned 7) 7)])
+                (let* ([[%tmp.7 (tunsigned 4294967295)]
+                        (safe-cast (tunsigned 4294967295)
+                                   (tunsigned 65535)
+                          (safe-cast (tunsigned 65535) (tunsigned 7) 7))])
                   (public-ledger %counter.1 (0) decrement %tmp.7))
-                (let* ([[%tmp.8 (tunsigned 65535)]
-                        (safe-cast (tunsigned 65535) (tunsigned 3) 3)])
+                (let* ([[%tmp.8 (tunsigned 4294967295)]
+                        (safe-cast (tunsigned 4294967295)
+                                   (tunsigned 65535)
+                          (safe-cast (tunsigned 65535) (tunsigned 3) 3))])
                   (public-ledger %counter.1 (0) increment %tmp.8))))
             (tuple)))))
     )
@@ -59831,6 +59949,52 @@ groups than for single tests.
         "}"))
     )
 
+  ; addi (0x0e) / subi (0x0f) for amounts up to Uint<32>, push with add (0x14) / sub (0x15) for wider
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger counter: Counter;"
+      ""
+      "export circuit tiers(narrow: Uint<32>, wide: Uint<33>): [] {"
+      "  counter.increment(disclose(narrow));"
+      "  counter.increment(disclose(wide));"
+      "  counter.decrement(disclose(narrow));"
+      "  counter.decrement(disclose(wide));"
+      "}"
+      )
+    (output-file "compiler/testdir/zkir/tiers.zkir"
+      '(
+        "{"
+        "  \"version\": { \"major\": 3, \"minor\": 1 },"
+        "  \"do_communications_commitment\": true,"
+        "  \"inputs\": ["
+        "    { \"name\": \"%narrow.0\", \"type\": \"Scalar<BLS12-381>\" },"
+        "    { \"name\": \"%wide.1\", \"type\": \"Scalar<BLS12-381>\" }"
+        "  ],"
+        "  \"outputs\": ["
+        "  ],"
+        "  \"instructions\": ["
+        "    { \"op\": \"constrain_bits\", \"val\": \"%narrow.0\", \"bits\": 32 },"
+        "    { \"op\": \"constrain_bits\", \"val\": \"%wide.1\", \"bits\": 33 },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0e\", \"%narrow.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x08\", \"%wide.1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x14\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x0f\", \"%narrow.0\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x70\", \"0x01\", \"0x01\", \"0x00\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x10\", \"0x01\", \"0x01\", \"0x08\", \"%wide.1\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0x15\"] },"
+        "    { \"op\": \"impact\", \"guard\": \"0x01\", \"inputs\": [\"0xa1\"] }"
+        "  ]"
+        "}"))
+    )
+
   (test
     '(
       "import CompactStandardLibrary;"
@@ -67725,15 +67889,19 @@ groups than for single tests.
                                             (bytes (tbytes 32))))
                                     (right (tstruct UserAddress
                                              (bytes (tbytes 32))))))))
-          (%descriptor.10 (tunsigned 65535))
-          (%descriptor.11 (tunsigned 255))
-          (%descriptor.12 (tunsigned 4294967295)))
+          (%descriptor.10 (tunsigned 4294967295))
+          (%descriptor.11 (tunsigned 255)))
         (kernel-declaration (%kernel.13 () (Kernel)))
         (public-ledger-declaration
           ((%field1.14 (0) (Counter)))
           (constructor ([%state.15 (tunsigned 65535)])
             (seq
-              (public-ledger %field1.14 (0) increment %state.15)
+              (seq
+                (const [%tmp.15 (tunsigned 4294967295)]
+                  (safe-cast (tunsigned 4294967295)
+                             (tunsigned 65535)
+                    %state.15))
+                (public-ledger %field1.14 (0) increment %tmp.15))
               (tuple))))
         (circuit %foo.16 ([%x.17 (tbytes 32)])
              (tfield (field-native))
@@ -71688,6 +71856,86 @@ groups than for single tests.
         "  expect(tmp.result).toEqual(false);"
         "  let L = contractCode.ledger(tmp.context.callContext.currentQueryContext.state);"
         "  expect(L.counter).toEqual(4n);"
+        "});"
+        ))
+    )
+
+  ; increment and decrement by amounts up to Uint<64>
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      ""
+      "export ledger counter: Counter;"
+      "export ledger numbered: NumberedSet<Uint<8>>;"
+      ""
+      "constructor(start: Uint<64>) {"
+      "  counter.increment(disclose(start));"
+      "}"
+      ""
+      "export circuit increment(amount: Uint<64>): [] {"
+      "  counter.increment(disclose(amount));"
+      "}"
+      ""
+      "export circuit increment32(amount: Uint<32>): [] {"
+      "  counter.increment(disclose(amount));"
+      "}"
+      ""
+      "export circuit decrement(amount: Uint<64>): [] {"
+      "  counter.decrement(disclose(amount));"
+      "}"
+      ""
+      "export circuit decrement32(amount: Uint<32>): [] {"
+      "  counter.decrement(disclose(amount));"
+      "}"
+      ""
+      "export circuit skip(amount: Uint<64>): [] {"
+      "  numbered.increment(disclose(amount));"
+      "}"
+      ""
+      "export circuit skip32(amount: Uint<32>): [] {"
+      "  numbered.increment(disclose(amount));"
+      "}"
+      ""
+      "export circuit rewind(amount: Uint<64>): [] {"
+      "  numbered.decrement(disclose(amount));"
+      "}"
+      ""
+      "export circuit rewind32(amount: Uint<32>): [] {"
+      "  numbered.decrement(disclose(amount));"
+      "}"
+      )
+    (stage-javascript
+      '(
+        "test('Counter and NumberedSet: increment and decrement by amounts up to Uint<64>', async () => {"
+        "  const MAX = 18446744073709551615n; // 2^64 - 1"
+        "  const MAX32 = 4294967295n; // 2^32 - 1"
+        "  const ledgerOf = (ctx: any) => contractCode.ledger(ctx.callContext.currentQueryContext.state);"
+        "  let [C, ctx] = await startContract(contractCode, {}, 0, 65536n);"
+        "  expect(ledgerOf(ctx).counter).toEqual(65536n);"
+        "  ctx = (await C.circuits.increment(ctx, MAX - 65536n - MAX32)).context;"
+        "  ctx = (await C.circuits.increment32(ctx, MAX32)).context;"
+        "  expect(ledgerOf(ctx).counter).toEqual(MAX);"
+        "  await expect(C.circuits.increment(ctx, 1n)).rejects.toThrow(/arithmetic overflow/);"
+        "  await expect(C.circuits.increment32(ctx, 1n)).rejects.toThrow(/arithmetic overflow/);"
+        "  ctx = (await C.circuits.decrement32(ctx, MAX32)).context;"
+        "  expect(ledgerOf(ctx).counter).toEqual(18446744069414584320n);"
+        "  ctx = (await C.circuits.decrement(ctx, 18446744069414584320n)).context;"
+        "  expect(ledgerOf(ctx).counter).toEqual(0n);"
+        "  await expect(C.circuits.decrement(ctx, 1n)).rejects.toThrow(/arithmetic overflow/);"
+        "  await expect(C.circuits.decrement32(ctx, 1n)).rejects.toThrow(/arithmetic overflow/);"
+        ""
+        "  ctx = (await C.circuits.skip32(ctx, MAX32)).context;"
+        "  expect(ledgerOf(ctx).numbered.read()).toEqual(MAX32);"
+        "  ctx = (await C.circuits.skip(ctx, 18446744069414584320n)).context;"
+        "  expect(ledgerOf(ctx).numbered.read()).toEqual(MAX);"
+        "  await expect(C.circuits.skip(ctx, 1n)).rejects.toThrow(/arithmetic overflow/);"
+        "  await expect(C.circuits.skip32(ctx, 1n)).rejects.toThrow(/arithmetic overflow/);"
+        "  ctx = (await C.circuits.rewind32(ctx, MAX32)).context;"
+        "  expect(ledgerOf(ctx).numbered.read()).toEqual(18446744069414584320n);"
+        "  ctx = (await C.circuits.rewind(ctx, 18446744069414584320n)).context;"
+        "  expect(ledgerOf(ctx).numbered.read()).toEqual(0n);"
+        "  await expect(C.circuits.rewind(ctx, 1n)).rejects.toThrow(/arithmetic overflow/);"
+        "  await expect(C.circuits.rewind32(ctx, 1n)).rejects.toThrow(/arithmetic overflow/);"
         "});"
         ))
     )
