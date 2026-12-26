@@ -902,7 +902,7 @@
                                 (add-path-point src^
                                   (if sugar?
                                       (format "the right-hand side of ~a" sugar?)
-                                      (format "the ~@[~:r ~]argument to ~a" (and i? (fx+ i? 1)) ledger-op))
+                                      (format "the ~@[~:r ~]argument to ~a" (and i? (fx+ i? 1)) (ledger-op-base-name ledger-op)))
                                   discloses?
                                   abs))])
                 (unless (null? witness*)

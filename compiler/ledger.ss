@@ -335,10 +335,36 @@
                        (id<? #'op-name1 #'op-name2)]
                       [else (syntax-error c2 "unhandled case")])]
                    [else (syntax-error c1 "unhandled case")]))
+               ;; document only the last definition of an operation (see ledger-op-base-name)
+               (define (documented clause*)
+                 (define (op-name clause)
+                   (syntax-case clause (when function)
+                     [(when (expr ...) (function class op-name . stuff)) (datum op-name)]
+                     [else (syntax-error clause "unhandled case")]))
+                 (define (later-definition? clause)
+                   (not (eq? (ledger-op-base-name (op-name clause)) (op-name clause))))
+                 (let f ([clause* clause*])
+                   (if (null? clause*)
+                       '()
+                       (let* ([clause (car clause*)]
+                              [clause* (cdr clause*)]
+                              [base (ledger-op-base-name (op-name clause))])
+                         (if (exists
+                               (lambda (clause)
+                                 (and (later-definition? clause)
+                                      (eq? (ledger-op-base-name (op-name clause)) base)))
+                               clause*)
+                             (f clause*)
+                             (cons
+                               (syntax-case clause (when function)
+                                 [(when (expr ...) (function class op-name . stuff))
+                                  #`(when (expr ...)
+                                      (function class #,(datum->syntax #'op-name base) . stuff))])
+                               (f clause*)))))))
                (define (entries adt ledger-type*)
                  (if adt
                      (let-values ([(adt-name adt-formal* doc-string clause*) (apply values adt)])
-                       (let* ([clause* (sort clause<? (expand-when clause*))]
+                       (let* ([clause* (sort clause<? (documented (expand-when clause*)))]
                               [read-op* (if kernel? '() (read-ops clause*))]
                               [read-getter? (and (memq 'read read-op*) (not (has-js-only? clause*)))])
                          (map (lambda (clause)

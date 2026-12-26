@@ -26,7 +26,7 @@
           assertf
           format-condition
           maplr maplr2 compose shell sha256-bytevector sha256-file string-prefix? rm-rf mkdir-p
-          to-camel-case
+          to-camel-case ledger-op-base-name
           source-error-condition?
           make-halt-condition halt-condition?
           pending-conditions
@@ -490,6 +490,16 @@
       (unless (or (equal? path "") (file-directory? path))
         (mkdir-p (path-parent path))
         (mkdir path))))
+
+  ; A ledger ADT can define an operation more than once: first as <name>, then as <name>/<tag>.
+  ; infer-types selects the first definition that accepts the arguments.
+  (define (ledger-op-base-name ledger-op)
+    (let* ([str (symbol->string ledger-op)] [n (string-length str)])
+      (let f ([i 0])
+        (cond
+          [(fx= i n) ledger-op]
+          [(char=? (string-ref str i) #\/) (string->symbol (substring str 0 i))]
+          [else (f (fx+ i 1))]))))
 
   (define (to-camel-case x initial-capital?)
     (with-output-to-string
