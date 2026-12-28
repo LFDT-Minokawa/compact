@@ -744,6 +744,12 @@ that satisfy the corresponding contract type definition.  A contract
 value (i.e., a value with a contract type) might be represented by the
 address of a deployed contract.
 
+There is currently no way to get the `ContractAddress` of a contract value
+within Compact: a cast to `ContractAddress` and field accesses such as
+`.bytes` or `.address` are all static errors.  If a circuit needs the address
+as well, for example to send tokens to that contract, store the
+`ContractAddress` separately, alongside the contract value.
+
 No mechanism is provided within the Compact language to *create*
 values with contract types.  Instead, the surrounding context (that
 is, the application code) introduces a contract value into the Compact
