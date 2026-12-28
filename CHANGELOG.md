@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before proof construction.  The runtime's `ecNeg` for a `JubjubPoint` now
   rejects invalid points in the same way.
 
+- The Compact runtime (both `compact-runtime-v1` and `compact-runtime-v2`) now
+  require `@noble/curves` 2.5.0 or later, which includes a number of minor
+  fixes.
+
 ## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
 ### Fixed

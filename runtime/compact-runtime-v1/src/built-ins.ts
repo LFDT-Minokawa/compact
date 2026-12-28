@@ -238,7 +238,8 @@ export function jubjubPointY(pt: JubjubPoint): bigint {
  * Jubjub prime-order subgroup.
  */
 export function constructJubjubPoint(x: bigint, y: bigint): JubjubPoint {
-  // `fromAffine` allows coordinates up to 2^256 without reducing them, and we return x and y as given.
+  // Before version 2.5.0, `fromAffine` allowed coordinates up to 2^256 without
+  // reducing them, and we return x and y as given.
   if (x < 0n || x >= FIELD_MODULUS || y < 0n || y >= FIELD_MODULUS) {
     throw new CompactError('coordinates are not in the range of a Field');
   }
