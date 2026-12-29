@@ -86,7 +86,10 @@ export default defineRuntimeTest<typeof Contract>(
         const direct = await crossContractCall({
             context: makeContext('readPeer'),
             interfaceName: 'Reader',
-            declaration: generated.declaredInterfaces['Reader'],
+            declaration: {
+                readValue: { argumentTypes: [], resultType: { tag: 'Field' } },
+                readPeer: { argumentTypes: [], resultType: { tag: 'Field' } },
+            },
             calleeCircuitId: 'readValue',
             calleeAddress: peer.toUpperCase(),
             partialProofData: {

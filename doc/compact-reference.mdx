@@ -3197,6 +3197,14 @@ type is reported as such.
 The check covers every circuit the contract type declares, not only the one being
 called, so a module with one non-conforming circuit cannot be called through that
 contract type at all.
+The contract type a call is checked against is the static type of the contract
+value the call is made on.
+A program can contain more than one contract type with the same name, such as
+one declared in each of two modules, and which of them a call is checked against
+never depends on the name.
+When the check fails, the error gives the caller's and the callee's addresses,
+the name of the contract type and where the program wrote it, and the declared
+signature of the circuit at fault beside the one the module provides.
 Key agreement follows, checking the called circuit's verifier key and every other
 circuit the two sides have in common.
 
@@ -3761,8 +3769,6 @@ that allow TypeScript DApps to interact with the contract:
 - A class `Contract<PS = any, W extends Witnesses<PS> = Witnesses<PS>>`, which
   provides access to implementations of all circuits exported from the contract's
   top level as well as a mechanism for creating initial public and private state.
-- A `declaredInterfaces` table giving, for each contract type the contract calls
-  through, the circuit signatures that type declares.
 - A `circuitSignatures` table giving the signatures of the contract's own
   circuits.
 - A `Ledger` type and corresponding `ledger` object

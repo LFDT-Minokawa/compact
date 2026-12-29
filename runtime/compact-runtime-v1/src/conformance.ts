@@ -340,7 +340,7 @@ export function signatureTypesEqual(a: SignatureType, b: SignatureType): boolean
  * Only the implementation is screened for readability; the declaration comes from the caller's own
  * module, which is version-locked to this runtime.
  *
- * @param declaration The caller's `declaredInterfaces[T]` for the contract type being called through.
+ * @param declaration The circuits of the contract type being called through.
  * @param implementation The resolved module's `circuitSignatures`.
  */
 export function checkConformance(declaration: InterfaceDescriptor, implementation: CircuitSignatures): ConformanceResult {

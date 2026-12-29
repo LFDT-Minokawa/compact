@@ -25,8 +25,13 @@ import {
 } from './circuit-context.js';
 import { assertDefined } from './error.js';
 import { checkConformance } from './conformance.js';
-import { InterfaceDescriptor } from './interface-descriptor.js';
-import { ModuleResolutionContext, ModuleResolutionError, ModuleResolutionFailure } from './module-resolution.js';
+import { CircuitSignatures, InterfaceDescriptor } from './interface-descriptor.js';
+import {
+  ConformanceEvidence,
+  ModuleResolutionContext,
+  ModuleResolutionError,
+  ModuleResolutionFailure,
+} from './module-resolution.js';
 import { ContractModuleProvider, ModuleThunk } from './providers.js';
 import { Module } from './module.js';
 import { VerifierKeyHash, isVerifierKeyHash, verifierKeyHashOf } from './verifier-key-hash.js';
@@ -124,6 +129,16 @@ const checkImplementation = (
   }
 };
 
+// Own properties only: `constructor` is a legal circuit name.
+const conformanceEvidence = (
+  declaration: InterfaceDescriptor,
+  implementation: CircuitSignatures,
+  circuitId: CircuitId,
+): ConformanceEvidence =>
+  Object.hasOwn(implementation, circuitId)
+    ? { declared: declaration[circuitId], implemented: implementation[circuitId] }
+    : { declared: declaration[circuitId], provided: Object.keys(implementation) };
+
 /**
  * Checks the resolved module against the contract type the caller declared.
  *
@@ -144,6 +159,7 @@ const checkModuleConformance = (
         circuitId: conformance.circuitId,
         check: conformance.check,
         argumentIndex: conformance.argumentIndex,
+        ...conformanceEvidence(declaration, calleeModule.circuitSignatures, conformance.circuitId),
       });
       break;
     case 'Unreadable':
@@ -565,7 +581,9 @@ export type CrossContractCallOptions = {
   readonly context: CircuitContext;
   /** The caller's local name for the contract type, used in diagnostics. */
   readonly interfaceName: string;
-  /** The caller's `declaredInterfaces[interfaceName]`. */
+  /** Where the caller's source wrote the contract type, used in diagnostics. */
+  readonly interfaceLocation?: string;
+  /** The circuits of the contract type this call was type-checked against. */
   readonly declaration: InterfaceDescriptor;
   /** String identifier of the circuit being called.*/
   readonly calleeCircuitId: CircuitId;
@@ -585,6 +603,7 @@ export type CrossContractCallOptions = {
 export const crossContractCall = async ({
   context: circuitContext,
   interfaceName,
+  interfaceLocation,
   declaration,
   calleeCircuitId,
   calleeAddress: suppliedCalleeAddress,
@@ -604,6 +623,7 @@ export const crossContractCall = async ({
     calleeAddress,
     calleeCircuitId,
     interfaceName,
+    interfaceLocation,
     callerAddress: circuitContext.callContext.contractAddress,
   };
   const moduleProvider = circuitContext.moduleProvider;

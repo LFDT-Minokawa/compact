@@ -36,7 +36,7 @@ const COIN_PUBLIC_KEY = '0'.repeat(64);
 const PARENT_BLOCK_HASH = '0'.repeat(64);
 const CIRCUIT_ID = 'add';
 
-/** A contract type declaring one circuit, as the caller's `declaredInterfaces` would hold. */
+/** A contract type declaring one circuit, as the caller's call site would pass it. */
 const DECLARATION: InterfaceDescriptor = {
   [CIRCUIT_ID]: { argumentTypes: [{ tag: 'Field' }], resultType: { tag: 'Field' } },
 };
@@ -313,7 +313,13 @@ describe('crossContractCall failure classification', () => {
       moduleProvider: providerFor(nonconformant),
     });
 
-    expect(failure.kind).toEqual('NonconformantImplementation');
+    expect(failure).toEqual({
+      kind: 'NonconformantImplementation',
+      circuitId: CIRCUIT_ID,
+      check: 'Existence',
+      declared: DECLARATION[CIRCUIT_ID],
+      provided: [],
+    });
     expect(context.queryContexts[calleeAddress]).toBeUndefined();
     expect(context.gasCosts[calleeAddress]).toBeUndefined();
     expect(context.contractStates?.[calleeAddress]).toBeUndefined();

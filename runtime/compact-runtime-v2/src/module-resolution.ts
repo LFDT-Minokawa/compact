@@ -17,7 +17,9 @@ import * as ocrt from '@midnightntwrk/onchain-runtime-v5';
 import { CircuitId } from './circuit-context.js';
 import { ConformanceViolation, UnreadableSignature } from './conformance.js';
 import { CompactError } from './error.js';
+import { InterfaceCircuitDeclaration } from './interface-descriptor.js';
 import { Module } from './module.js';
+import { formatSignature } from './signature-format.js';
 import { VerifierKeyHash } from './verifier-key-hash.js';
 
 /**
@@ -39,7 +41,7 @@ export type ModuleResolutionFailure =
   | { readonly kind: 'ProviderThrew'; readonly cause: unknown }
   /** The resolved module does not implement the caller's contract type.
    *  `check` names the rule that failed. */
-  | ({ readonly kind: 'NonconformantImplementation' } & ConformanceViolation)
+  | ({ readonly kind: 'NonconformantImplementation' } & ConformanceViolation & ConformanceEvidence)
   /** The module's signatures use a type constructor this runtime doesn't know, so it can't be
    *  compared. See {@link UnreadableSignature}. */
   | ({ readonly kind: 'UnreadableModule' } & UnreadableSignature)
@@ -65,6 +67,13 @@ export type ModuleResolutionFailure =
    *  dynamic resolution has a `Contract` and none of the tables. */
   | { readonly kind: 'IncompleteModule'; readonly missing: readonly (keyof Module)[] };
 
+export type ConformanceEvidence = {
+  readonly declared?: InterfaceCircuitDeclaration;
+  readonly implemented?: InterfaceCircuitDeclaration;
+  /** Set in place of `implemented` when the module has no such circuit: the circuits it does have. */
+  readonly provided?: readonly CircuitId[];
+};
+
 /** Which call failed, and through which contract type. */
 export type ModuleResolutionContext = {
   readonly calleeAddress: ocrt.ContractAddress;
@@ -72,19 +81,24 @@ export type ModuleResolutionContext = {
   /** The caller's local name for the contract type. Nothing on the callee's side is matched against
    *  it, since it has no name to offer. */
   readonly interfaceName: string;
+  /** Where the caller's source wrote that contract type. Two can share a name; this tells them apart. */
+  readonly interfaceLocation?: string;
   readonly callerAddress: ocrt.ContractAddress;
 };
+
+// Messages count arguments from one; `argumentIndex` counts from zero.
+const argumentNumber = (argumentIndex: number): number => argumentIndex + 1;
 
 const describeConformance = (failure: ConformanceViolation): string => {
   switch (failure.check) {
     case 'Existence':
-      return `it does not implement circuit '${failure.circuitId}'`;
+      return `circuit '${failure.circuitId}' is missing`;
     case 'Provability':
       return `circuit '${failure.circuitId}' is not among the module's provable circuits, so it has no proof to match the call`;
     case 'Arity':
       return `circuit '${failure.circuitId}' takes a different number of arguments`;
     case 'ArgumentType':
-      return `circuit '${failure.circuitId}' argument ${failure.argumentIndex} has a different type`;
+      return `argument ${argumentNumber(failure.argumentIndex ?? 0)} of circuit '${failure.circuitId}' has a different type`;
     case 'ResultType':
       return `circuit '${failure.circuitId}' returns a different type`;
     default: {
@@ -94,47 +108,115 @@ const describeConformance = (failure: ConformanceViolation): string => {
   }
 };
 
-const describeFailure = (failure: ModuleResolutionFailure): string => {
+const table = (rows: readonly (readonly [string, string])[]): string => {
+  const width = Math.max(...rows.map(([label]) => label.length)) + 1;
+  return rows.map(([label, value]) => `  ${`${label}:`.padEnd(width)}  ${value}`).join('\n');
+};
+
+const MAX_LISTED_CIRCUITS = 8;
+
+const listCircuits = (circuitIds: readonly CircuitId[]): string =>
+  circuitIds.length <= MAX_LISTED_CIRCUITS
+    ? circuitIds.join(', ')
+    : `${circuitIds.slice(0, MAX_LISTED_CIRCUITS).join(', ')} and ${circuitIds.length - MAX_LISTED_CIRCUITS} more`;
+
+const describeSignatures = (failure: ConformanceViolation & ConformanceEvidence): string | undefined => {
+  if (failure.declared === undefined) {
+    return undefined;
+  }
+  const { circuitId, declared, implemented } = failure;
+  if (implemented === undefined) {
+    const provided = failure.provided ?? [];
+    return table([
+      ['declared', formatSignature(circuitId, declared)],
+      [
+        'implemented',
+        `no circuit named '${circuitId}' ` +
+          (provided.length === 0 ? '(the module provides no circuits)' : `(the module provides: ${listCircuits(provided)})`),
+      ],
+    ]);
+  }
+  const suffix = failure.check === 'Provability' ? ' (not provable)' : '';
+  const byName: readonly [string, string] = [formatSignature(circuitId, declared), formatSignature(circuitId, implemented)];
+  // If the two read alike by name, the difference is inside a named type, so print both in full.
+  const [declaredText, implementedText] =
+    byName[0] === byName[1] && failure.check !== 'Provability'
+      ? [formatSignature(circuitId, declared, true), formatSignature(circuitId, implemented, true)]
+      : byName;
+  return table([
+    ['declared', declaredText],
+    ['implemented', implementedText + suffix],
+  ]);
+};
+
+const describeFailure = (context: ModuleResolutionContext, failure: ModuleResolutionFailure): string => {
   switch (failure.kind) {
     case 'ModuleProviderAbsent':
-      return 'the circuit context carries no module provider';
+      return 'The circuit context carries no module provider.';
     case 'OperationAbsent':
-      return 'the deployed contract has no operation for this circuit, or its operation carries no verifier key';
+      return (
+        "The contract deployed at the callee's address has no operation for this circuit, or its " +
+        'operation carries no verifier key.'
+      );
     case 'UnsupportedImplementation':
-      return 'the module provider has no binding for this address';
+      return "The module provider has no binding for the callee's address.";
     case 'ProviderThrew':
-      return 'the module provider threw, or returned something that is neither a thunk nor undefined';
-    case 'NonconformantImplementation':
-      return `the resolved module does not implement the contract type: ${describeConformance(failure)}`;
+      return 'The module provider threw, or returned something that is neither a thunk nor undefined.';
+    case 'NonconformantImplementation': {
+      const signatures = describeSignatures(failure);
+      return (
+        `The module resolved for the callee does not implement contract type ${context.interfaceName}:\n` +
+        `${describeConformance(failure)}.` +
+        (signatures === undefined ? '' : `\n\n${signatures}`)
+      );
+    }
     case 'UnreadableModule':
       return (
-        `it uses a type constructor this runtime does not know, '${failure.unreadableTag}', in ` +
+        `The module resolved for the callee uses a type constructor this runtime does not know, ` +
+        `'${failure.unreadableTag}', in ` +
         (failure.argumentIndex === undefined
           ? `the result type of circuit '${failure.circuitId}'`
-          : `argument ${failure.argumentIndex} of circuit '${failure.circuitId}'`) +
-        '; the module was probably built by a newer compiler'
+          : `argument ${argumentNumber(failure.argumentIndex)} of circuit '${failure.circuitId}'`) +
+        '.\nThe module was probably built by a newer compiler.'
       );
     case 'MalformedVerifierKeyHash':
       return (
-        `the module records '${failure.recorded}' as the verifier key fingerprint for circuit ` +
-        `'${failure.circuitId}', which is not 64 lowercase hex digits`
+        `The module resolved for the callee records '${failure.recorded}' as the verifier key ` +
+        `fingerprint for circuit '${failure.circuitId}', which is not 64 lowercase hex digits.`
       );
     case 'ImplementationMismatch':
-      return failure.expected === undefined
-        ? `the resolved module carries no verifier key fingerprint for circuit '${failure.circuitId}', ` +
-            `but the deployed contract's is '${failure.actual}'`
-        : `the verifier key for circuit '${failure.circuitId}' is '${failure.expected}' in the resolved ` +
-            `module but '${failure.actual}' on chain`;
+      return (
+        `The module resolved for the callee is not the code deployed at the callee's address:\n` +
+        `the verifier key fingerprints for circuit '${failure.circuitId}' differ.\n\n` +
+        table([
+          ['module', failure.expected ?? 'no verifier key fingerprint for this circuit'],
+          ['on chain', failure.actual],
+        ])
+      );
     case 'ModuleLoadRejected':
-      return 'loading the resolved module rejected';
+      return 'Loading the module resolved for the callee rejected.';
     case 'IncompleteModule':
-      return `the resolved module does not export ${failure.missing.join(', ')}; it was built before dynamic resolution`;
+      return (
+        `The module resolved for the callee does not export ${failure.missing.join(', ')}.\n` +
+        'It was built before dynamic resolution.'
+      );
     default: {
       const exhaustive: never = failure;
       throw new CompactError(`unhandled resolution failure ${JSON.stringify(exhaustive)}`);
     }
   }
 };
+
+const describeCall = (context: ModuleResolutionContext): string =>
+  `Cross-contract call to circuit '${context.calleeCircuitId}' could not be bound to an implementation.\n\n` +
+  table([
+    ['caller', context.callerAddress],
+    ['callee', context.calleeAddress],
+    [
+      'contract type',
+      context.interfaceLocation === undefined ? context.interfaceName : `${context.interfaceName} (${context.interfaceLocation})`,
+    ],
+  ]);
 
 /** A cross-contract call that could not be bound to an implementation. Switch on `failure.kind`. */
 export class ModuleResolutionError extends CompactError {
@@ -144,11 +226,7 @@ export class ModuleResolutionError extends CompactError {
     readonly context: ModuleResolutionContext,
     readonly failure: ModuleResolutionFailure,
   ) {
-    super(
-      `Cross-contract call from '${context.callerAddress}' to '${context.calleeCircuitId}' at ` +
-        `'${context.calleeAddress}' through contract type '${context.interfaceName}' could not be bound ` +
-        `to an implementation: ${describeFailure(failure)}.`,
-    );
+    super(`${describeCall(context)}\n\n${describeFailure(context, failure)}`);
     this.name = 'ModuleResolutionError';
   }
 
