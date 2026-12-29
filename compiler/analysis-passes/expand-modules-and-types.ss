@@ -131,7 +131,8 @@
              [(curve-secp256k1) 21]
              [(curve-secp256r1) 22])]
           [(taccumulator ,src) 23]
-          [else (internal-errorf 'type-hash "unrecognized type ~s" type)]))
+          [(tundeclared) (internal-errorf 'type-hash "unexpected type ~s" type)]
+          [,tvar-name (internal-errorf 'type-hash "unexpected type ~s" type)]))
       (define (targ-info-hash info*)
         (combine
           (map (lambda (info)

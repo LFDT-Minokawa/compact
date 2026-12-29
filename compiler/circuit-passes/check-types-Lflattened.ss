@@ -82,15 +82,14 @@
         [(tpoint ,ctype) (format-point-type ctype)]
         [(taccumulator) "Accumulator"]
         [(topaque ,opaque-type) (format "Opaque<~s>" opaque-type)]
-        [(tcontract ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+        [(tcontract ,contract-name ,tcc* ...)
          (format "contract ~a<~{~a~^, ~}>" contract-name
-           (map (lambda (elt-name pure-dcl type* type)
-                  (if pure-dcl
-                      (format "pure ~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))
-                      (format "~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))))
-                elt-name* pure-dcl* type** type*))]
+           (map (lambda (tcc)
+                  (strict-nanopass-case (Lflattened Type-Contract-Circuit) tcc
+                    [(,elt-name ,pure-dcl (,type* ...) ,type)
+                     (format "~:[~;pure ~]~a(~{~a~^, ~}): ~a" pure-dcl elt-name
+                             (map format-type type*) (format-type type))]))
+                tcc*))]
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...))
          (format "~s~@[<~{~a~^, ~}>~]" adt-name (and (not (null? adt-arg*)) (map format-adt-arg adt-arg*)))]
         [else (internal-errorf 'format-primitive-type "unexpected primitive type ~s" primitive-type)]))
@@ -183,22 +182,22 @@
          (T primitive-type2
             [(topaque ,opaque-type2)
              (string=? opaque-type1 opaque-type2)])]
-        [(tcontract ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+        [(tcontract ,contract-name1 ,tcc1* ...)
          (T primitive-type2
-            [(tcontract ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
-             (define (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*)
-               (andmap (lambda (elt-name2 pure-dcl2 type2* type2)
-                         (ormap (lambda (elt-name1 pure-dcl1 type1* type1)
-                                  (and (eq? elt-name1 elt-name2)
-                                       (eq? pure-dcl1 pure-dcl2)
-                                       (fx= (length type1*) (length type2*))
-                                       (andmap subtype? type1* type2*)
-                                       (subtype? type1 type2)))
-                                elt-name1* pure-dcl1* type1** type1*))
-                       elt-name2* pure-dcl2* type2** type2*))
+            [(tcontract ,contract-name2 ,tcc2* ...)
+             (define (subcircuit? tcc1 tcc2)
+               (strict-nanopass-case (Lflattened Type-Contract-Circuit) tcc1
+                 [(,elt-name1 ,pure-dcl1 (,type1* ...) ,type1)
+                  (strict-nanopass-case (Lflattened Type-Contract-Circuit) tcc2
+                    [(,elt-name2 ,pure-dcl2 (,type2* ...) ,type2)
+                     (and (eq? elt-name1 elt-name2)
+                          (eq? pure-dcl1 pure-dcl2)
+                          (fx= (length type1*) (length type2*))
+                          (andmap subtype? type1* type2*)
+                          (subtype? type1 type2))])]))
              (and (eq? contract-name1 contract-name2)
-                  (fx= (length elt-name1*) (length elt-name2*))
-                  (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                  (fx= (length tcc1*) (length tcc2*))
+                  (andmap (lambda (tcc2) (ormap (lambda (tcc1) (subcircuit? tcc1 tcc2)) tcc1*)) tcc2*))])]
         ; this should never presently happen, since no Triv has type public-adt
         [(tadt ,src1 ,adt-name1 ([,adt-formal1* ,adt-arg1*] ...) ,vm-expr1 (,adt-op1* ...))
          (T primitive-type2
@@ -330,41 +329,41 @@
          [else (source-errorf src "invalid context for reference to ~s (defined at ~a)"
                               function-name
                               (format-source-object (id-src function-name)))]))]
-    [(= ,test (,var-name* ...) (contract-call ,src ,elt-name ((,[* recv-type*] ...) ,primitive-type) ,[* type*] ...))
+    [(= ,test (,var-name* ...) (contract-call ,src ,elt-name ((,[* recv-type*] ...) ,contract-type) ,[* type*] ...))
      (verify-test src test)
      (let ([actual-type* type*])
-       (nanopass-case (Lflattened Primitive-Type) primitive-type
-         [(tcontract ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-          (let loop ([elt-name* elt-name*] [type** type**] [type* type*])
-            (if (null? elt-name*)
-                (source-errorf src "contract ~s has no circuit declaration named ~s"
-                               contract-name
-                               elt-name)
-                (if (eq? (car elt-name*) elt-name)
-                    (let ([declared-type* (apply append (map type->primitive-types (car type**)))]
-                          [return-type* (type->primitive-types (car type*))])
-                      (let ([ndeclared (length declared-type*)] [nactual (length actual-type*)])
-                        (unless (fx= nactual ndeclared)
-                          (source-errorf src "~s.~s requires ~s argument~:*~p but received ~s"
-                                         contract-name elt-name ndeclared nactual)))
-                      (for-each
-                        (lambda (declared-type actual-type i)
-                          (unless (sub-primitive-type? actual-type declared-type)
-                            (source-errorf src "expected ~:r argument of ~s.~s to have type ~a but received ~a"
-                                           (fx1+ i)
-                                           contract-name
-                                           elt-name
-                                           (format-primitive-type declared-type)
-                                           (format-primitive-type actual-type))))
-                        declared-type* actual-type* (enumerate declared-type*))
-                      (for-each
-                        (lambda (var-name type)
-                          (set-idtype! var-name (Idtype-Base type)))
-                        var-name*
-                        return-type*))
-                    (loop (cdr elt-name*) (cdr type**) (cdr type*)))))]
-         [else (source-errorf src "expected primitive type tcontract for contract call, received ~a"
-                              (format-primitive-type primitive-type))]))]
+       (strict-nanopass-case (Lflattened Contract-Type) contract-type
+         [(tcontract ,contract-name ,tcc* ...)
+          (unless (ormap (lambda (tcc)
+                           (strict-nanopass-case (Lflattened Type-Contract-Circuit) tcc
+                             [(,elt-name^ ,pure-dcl (,type* ...) ,type)
+                              (and (eq? elt-name^ elt-name)
+                                   (let ([declared-type* (apply append (map type->primitive-types type*))]
+                                         [return-type* (type->primitive-types type)])
+                                     (let ([ndeclared (length declared-type*)] [nactual (length actual-type*)])
+                                       (unless (fx= nactual ndeclared)
+                                         (source-errorf src "~s.~s requires ~s argument~:*~p but received ~s"
+                                                        contract-name elt-name ndeclared nactual)))
+                                     (for-each
+                                       (lambda (declared-type actual-type i)
+                                         (unless (sub-primitive-type? actual-type declared-type)
+                                           (source-errorf src "expected ~:r argument of ~s.~s to have type ~a but received ~a"
+                                                          (fx1+ i)
+                                                          contract-name
+                                                          elt-name
+                                                          (format-primitive-type declared-type)
+                                                          (format-primitive-type actual-type))))
+                                       declared-type* actual-type* (enumerate declared-type*))
+                                     (for-each
+                                       (lambda (var-name type)
+                                         (set-idtype! var-name (Idtype-Base type)))
+                                       var-name*
+                                       return-type*)
+                                     #t))]))
+                         tcc*)
+            (source-errorf src "contract ~s has no circuit declaration named ~s"
+                           contract-name
+                           elt-name))]))]
     [(= ,test (,var-name* ...) (default ,opaque-type))
      (with-output-language (Lflattened Primitive-Type)
        (define-syntax make-zkir-type

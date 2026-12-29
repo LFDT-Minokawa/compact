@@ -1170,8 +1170,8 @@
       (deserialize src version len type triv) => (deserialize len type triv)
       (emit src event-version event-tag len triv vm-code) =>
         (emit event-version event-tag len triv)
-      (contract-call src elt-name (triv type) triv* ...) =>
-        (contract-call elt-name 4 (triv 0 type) #f triv* ...)
+      (contract-call src elt-name (triv contract-type) triv* ...) =>
+        (contract-call elt-name 4 (triv 0 contract-type) #f triv* ...)
       (field->bytes src len ftype triv)       => (field->bytes len ftype triv)
       (bytes->field src ftype len triv)       => (bytes->field ftype len triv)
       (cast-to-field src ftype type triv)     => (cast-to-field ftype type #f triv)
@@ -1205,8 +1205,7 @@
       (topaque src opaque-type)              => (topaque opaque-type)
       (tvector src len type)                 => (tvector len type)
       (ttuple src type* ...)                 => (ttuple type* ...)
-      (tcontract src contract-name (elt-name* pure-dcl* (type** ...) type*) ...) =>
-        (tcontract contract-name #f (elt-name* pure-dcl* (type** ...) #f type*) ...)
+      contract-type
       (tstruct src struct-name (elt-name* type*) ...) =>
         (tstruct struct-name #f (elt-name* type*) ...)
       (tadt src adt-name ([adt-formal* adt-arg*] ...) vm-expr (adt-op* ...)) =>
@@ -1220,6 +1219,10 @@
       (curve-jubjub)
       (curve-secp256k1)
       (curve-secp256r1))
+    (Contract-Type (contract-type)
+      (tcontract src contract-name tcc* ...) => (tcontract contract-name #f tcc* ...))
+    (Type-Contract-Circuit (tcc)
+      (elt-name pure-dcl (type* ...) type) => (elt-name pure-dcl (type* ...) #f type))
     )
 
   (define-language/pretty Lflattened (extends Lcircuit)
@@ -1285,7 +1288,7 @@
          (serialize src (maybe version) len type triv)
          (deserialize src version len type triv)
          (emit src event-version event-tag len triv vm-code)
-         (contract-call src elt-name (triv type) triv* ...)
+         (contract-call src elt-name (triv contract-type) triv* ...)
          (field->bytes src len ftype triv)
          (bytes->field src ftype len triv)
          (downcast-unsigned src nat2 nat1 triv)
@@ -1322,8 +1325,8 @@
          ;; Receiver of a cross-contract call has Bytes<32> shape: its alignment is
          ;; (abytes 32) and it occupies multiple primitive-types (e.g. two `tfield`s).
          ;; So the receiver-triv slot is a list, not a single triv.
-         (contract-call src elt-name ((recv* ...) primitive-type) triv* ...) =>
-           (contract-call elt-name 4 ((recv* 0 ...) primitive-type) #f triv* ...)))
+         (contract-call src elt-name ((recv* ...) contract-type) triv* ...) =>
+           (contract-call elt-name 4 ((recv* 0 ...) contract-type) #f triv* ...)))
     (Triv (triv test recv)
       (- (quote datum))
       (+ nat))
@@ -1350,7 +1353,7 @@
          (tvector src len type)
          (ttuple src type* ...)
          (tstruct src struct-name (elt-name* type*) ...)
-         (tcontract src contract-name (elt-name* pure-dcl* (type** ...) type*) ...))
+         contract-type)
       (+ (ty (alignment* ...) (primitive-type* ...))))
     (Primitive-Type (primitive-type)
       (+ (tfield ftype)
@@ -1358,10 +1361,12 @@
          (tpoint ctype)
          (taccumulator)
          (topaque opaque-type)
-         (tcontract contract-name (elt-name* pure-dcl* (type** ...) type*) ...) =>
-           (tcontract contract-name #f (elt-name* pure-dcl* (type** ...) #f type*) ...)
+         contract-type
          (tadt src adt-name ([adt-formal* adt-arg*] ...) vm-expr (adt-op* ...)) =>
-           (adt-name #f adt-arg* ...))))
+           (adt-name #f adt-arg* ...)))
+    (Contract-Type (contract-type)
+      (- (tcontract src contract-name tcc* ...))
+      (+ (tcontract contract-name tcc* ...)   => (tcontract contract-name #f tcc* ...))))
 
   (define-language/pretty Lzkir (entry Program)
     (terminals

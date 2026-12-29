@@ -60,36 +60,34 @@
         [else (void)]))
     ;; Create a transientCommit native committing to
     ;; (args ++ results) for circuit `elt-name`, push it, return its name.
-    (define (synth-tc-native! src elt-name primitive-type)
-      (nanopass-case (Lflattened Primitive-Type) primitive-type
-        [(tcontract ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-         (let loop ([elt-name* elt-name*] [type** type**] [type* type*])
-           (cond
-             [(null? elt-name*)
-              (internal-errorf 'desugar-contract-calls
-                "contract-call references unknown circuit ~s" elt-name)]
-             [(eq? (car elt-name*) elt-name)
-              (let* ([all-tys (append (car type**) (list (car type*)))]
-                     [aligns (apply append (map type-aligns all-tys))]
-                     [prims  (apply append (map type-prims all-tys))]
-                     [value-vars (map (lambda (_) (make-temp-id src 'v)) prims)]
-                     [nm (make-temp-id src 'transientCommit)])
-                (set! synth-natives
-                  (cons
-                    (with-output-language (Lflattened Native-Declaration)
-                      `(native ,src ,nm
-                         ,(make-native-entry "__compactRuntime.transientCommit"
-                                             'circuit '(#f #f) '(#f #f #f) #f)
-                         ((argument (,value-vars ...) (ty (,aligns ...) (,prims ...)))
-                          (argument (,(make-temp-id src 'rand))
+    (define (synth-tc-native! src elt-name contract-type)
+      (strict-nanopass-case (Lflattened Contract-Type) contract-type
+        [(tcontract ,contract-name ,tcc* ...)
+         (or (ormap
+               (lambda (tcc)
+                 (strict-nanopass-case (Lflattened Type-Contract-Circuit) tcc
+                   [(,elt-name^ ,pure-dcl (,type* ...) ,type)
+                    (and (eq? elt-name^ elt-name)
+                         (let* ([all-tys (append type* (list type))]
+                                [aligns (apply append (map type-aligns all-tys))]
+                                [prims  (apply append (map type-prims all-tys))]
+                                [value-vars (map (lambda (_) (make-temp-id src 'v)) prims)]
+                                [nm (make-temp-id src 'transientCommit)])
+                           (set! synth-natives
+                             (cons
+                               (with-output-language (Lflattened Native-Declaration)
+                                 `(native ,src ,nm
+                                    ,(make-native-entry "__compactRuntime.transientCommit"
+                                                        'circuit '(#f #f) '(#f #f #f) #f)
+                                    ((argument (,value-vars ...) (ty (,aligns ...) (,prims ...)))
+                                     (argument (,(make-temp-id src 'rand))
+                                               (ty ((afield)) ((tfield (field-native))))))
                                     (ty ((afield)) ((tfield (field-native))))))
-                         (ty ((afield)) ((tfield (field-native))))))
-                    synth-natives))
-                nm)]
-             [else (loop (cdr elt-name*) (cdr type**) (cdr type*))]))]
-        [else
-         (internal-errorf 'desugar-contract-calls
-           "contract-call primitive-type is not a tcontract")]))
+                               synth-natives))
+                           nm))]))
+               tcc*)
+             (internal-errorf 'desugar-contract-calls
+               "contract-call references unknown circuit ~s" elt-name))]))
     ;; Extend a return type by [cc-rand : Field]
     (define (extend-ret-type ret-ty)
       (nanopass-case (Lflattened Type) ret-ty
@@ -121,31 +119,33 @@
                 (loop (fx+ i j)
                   (cons (bytevector-uint-ref bytes i (endianness little) j) limb*)))))))
     ;; Rebuild a tcontract with circuit `elt-name`'s return type extended.
-    (define (extend-tcontract elt-name primitive-type)
-      (nanopass-case (Lflattened Primitive-Type) primitive-type
-        [(tcontract ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-         (let ([new-type*
-                (map (lambda (en t) (if (eq? en elt-name) (extend-ret-type t) t))
-                     elt-name* type*)])
-           (with-output-language (Lflattened Primitive-Type)
-             `(tcontract ,contract-name
-                (,elt-name* ,pure-dcl* (,type** ...) ,new-type*) ...)))]
-        [else
-         (internal-errorf 'desugar-contract-calls
-           "contract-call primitive-type is not a tcontract")]))
+    (define (extend-tcontract elt-name contract-type)
+      (strict-nanopass-case (Lflattened Contract-Type) contract-type
+        [(tcontract ,contract-name ,tcc* ...)
+         (with-output-language (Lflattened Contract-Type)
+           `(tcontract ,contract-name
+              ,(map (lambda (tcc)
+                      (strict-nanopass-case (Lflattened Type-Contract-Circuit) tcc
+                        [(,elt-name^ ,pure-dcl (,type* ...) ,type)
+                         (if (eq? elt-name^ elt-name)
+                             (with-output-language (Lflattened Type-Contract-Circuit)
+                               `(,elt-name^ ,pure-dcl (,type* ...) ,(extend-ret-type type)))
+                             tcc)]))
+                    tcc*)
+              ...))]))
 
     (define (rewrite-stmt stmt)
       (nanopass-case (Lflattened Statement) stmt
         [(= ,test (,var-name* ...)
-            (contract-call ,src ,elt-name ((,recv* ...) ,primitive-type) ,triv* ...))
+            (contract-call ,src ,elt-name ((,recv* ...) ,contract-type) ,triv* ...))
          (unless kernel-claim-adt-op
            (internal-errorf 'desugar-contract-calls
              "no kernel-declaration with a claimContractCall ADT-op"))
-         (let ([tc-name (synth-tc-native! src elt-name primitive-type)]
+         (let ([tc-name (synth-tc-native! src elt-name contract-type)]
                [cc-rand (make-temp-id src 'cc-rand)]
                [ep-limb* (bytes->limbs (entry-point-hash elt-name))]
                [comm    (make-temp-id src 'comm)]
-               [tc^     (extend-tcontract elt-name primitive-type)])
+               [tc^     (extend-tcontract elt-name contract-type)])
            (with-output-language (Lflattened Statement)
              (list
                `(= ,test (,var-name* ... ,cc-rand)

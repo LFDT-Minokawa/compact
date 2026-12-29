@@ -120,8 +120,7 @@
              (format "~a" type-name)
              (format-type type))]
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
-         (format-public-adt adt-name adt-arg*)]
-        [else (internal-errorf 'format-type "unrecognized type ~a" type)]))
+         (format-public-adt adt-name adt-arg*)]))
     (define (format-compact-type type)
       (nanopass-case (Ltypes Type) type
         [(tvector ,src ,len ,type) (format "Vector<~d, ~a>" len (format-compact-type type))]
