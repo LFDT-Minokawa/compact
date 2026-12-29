@@ -59,6 +59,7 @@ export type ExpectedCompileError =
 export type CompileTestOptions = {
     compilerArgs?: string[];
     expectedError?: ExpectedCompileError;
+    generateKeys?: boolean;
 };
 
 export type RuntimeTestOptions = {
