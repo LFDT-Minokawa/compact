@@ -849,8 +849,7 @@
         (adt-name #f adt-arg* ...)
       (talias src nominal? type-name type) =>
         (talias nominal? type-name #f type)
-      (tundeclared)
-      (tunknown))
+      (tundeclared))
     (Field-Type (ftype)
       (field-native)
       (field-base ctype)
@@ -1211,8 +1210,7 @@
       (tstruct src struct-name (elt-name* type*) ...) =>
         (tstruct struct-name #f (elt-name* type*) ...)
       (tadt src adt-name ([adt-formal* adt-arg*] ...) vm-expr (adt-op* ...)) =>
-        (adt-name #f adt-arg* ...)
-      (tunknown))
+        (adt-name #f adt-arg* ...))
     (Field-Type (ftype)
       (field-native)
       (field-base ctype)
@@ -1352,8 +1350,7 @@
          (tvector src len type)
          (ttuple src type* ...)
          (tstruct src struct-name (elt-name* type*) ...)
-         (tcontract src contract-name (elt-name* pure-dcl* (type** ...) type*) ...)
-         (tunknown))
+         (tcontract src contract-name (elt-name* pure-dcl* (type** ...) type*) ...))
       (+ (ty (alignment* ...) (primitive-type* ...))))
     (Primitive-Type (primitive-type)
       (+ (tfield ftype)

@@ -386,15 +386,16 @@
              (T type2
                 [(tvector ,src2 ,len2 ,type2)
                  (and (= len1 len2)
-                      ; a zero-length vector has no elements, so its element type is immaterial
-                      (or (= len1 0) (sametype? type1 type2)))]
+                      (sametype? type1 type2))]
                 [(ttuple ,src2 ,type2* ...)
-                 (and (= len1 (length type2*))
+                 (and (not (= len1 0))
+                      (= len1 (length type2*))
                       (andmap (lambda (type2) (sametype? type1 type2)) type2*))])]
             [(ttuple ,src1 ,type1* ...)
              (T type2
                 [(tvector ,src2 ,len2 ,type2)
-                 (and (= (length type1*) len2)
+                 (and (not (= len2 0))
+                      (= (length type1*) len2)
                       (andmap (lambda (type1) (sametype? type1 type2)) type1*))]
                 [(ttuple ,src2 ,type2* ...)
                  (and (= (length type1*) (length type2*))
@@ -1383,7 +1384,10 @@
        (when (> n (max-bytes/vector-length))
          (source-errorf src "the difference ~d between end and start bounds exceeds the maximum vector size ~d" n (max-bytes/vector-length)))
        (let ([expr1 (with-output-language (Lexpanded Expression)
-                       `(tuple ,src ,(map (lambda (i) `(single ,src (quote ,src ,(+ nat0 i)))) (iota n)) ...))])
+                       (if (= n 0)
+                           ; an empty range still gives the loop variable a type, which [] would not
+                           `(default ,src (tvector ,src 0 (tunsigned ,src ,nat0)))
+                           `(tuple ,src ,(map (lambda (i) `(single ,src (quote ,src ,(+ nat0 i)))) (iota n)) ...)))])
          (let ([id (make-source-id src var-name)] [p (add-rib p)])
            (env-insert! p src var-name (Info-var id))
            `(for ,src ,id ,expr1 ,(Expression expr2 p)))))]

@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// fold over an empty tuple returns the initial value.
+// fold over a zero-length vector returns the initial value.
 export circuit vector_fold_empty_tuple(): [] {
-  return fold((a, n): [] => [], [], []);
+  return fold((a, n): [] => [], [], default<Vector<0, Field>>);
 }

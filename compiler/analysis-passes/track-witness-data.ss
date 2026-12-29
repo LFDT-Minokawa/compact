@@ -922,7 +922,7 @@
                                         [(,elt-name^ ,pure-dcl (,type* ...) ,type)
                                          (and (eq? elt-name^ elt-name) type)]))
                                     tcc*)
-                             "contract type has no type named ~s"
+                             "contract type has no circuit named ~s"
                              elt-name)])])
        (unless (null? control-witness*)
          (record-leak! src "making this contract call" control-witness*))

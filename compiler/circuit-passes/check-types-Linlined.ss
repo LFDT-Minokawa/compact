@@ -90,7 +90,6 @@
         [(tpoint ,src ,ctype) (format-point-type ctype)]
         [(taccumulator ,src) "Accumulator"]
         [(topaque ,src ,opaque-type) (format "Opaque<~s>" opaque-type)]
-        [(tunknown) "Unknown"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
         [(tcontract ,src ,contract-name ,tcc* ...)
@@ -170,8 +169,7 @@
           (T type2
              [(tvector ,src2 ,len2 ,type2)
               (and (= len1 len2)
-                   ; a zero-length vector has no elements, so its element type is immaterial
-                   (or (= len1 0) (same-type? type1 type2)))]
+                   (same-type? type1 type2))]
              [(ttuple ,src2 ,type2* ...)
               (and (= len1 (length type2*))
                    (andmap (lambda (type2) (same-type? type1 type2)) type2*))])]
@@ -183,7 +181,6 @@
              [(ttuple ,src2 ,type2* ...)
               (and (= (length type1*) (length type2*))
                    (andmap same-type? type1* type2*))])]
-         [(tunknown) #t] ; tunknown originates from empty vectors
          [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
           (T type2
              [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
@@ -295,18 +292,14 @@
     [(let* ,src ([,local* ,expr*] ...) ,expr)
      (let ([var-name* (map arg->name local*)] [declared-type* (map arg->type local*)])
        (for-each (lambda (var-name declared-type expr)
-                   (let* ([actual-type (Care expr)]
-                          [type (nanopass-case (Linlined Type) declared-type
-                                  [(tunknown) actual-type]
-                                  [else
-                                   (unless (same-type? actual-type declared-type)
-                                     (source-errorf src "mismatch between actual type ~a and declared type ~a of ~s"
-                                                    (format-type actual-type)
-                                                    (format-type declared-type)
-                                                    var-name))
-                                   declared-type])])
-                     (set-idtype! var-name (Idtype-Base type))
-                     type))
+                   (let ([actual-type (Care expr)])
+                     (unless (same-type? actual-type declared-type)
+                       (source-errorf src "mismatch between actual type ~a and declared type ~a of ~s"
+                                      (format-type actual-type)
+                                      (format-type declared-type)
+                                      var-name))
+                     (set-idtype! var-name (Idtype-Base declared-type))
+                     declared-type))
                  var-name*
                  declared-type*
                  expr*)
@@ -450,14 +443,15 @@
      (unless (same-type? expr-type type)
        (source-errorf src "expected slice argument to have type ~a, received ~a"
                       type expr-type))
-     (let-values ([(input-len elt-type) (nanopass-case (Linlined Type) expr-type
+     ; use the recorded type, because loop unrolling can reduce the type of the expression itself
+     ; to [], which has no element type
+     (let-values ([(input-len elt-type) (nanopass-case (Linlined Type) type
                                           [(tvector ,src^ ,len^ ,type^) (values len^ type^)]
-                                          [(ttuple ,src^) (values 0 (with-output-language (Linlined Type) `(tunknown)))]
                                           [(ttuple ,src^ ,type^ ,type^* ...)
                                            (guard (andmap (lambda (type^^) (same-type? type^^ type^)) type^*))
                                            (values (fx+ (length type^*) 1) type^)]
                                           [else (source-errorf src "expected slice expr to have a vector type, received ~a"
-                                                               (format-type expr-type))])])
+                                                               (format-type type))])])
        (unless (<= len input-len)
          (source-errorf src "length ~d exceeds the length ~d of the input vector" len input-len))
        (with-output-language (Linlined Type)
@@ -553,18 +547,14 @@
     [(let* ,src ([,local* ,expr*] ...) ,expr)
      (let ([var-name* (map arg->name local*)] [declared-type* (map arg->type local*)])
        (for-each (lambda (var-name declared-type expr)
-                   (let* ([actual-type (Care expr)]
-                          [type (nanopass-case (Linlined Type) declared-type
-                                  [(tunknown) actual-type]
-                                  [else
-                                   (unless (same-type? actual-type declared-type)
-                                     (source-errorf src "mismatch between actual type ~a and declared type ~a of ~s"
-                                                    (format-type actual-type)
-                                                    (format-type declared-type)
-                                                    var-name))
-                                   declared-type])])
-                     (set-idtype! var-name (Idtype-Base type))
-                     type))
+                   (let ([actual-type (Care expr)])
+                     (unless (same-type? actual-type declared-type)
+                       (source-errorf src "mismatch between actual type ~a and declared type ~a of ~s"
+                                      (format-type actual-type)
+                                      (format-type declared-type)
+                                      var-name))
+                     (set-idtype! var-name (Idtype-Base declared-type))
+                     declared-type))
                  var-name*
                  declared-type*
                  expr*)
@@ -640,23 +630,22 @@
                                                 (let ([type (Care expr)])
                                                   (nanopass-case (Linlined Type) type
                                                     [(ttuple ,src ,type* ...) (values (length type*) type*)]
-                                                    ; a zero-length vector has no elements, so its element type does not constrain the result
-                                                    [(tvector ,src ,len ,type) (values len (if (= len 0) '() (list type)))]
+                                                    [(tvector ,src ,len ,type) (values len (list type))]
                                                     [else (source-errorf src "expected type of vector spread to be a ttuple or ttvector type but received ~a"
                                                                          (format-type type))]))]))
                                          tuple-arg*)])
          (let ([type* (apply append type**)])
-           (let ([type (if (null? type*)
-                           `(tunknown)
-                           (let ([type (car type*)])
-                             (for-each (lambda (type^)
-                                         (unless (same-type? type^ type)
-                                           (source-errorf src "different vector element types ~a and ~a"
-                                                          (format-type type)
-                                                          (format-type type^))))
-                                       (cdr type*))
-                             type))])
-             `(tvector ,src ,(apply + nat*) ,type)))))]
+           (if (null? type*)
+               ; there are no elements and no vector-typed spreads to supply an element type
+               `(ttuple ,src)
+               (let ([type (car type*)])
+                 (for-each (lambda (type^)
+                             (unless (same-type? type^ type)
+                               (source-errorf src "different vector element types ~a and ~a"
+                                              (format-type type)
+                                              (format-type type^))))
+                           (cdr type*))
+                 `(tvector ,src ,(apply + nat*) ,type))))))]
     [(bytes->field ,src ,ftype ,len ,[Care : expr -> * type])
      (nanopass-case (Linlined Type) type
        [(tbytes ,src ,len^)
@@ -711,13 +700,9 @@
        (nanopass-case (Linlined Type) type
          [(tunsigned ,src ,nat) (<= nat 255)]
          [else #f]))
-     (define (unknown? type)
-       (nanopass-case (Linlined Type) type
-         [(tunknown) #t]
-         [else #f]))
      (unless (nanopass-case (Linlined Type) type
                [(ttuple ,src1 ,type* ...) (and (= (length type*) len) (andmap u8-subtype? type*))]
-               [(tvector ,src1 ,len1 ,type) (and (= len1 len) (or (= len1 0) (u8-subtype? type) (unknown? type)))]
+               [(tvector ,src1 ,len1 ,type) (and (= len1 len) (u8-subtype? type))]
                [else #f])
        (source-errorf src "expected Vector<~d, Uint<8>> for vector->bytes call, received ~a"
                       len

@@ -16,8 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sets of contract types:
   A set of tuple and vector types more generally has a least upper bound if each
   set of corresponding element types has a least upper bound.
-  A set of contract types has a least upper whenever they have the same name:
-  the contract type of the shared name with the set of circuits common to both.
+  A set of contract types has a least upper bound whenever they have the same name:
+  the contract type of the shared name with the set of circuits common to all.
   For example, neither `[Uint<8>, Uint<16>]` nor `[Uint<32>, Uint<8>]` is a
   subtype of the other, but the set of the two types has the least upper bound
   `[Uint<32>, Uint<16>]`.
@@ -33,6 +33,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `spread` forms sometimes resulted in a static type error even when the
   types of the tuple elements have a least upper bound.
   For example, `map` over `[[5, 9], [17, 4]]` was rejected but is now accepted.
+- The type inferencer now treats `[]` as a proper (non-equivalent) subtype of
+  `Vector<0, T>` for every `T`.
+  It previously treated `Vector<0, T>` and `[]` as the same type for every `T`,
+  ignoring the distinction that a vector type has an element type while `[]`
+  does not.
+  This turned out to be inappropriate for several reasons:
+  - The distinction is evident elsewhere.
+    For example, `map((x) => x + 1, v)` rightly type-checks if `v` has type
+    `Vector<0, Field>` (because `x` is assigned type `Field`) but rightly
+    fails to type-check if `v` has type `[]` (because the type of `x` is unknown).
+  - It resulted in a lack of transitivity: `Vector<0, T>` and `Vector<0, U>`,
+    `T` != `U`, were each treated as equivalent to `[]` but not to each other.
+    Now, all three types are distinct.
+  - It led indirectly to some inconsistent behavior.
+    For example, where `v` has type `Vector<0, Field>`,
+    `map((x) => x + 1, b ? [] : v)` was accepted but
+    `map((x) => x + 1, b ? v : [])` was rejected.
+    Both are now accepted.
+  - It led indirectly to internal compiler errors when dealing with certain
+    invalid programs.
+    These errors no longer occur.
+
+  A consequence of the new rule is that a value of type `Vector<0, T>` can no
+  longer be used where a value of type `[]` is expected, e.g., as the return
+  value of a circuit with return type `[]`, nor can it be cast to `[]`.
+  This is a **breaking change**: use `[]` instead.
 
 ### Changed
 
@@ -47,13 +73,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the types of the operands have a least upper bound using the corrected
   interpretation of least upper bounds for tuples above.
   For example, `[5, 9] == [17, 4]` now type-checks.
-- Two zero-length Vector types are now the same type even when the declared
-  element types differ.  This eliminates a bit of strangeness in that, for example,
-  `Vector<0, Field>` and `Vector<0, Boolean>` were both treated as equivalent to
-  `[]` but were not equivalent to each other.
-  A program that declares two circuits of the same name whose parameter types
-  differ only in the element types of zero-length vectors can no longer call
-  either one, because the call is ambiguous.
+- Use of `map`, `fold`, or `for` over a value of type `[]` now results in a static
+  error, as does a zero-length slice of `[]` with a non-constant index.
+  This is a **breaking change**: use a value of type `Vector<0, T>` for some
+  specific `T` instead, for example `[] as Vector<0, Uint<32>>`.
+- The variable bound by a `for` loop over an empty range, such as `0..0`, now
+  has a `Uint` type rather than an undefined type, which allows some `for` loop
+  bodies to type-check that previously failed due to the undefined type.
 
 ## [Toolchain 0.38.102, language 0.30.101, runtime-v1 0.23.100, runtime-v2 0.23.100]
 

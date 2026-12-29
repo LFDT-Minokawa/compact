@@ -15,12 +15,12 @@
 
 export ledger total: Field;
 
-// A for loop over an empty range or an empty tuple never runs its body.
+// A for loop over an empty range or a zero-length vector never runs its body.
 export circuit for_zero_iteration(): Field {
   for (const i of 0..0) {
     total = total + 1;
   }
-  for (const x of []) {
+  for (const x of default<Vector<0, Field>>) {
     total = total + 1;
   }
   return total;

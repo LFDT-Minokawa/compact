@@ -111,8 +111,7 @@
         [else (void)]))
     (define (name-of-contract contract-type)
       (strict-nanopass-case (Lnodca Contract-Type) contract-type
-        [(tcontract ,src ,contract-name ,tcc* ...) contract-name]
-        [else (assert cannot-happen)]))
+        [(tcontract ,src ,contract-name ,tcc* ...) contract-name]))
   )
   (Program : Program (ir) -> Program ()
     [(program ,src (,contract-type* ...) ((,struct-name* ,[type*]) ...) ((,export-name* ,name*) ...) ,pelt* ...)

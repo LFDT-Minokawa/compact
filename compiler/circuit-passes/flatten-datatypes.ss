@@ -129,7 +129,6 @@
                (fold-right f a* type*)]
               [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
                (fold-right f a* type*)]
-              [(tunknown) (assert cannot-happen)]
               [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...))
                (cons `(aadt) a*)]))))
       (with-output-language (Lflattened Type)
@@ -236,7 +235,6 @@
      (Wump-vector wump*)]
     [(tstruct ,src ,struct-name (,elt-name* ,[Type->Wump : type -> * wump*]) ...)
      (Wump-struct elt-name* wump*)]
-    [(tunknown) (assert cannot-happen)]
     [else (Wump-single (Single-Type ir))])
   (Type : Type (ir) -> Type ()
     [else (build-type ir (wump->elts (Type->Wump ir)))])

@@ -934,7 +934,6 @@
         [(tpoint ,src ,ctype) (format-point-type ctype)]
         [(taccumulator ,src) "Accumulator"]
         [(topaque ,src ,opaque-type) (format "Opaque<~s>" opaque-type)]
-        [(tunknown) "Unknown"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
         [(tcontract ,src ,contract-name ,tcc* ...)
@@ -1154,7 +1153,6 @@
                  (let ([n (length elt-name*)])
                    (format "new __compactRuntime.CompactTypeEnum(~d, ~d)"
                      n (max 1 (byte-length n))))]
-                [(tunknown) (assert cannot-happen)]
                 [else (assert cannot-happen)]))))
         (for-each print-descriptor descriptor-id* type*)
         (for-each
@@ -1281,7 +1279,6 @@
                    (format "typeof(~a) === 'object'~{ && ~a~}" var (map (lambda (elt-name type) (typeof type (format "~a.~s" var elt-name))) elt-name* type*))]
                   [(tenum ,src ,enum-name ,elt-name ,elt-name* ...)
                    (format "typeof(~a) === 'number' && ~:*~a >= 0 && ~:*~a <= ~d" var (length elt-name*))]
-                  [(tunknown) (assert cannot-happen)]
                   [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
                    (assert cannot-happen)]))))
 
@@ -2163,8 +2160,7 @@
              (format-interface-descriptor tcc*))]
           [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
            (assert cannot-happen)]
-          [,tvar-name (assert cannot-happen)]
-          [(tunknown) (assert cannot-happen)]))
+          [,tvar-name (assert cannot-happen)]))
 
       (define (format-argument-type arg)
         (nanopass-case (Ltypescript Argument) arg

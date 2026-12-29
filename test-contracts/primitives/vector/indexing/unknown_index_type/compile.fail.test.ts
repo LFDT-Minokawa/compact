@@ -16,5 +16,5 @@
 import { defineCompileTest } from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError: /expected index to have an unsigned type, received Unknown/,
+    expectedError: /for 'of' expression should be a vector but has the empty tuple type \[\], which has no element type/,
 });

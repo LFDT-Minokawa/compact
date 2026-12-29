@@ -95,7 +95,6 @@
         [(tpoint ,src ,ctype) (format-point-type ctype)]
         [(taccumulator ,src) "Accumulator"]
         [(topaque ,src ,opaque-type) (format "Opaque<~s>" opaque-type)]
-        [(tunknown) "Unknown"]
         [(tundeclared) "Undeclared"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
@@ -221,20 +220,20 @@
                  (T type2
                     [(tvector ,src2 ,len2 ,type2)
                      (and (= len1 len2)
-                          ; a zero-length vector has no elements, so its element type is immaterial
-                          (or (= len1 0) (sametype? type1 type2)))]
+                          (sametype? type1 type2))]
                     [(ttuple ,src2 ,type2* ...)
-                     (and (= len1 (length type2*))
+                     (and (not (= len1 0))
+                          (= len1 (length type2*))
                           (andmap (lambda (type2) (sametype? type1 type2)) type2*))])]
                 [(ttuple ,src1 ,type1* ...)
                  (T type2
                     [(tvector ,src2 ,len2 ,type2)
-                     (and (= (length type1*) len2)
+                     (and (not (= len2 0))
+                          (= (length type1*) len2)
                           (andmap (lambda (type1) (sametype? type1 type2)) type1*))]
                     [(ttuple ,src2 ,type2* ...)
                      (and (= (length type1*) (length type2*))
                           (andmap sametype? type1* type2*))])]
-                [(tunknown) (T type2 [(tunknown) #t])]
                 [(tundeclared) (T type2 [(tundeclared) #t])]
                 [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
                  (T type2
@@ -292,10 +291,10 @@
                  (T type2
                     [(tvector ,src2 ,len2 ,type2)
                      (and (= len1 len2)
-                          ; a zero-length vector has no elements, so its element type is immaterial
-                          (or (= len1 0) (subtype? type1 type2)))]
+                          (subtype? type1 type2))]
                     [(ttuple ,src2 ,type2* ...)
-                     (and (= len1 (length type2*))
+                     (and (not (= len1 0))
+                          (= len1 (length type2*))
                           (andmap (lambda (type2) (subtype? type1 type2)) type2*))])]
                 [(ttuple ,src1 ,type1* ...)
                  (T type2
@@ -305,7 +304,6 @@
                     [(ttuple ,src2 ,type2* ...)
                      (and (= (length type1*) (length type2*))
                           (andmap subtype? type1* type2*))])]
-                [(tunknown) #t] ; tunknown values originate from empty-vector constants.
                 [(tundeclared) (T type2 [(tundeclared) #t])]
                 [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
                  (T type2
@@ -347,12 +345,18 @@
     ;; the least upper bound of type1 and type2 if one exists, otherwise #f; a bound that is neither
     ;; type1 nor type2 was written at neither's location, so it gets src, that of the enclosing form
     (define (least-upper-bound src type1 type2)
-      (cond
-        [(subtype? type1 type2) type2]
-        [(subtype? type2 type1) type1]
-        [else
-         (let ([t1 (de-alias type1 #f)] [t2 (de-alias type2 #f)])
-           (with-output-language (Ltypes Type)
+      (with-output-language (Ltypes Type)
+        (define (return-tuple len1 len2 proc . type**)
+          (and (fx= len1 len2)
+               ; not bothering to exit the loop when least-upper-bound returns #f
+               ; for any element because failure is always an error
+               (let ([lub?* (apply map proc type**)])
+                 (and (andmap values lub?*) `(ttuple ,src ,lub?* ...)))))
+        (cond
+          [(subtype? type1 type2) type2]
+          [(subtype? type2 type1) type1]
+          [else
+           (let ([t1 (de-alias type1 #f)] [t2 (de-alias type2 #f)])
              (nanopass-case (Ltypes Type) t1
                [(tvector ,src1 ,len1 ,type1)
                 (nanopass-case (Ltypes Type) t2
@@ -362,23 +366,27 @@
                           (and type `(tvector ,src ,len1 ,type))))]
                   ; a tuple is a subtype of every vector that bounds both, so the bound is a tuple
                   [(ttuple ,src2 ,type2* ...)
-                   ; suboptimal on failure, acceptable because failure is always an error
-                   (and (fx= len1 (length type2*))
-                        (let ([type* (map (lambda (type2) (least-upper-bound src type1 type2)) type2*)])
-                          (and (andmap values type*) `(ttuple ,src ,type* ...))))]
+                   (return-tuple
+                     len1
+                     (length type2*)
+                     (lambda (type2) (least-upper-bound src type1 type2))
+                     type2*)]
                   [else #f])]
                [(ttuple ,src1 ,type1* ...)
                 (nanopass-case (Ltypes Type) t2
                   [(tvector ,src2 ,len2 ,type2)
-                   ; suboptimal on failure, acceptable because failure is always an error
-                   (and (fx= len2 (length type1*))
-                        (let ([type* (map (lambda (type1) (least-upper-bound src type1 type2)) type1*)])
-                          (and (andmap values type*) `(ttuple ,src ,type* ...))))]
+                   (return-tuple
+                     (length type1*)
+                     len2
+                     (lambda (type1) (least-upper-bound src type1 type2))
+                     type1*)]
                   [(ttuple ,src2 ,type2* ...)
-                   ; suboptimal on failure, acceptable because failure is always an error
-                   (and (fx= (length type1*) (length type2*))
-                        (let ([type* (map (lambda (type1 type2) (least-upper-bound src type1 type2)) type1* type2*)])
-                          (and (andmap values type*) `(ttuple ,src ,type* ...))))]
+                   (return-tuple
+                     (length type1*)
+                     (length type2*)
+                     (lambda (type1 type2) (least-upper-bound src type1 type2))
+                     type1*
+                     type2*)]
                   [else #f])]
                ; the least upper bound of two contract types includes all and only their common circuits
                [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
@@ -386,13 +394,13 @@
                   [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
                    (and (eq? contract-name1 contract-name2)
                         `(tcontract ,src ,contract-name1
-                           ,(filter (lambda (tcc1) (ormap (lambda (tcc2) (same-circuit? tcc1 tcc2)) tcc2*)) tcc1*)
-                           ...))]
+                                    ,(filter (lambda (tcc1) (ormap (lambda (tcc2) (same-circuit? tcc1 tcc2)) tcc2*)) tcc1*)
+                                    ...))]
                   [else #f])]
-               [else #f])))]))
-    ;; tunknown for the empty list, otherwise the least upper bound of type* if one exists, otherwise #f
-    (define (least-upper-bound* src type*)
-      (let loop ([type* type*] [bound (with-output-language (Ltypes Type) `(tunknown))])
+               [else #f]))])))
+    ;; the least upper bound of the nonempty list type+ if one exists, otherwise #f
+    (define (least-upper-bound+ src type+)
+      (let loop ([type* (cdr type+)] [bound (car type+)])
         (if (null? type*)
             bound
             (let ([bound (least-upper-bound src (car type*) bound)])
@@ -482,14 +490,12 @@
         (lambda (type)
           (T type
             [(topaque ,src ,opaque-type) (or (string=? opaque-type "string") (string=? opaque-type "Uint8Array"))]))))
-    ;; compat-type* is actual-type* except where the type of an argument should not be held against
-    ;; the declared type of the corresponding parameter
-    (define (do-call src fold? fun actual-type* compat-type* build-call)
+    (define (do-call src fold? fun actual-type* build-call)
       (define compatible-args?
         (let ([nactual (length actual-type*)])
           (lambda (arg-type*)
             (and (= (length arg-type*) nactual)
-                 (andmap subtype? compat-type* arg-type*)))))
+                 (andmap subtype? actual-type* arg-type*)))))
       (nanopass-case (Lexpanded Function) fun
         [(fref ,src^ ,symbolic-function-name ((,function-name** ...) ...)
                (,generic-value* ...)
@@ -701,10 +707,13 @@
                    `(circuit ,src (,arg* ...) ,known-type ,expr))))))]))
     (define (vector-element-type src what type)
       (nanopass-case (Ltypes Type) (de-alias type #t)
+        [(ttuple ,src^)
+         (source-errorf src "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead"
+                        what)]
         [(ttuple ,src^ ,type^* ...)
          (values
            (length type^*)
-           (or (least-upper-bound* src type^*)
+           (or (least-upper-bound+ src type^*)
                (source-errorf src "~a should be a vector but has a tuple type ~a that cannot be converted to a vector because its element types have no least upper bound"
                               what
                               (format-type type))))]
@@ -713,11 +722,6 @@
         [else (source-errorf src "~a should be a vector, tuple, or Bytes but has type ~a"
                              what
                              (format-type type))]))
-    ;; a zero-length vector has no elements, so its element type is compatible with any parameter type
-    (define (element-compat-types len elt-type*)
-      (if (fx= len 0)
-          (map (lambda (elt-type) (with-output-language (Ltypes Type) `(tunknown))) elt-type*)
-          elt-type*))
     (define (vector-element-types src who type+ argno)
       (let loop ([type+ type+] [n #f] [argno argno] [rtype* '()])
         (let ([type (car type+)] [type* (cdr type+)])
@@ -1518,8 +1522,7 @@
         (source-errorf src "expected enum type, received ~a"
                        (format-type type))])]
     [(tuple ,src ,[Tuple-Argument : tuple-arg* -> expr* type* kind* nat* elt-type**] ...)
-     (define (unrelated-elt-types elt-type+)
-       ;; least-upper-bound* failed, so some pair of element types has no upper bound
+     (define (lub-falure! elt-type+)
        (let loop ([type+ elt-type+])
          (when (null? type+)
            (assertf cannot-happen "no pair of element types lacks a least upper bound in ~s"
@@ -1542,19 +1545,7 @@
          ; useful, if not critical, when spreading longer vectors: (ttuple (single Field) (spread 1000000 Boolean))
          ; would be rather large if uncompressed.
          (let ([elt-type (let ([elt-type* (apply append elt-type**)])
-                           (if (null? elt-type*)
-                               ; every element is a spread of a zero-length value.  keep the bound of the vectors' element
-                               ; types, if they have one, for parameters and loop variables with no declared type.
-                               (or (least-upper-bound* src
-                                     (fold-right
-                                       (lambda (type elt-type*)
-                                         (nanopass-case (Ltypes Type) (de-alias type #t)
-                                           [(tvector ,src ,len ,type) (cons type elt-type*)]
-                                           [else elt-type*]))
-                                       '()
-                                       type*))
-                                   (with-output-language (Ltypes Type) `(tunknown)))
-                               (or (least-upper-bound* src elt-type*) (unrelated-elt-types elt-type*))))])
+                           (or (least-upper-bound+ src elt-type*) (lub-falure! elt-type*)))])
            (define (make-vector-type len)
              (unless (len? len)
                (source-errorf src "the size of tuple/vector construction expression with vector-typed spread\n    ~d\n  exceeds the maximum vector size allowed\n    ~d"
@@ -1778,7 +1769,7 @@
     [(map ,src ,fun ,expr ,expr* ...)
      (let*-values ([(expr+ actual-type+) (maplr2 Care (cons expr expr*))]
                    [(len actual-elt-type+) (vector-element-types src 'map actual-type+ 2)])
-       (do-call src #f fun actual-elt-type+ (element-compat-types len actual-elt-type+)
+       (do-call src #f fun actual-elt-type+
          (lambda (declared-type+ return-type fun)
            (values
              `(map ,src ,len ,fun
@@ -1795,7 +1786,7 @@
      (let*-values ([(expr0 actual-type0) (Care expr0)]
                    [(expr+ actual-type+) (maplr2 Care (cons expr expr*))]
                    [(len actual-elt-type+) (vector-element-types src 'fold actual-type+ 3)])
-       (do-call src #t fun (cons actual-type0 actual-elt-type+) (cons actual-type0 (element-compat-types len actual-elt-type+))
+       (do-call src #t fun (cons actual-type0 actual-elt-type+)
          (lambda (declared-type+ return-type fun)
            (let ([declared-type0 (car declared-type+)] [declared-type+ (cdr declared-type+)])
              (let ([expr0 (maybe-safecast src declared-type0 actual-type0 expr0)])
@@ -1809,7 +1800,7 @@
                  return-type))))))]
     [(call ,src ,fun ,expr* ...)
      (let-values ([(expr* actual-type*) (maplr2 Care expr*)])
-       (do-call src #f fun actual-type* actual-type*
+       (do-call src #f fun actual-type*
          (lambda (declared-type* return-type fun)
            (values
              `(call ,src ,fun ,(map (maybe-safecast src) declared-type* actual-type* expr*) ...)
@@ -2184,7 +2175,7 @@
                      (andmap u8-subtype? type*))
                    `(vector->bytes ,src ,len1 ,expr)]
                   [(tvector ,src2 ,len2 ,type2)
-                   (guard (= len2 len1) (or (= len2 0) (u8-subtype? type2)))
+                   (guard (= len2 len1) (u8-subtype? type2))
                    `(vector->bytes ,src ,len1 ,expr)])]
               [(ttuple ,src1 ,type* ...)
                (T source-type
@@ -2197,7 +2188,7 @@
               [(tvector ,src1 ,len1 ,type)
                (T source-type
                   [(tbytes ,src2 ,len2)
-                   (guard (= len2 len1) (or (= len1 0) (u8-supertype? type)))
+                   (guard (= len2 len1) (u8-supertype? type))
                    (maybe-safecast src target-type
                      (with-output-language (Ltypes Type)
                        `(tvector ,src ,len2 (tunsigned ,src 255)))
@@ -2291,13 +2282,12 @@
     [(spread ,src ,[Care : expr type])
      (nanopass-case (Ltypes Type) (de-alias type #t)
        [(ttuple ,src ,type* ...) (values expr type 'tuple-spread (length type*) type*)]
-       ; a zero-length vector has no elements, so its element type does not constrain the result
-       [(tvector ,src ,len ,type^) (values expr type 'vector-spread len (if (fx= len 0) '() (list type^)))]
+       [(tvector ,src ,len ,type^) (values expr type 'vector-spread len (list type^))]
        [(tbytes ,src ,len)
         (let ([expr `(bytes->vector ,src ,len ,expr)])
           (let* ([type^ (with-output-language (Ltypes Type) `(tunsigned ,src 255))]
                  [type (with-output-language (Ltypes Type) `(tvector ,src ,len , type^))])
-            (values expr type 'vector-spread len (if (fx= len 0) '() (list type^)))))]
+            (values expr type 'vector-spread len (list type^))))]
        [else (source-errorf src "expected tuple/vector spread expression to have a tuple, Vector, or Bytes type but received ~a"
                             (format-type type))])])
   (Bytes-Argument : Tuple-Argument (ir) -> Tuple-Argument (nat)
@@ -2305,7 +2295,6 @@
       (define (u8-subtype? type)
         (nanopass-case (Ltypes Type) (de-alias type #t)
           [(tunsigned ,src ,nat) (<= nat 255)]
-          [(tunknown) #t]
           [else #f])))
     [(single ,src ,[Care : expr type])
      (unless (u8-subtype? type)

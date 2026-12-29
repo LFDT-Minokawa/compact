@@ -1707,7 +1707,7 @@ groups than for single tests.
             (const ([w (tboolean) (if a #t #f)]))
             (const ([v
                      (tundeclared)
-                     (if a #f (fold foo #t (tuple-ref (tuple (tuple)) 0)))]))
+                     (if a #f (fold foo #t (default (tvector 0 (tfield (field-native))))))]))
             (if a
                 (if b
                     (assert a "a should be true")
@@ -4678,7 +4678,7 @@ groups than for single tests.
             (const ([w (tboolean) (if a #t #f)]))
             (const ([v
                      (tundeclared)
-                     (if a #f (fold foo #t (tuple-ref (tuple (tuple)) 0)))]))
+                     (if a #f (fold foo #t (default (tvector 0 (tfield (field-native))))))]))
             (if a
                 (if b
                     (assert a "a should be true")
@@ -9151,7 +9151,7 @@ groups than for single tests.
             (= w (tboolean) (if a #t #f))
             (= v
                (tundeclared)
-               (if a #f (fold foo #t (tuple-ref (tuple (tuple)) 0))))
+               (if a #f (fold foo #t (default (tvector 0 (tfield (field-native)))))))
             (if a
                 (if b
                     (assert a "a should be true")
@@ -10089,7 +10089,7 @@ groups than for single tests.
                   (let* ([[v (tundeclared)]
                           (if a
                               #f
-                              (fold foo #t (tuple-ref (tuple (tuple)) 0)))])
+                              (fold foo #t (default (tvector 0 (tfield (field-native))))))])
                     (seq
                       (if a
                           (if b
@@ -10381,7 +10381,7 @@ groups than for single tests.
                   (let* ([[v (tundeclared)]
                           (if a
                               #f
-                              (fold foo #t (tuple-ref (tuple (tuple)) 0)))])
+                              (fold foo #t (default (tvector 0 (tfield (field-native))))))])
                     (seq
                       (if a
                           (if b
@@ -10819,7 +10819,7 @@ groups than for single tests.
                             #f
                             (fold (fref ((%foo.2)))
                               #t
-                              (tuple-ref (tuple (tuple)) 0)))])
+                              (default (tvector 0 (tfield (field-native))))))])
                   (seq
                     (if %a.7
                         (if %b.8
@@ -10934,7 +10934,7 @@ groups than for single tests.
           (__compact_Cell (topaque "Uint8Array")))
         (constructor ([%state.39 (tfield (field-native))])
           (seq
-            (for %i.40 (tuple) (seq (+ %state.39 1) (tuple)))
+            (for %i.40 (default (tvector 0 (tunsigned 3))) (seq (+ %state.39 1) (tuple)))
             (tuple)))))
     )
 
@@ -15644,7 +15644,9 @@ groups than for single tests.
       (program
         (circuit %bar.0 ()
              (tvector 0 (tfield (field-native)))
-             (tuple))))
+          (safe-cast (tvector 0 (tfield (field-native)))
+                     (ttuple)
+            (tuple)))))
     )
 
   (test
@@ -16013,9 +16015,9 @@ groups than for single tests.
                          [%i.2 (tfield (field-native))])
              (tboolean)
           (== %a.1
-              (tuple-ref
-                (tuple (tuple) (tuple) (tuple))
-                0)))))
+              (safe-cast (tvector 0 (tboolean))
+                         (ttuple)
+                (tuple-ref (tuple (tuple) (tuple) (tuple)) 0))))))
     )
 
   (test
@@ -16243,9 +16245,10 @@ groups than for single tests.
         (circuit %bar.0 ([%a.1 (tfield (field-native))]
                          [%v.2 (tvector 0 (tboolean))])
              (tvector 0 (tboolean))
-          (if (== %a.1 (safe-cast (tfield (field-native)) (tunsigned 0) 0))
+          (if (== %a.1
+                  (safe-cast (tfield (field-native)) (tunsigned 0) 0))
               %v.2
-              (tuple)))))
+              (safe-cast (tvector 0 (tboolean)) (ttuple) (tuple))))))
     )
 
   (test
@@ -21510,7 +21513,10 @@ groups than for single tests.
                 (safe-cast (tvector 3 (tunsigned 255))
                            (ttuple (tunsigned 1) (tunsigned 2) (tunsigned 3))
                   (tuple 1 2 3)))
-              (call %foo.0 (tuple)))))))
+              (call %foo.0
+                (safe-cast (tvector 0 (tunsigned 4294967295))
+                           (ttuple)
+                  (tuple))))))))
     )
 
   (test
@@ -22961,7 +22967,7 @@ groups than for single tests.
     '(
       "import CompactStandardLibrary;"
       "circuit f(): [] {"
-      "  const res = map ((a: List<Field>) => a.isEmpty(), []) ;"
+      "  const res = map ((a: List<Field>) => a.isEmpty(), default<Vector<0, Field>>) ;"
       "}"
       )
     (oops
@@ -22973,7 +22979,7 @@ groups than for single tests.
     '(
       "import CompactStandardLibrary;"
       "circuit f(): [] {"
-      "  const res = map ((a: Field) : List<Field> => default<List<Field>>, []) ;"
+      "  const res = map ((a: Field) : List<Field> => default<List<Field>>, default<Vector<0, Field>>) ;"
       "}"
       )
     (oops
@@ -27076,43 +27082,31 @@ groups than for single tests.
       irritants: '("testfile.compact line 2 char 10" "mismatch between type ~a and type ~a of condition branches" ("[Uint<0..10>, Boolean]" "Vector<2, Uint<4>>")))
     )
 
-  ; Zero-length vectors have the same type whatever their element types.
+  ; Zero-length vectors with unrelated element types have no upper bound, like longer ones.
   (test
     '(
       "export circuit foo(b: Boolean, v: Vector<0, Field>, w: Vector<0, Boolean>): Vector<0, Uint<8>> {"
       "  return b ? v : w;"
       "}"
       )
-    (returns
-      (program
-        (circuit %foo.0 ([%b.1 (tboolean)]
-                         [%v.2 (tvector 0 (tfield (field-native)))]
-                         [%w.3 (tvector 0 (tboolean))])
-             (tvector 0 (tunsigned 255))
-          (if %b.1 %v.2 %w.3))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "mismatch between type ~a and type ~a of condition branches" ("Vector<0, Field>" "Vector<0, Boolean>")))
     )
 
-  ; So a tuple of them has a vector type in any order.
+  ; So a tuple of them has no vector type.
   (test
     '(
       "export circuit foo(v: Vector<0, Field>, w: Vector<0, Boolean>): Uint<8> {"
       "  return fold((a: Uint<8>, x: []): Uint<8> => a, 0 as Uint<8>, [v, [], w]);"
       "}"
       )
-    (returns
-      (program
-        (circuit %foo.0 ([%v.1 (tvector 0 (tfield (field-native)))]
-                         [%w.2 (tvector 0 (tboolean))])
-             (tunsigned 255)
-          (fold
-            (circuit ([%a.3 (tunsigned 255)] [%x.4 (ttuple)])
-                 (tunsigned 255)
-              %a.3)
-            (safe-cast (tunsigned 255) (tunsigned 0) 0)
-            (tuple %v.1 (tuple) %w.2)))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "~a should be a vector but has a tuple type ~a that cannot be converted to a vector because its element types have no least upper bound" ("fold third argument" "[Vector<0, Field>, [], Vector<0, Boolean>]")))
     )
 
-  ; The element type of a zero-length vector is not held against the declared type
+  ; The element type of a zero-length vector must be a subtype of the declared type
   ; of the parameter that would receive its elements.
   (test
     '(
@@ -27120,13 +27114,9 @@ groups than for single tests.
       "  return map((x: Boolean) => !x, v);"
       "}"
       )
-    (returns
-      (program
-        (circuit %foo.0 ([%v.1 (tvector 0 (tfield (field-native)))])
-             (tvector 0 (tboolean))
-          (map
-            (circuit ([%x.2 (tboolean)]) (tboolean) (if %x.2 #f #t))
-            %v.1))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Field") ("Boolean"))))
     )
 
   ; Likewise for fold, and for a zero-length Bytes value.
@@ -27136,20 +27126,9 @@ groups than for single tests.
       "  return fold((a: Boolean, x: Boolean, y: Boolean) => a && x && y, true, v, b);"
       "}"
       )
-    (returns
-      (program
-        (circuit %foo.0 ([%v.1 (tvector 0 (tfield (field-native)))]
-                         [%b.2 (tbytes 0)])
-             (tboolean)
-          (fold
-            (circuit ([%a.3 (tboolean)]
-                      [%x.4 (tboolean)]
-                      [%y.5 (tboolean)])
-                 (tboolean)
-              (if (if %a.3 %x.4 #f) %y.5 #f))
-            #t
-            %v.1
-            %b.2))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Boolean" "Field" "Uint<8>") ("Boolean" "Boolean" "Boolean"))))
     )
 
   ; A parameter with no declared type still gets the element type, so the body is
@@ -27173,24 +27152,16 @@ groups than for single tests.
             %v.1))))
     )
 
-  ; Nor does it constrain the element type of a tuple/vector construction.
+  ; It also constrains the element type of a tuple/vector construction.
   (test
     '(
       "export circuit foo(v: Vector<0, Field>, b: Bytes<0>, w: Vector<2, Boolean>): Vector<3, Boolean> {"
       "  return [...v, ...b, ...w, true];"
       "}"
       )
-    (returns
-      (program
-        (circuit %foo.0 ([%v.1 (tvector 0 (tfield (field-native)))]
-                         [%b.2 (tbytes 0)]
-                         [%w.3 (tvector 2 (tboolean))])
-             (tvector 3 (tboolean))
-          (vector
-            (spread 0 %v.1)
-            (spread 0 (bytes->vector 0 %b.2))
-            (spread 2 %w.3)
-            #t))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "tuple/vector construction expression with vector-typed spreads has element types ~a and ~a with no least upper bound" ("Field" "Uint<8>")))
     )
 
   ; When every element is a spread of a zero-length vector, the element types still
@@ -27214,37 +27185,339 @@ groups than for single tests.
     (succeeds)
     )
 
-  ; When every element is a spread of a zero-length vector, and their element
-  ; types have no least upper bound, the result has no element type.
+  ; The element types of spread zero-length vectors must have a least upper bound.
   (test
     '(
       "export circuit foo(v: Vector<0, Field>, w: Vector<0, Boolean>): Vector<0, Uint<8>> {"
       "  return [...v, ...w];"
       "}"
       )
-    (returns
-      (program
-        (circuit %foo.0 ([%v.1 (tvector 0 (tfield (field-native)))]
-                         [%w.2 (tvector 0 (tboolean))])
-             (tvector 0 (tunsigned 255))
-          (vector (spread 0 %v.1) (spread 0 %w.2)))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "tuple/vector construction expression with vector-typed spreads has element types ~a and ~a with no least upper bound" ("Field" "Boolean")))
     )
 
-  ; A zero-length vector can be cast to Bytes<0> whatever its element type, and back.
+  ; Casting a zero-length vector to Bytes<0> needs a Uint<8> element type, as at any length.
   (test
     '(
       "export circuit foo(v: Vector<0, Field>): Vector<0, Boolean> {"
       "  return (v as Bytes<0>) as Vector<0, Boolean>;"
       "}"
       )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 11" "cannot cast from type ~a to type ~a" ("Vector<0, Field>" "Bytes<0>")))
+    )
+
+  ; The upper bound of [] and Vector<0, T> is Vector<0, T>, with either one first.
+  (test
+    '(
+      "export circuit foo(b: Boolean, v: Vector<0, Field>): Vector<0, Field> {"
+      "  return map((x) => x + 1, b ? v : []);"
+      "}"
+      )
+    (returns
+      (program
+        (circuit %foo.0 ([%b.1 (tboolean)]
+                         [%v.2 (tvector 0 (tfield (field-native)))])
+             (tvector 0 (tfield (field-native)))
+          (map
+            (circuit ([%x.3 (tfield (field-native))])
+                 (tfield (field-native))
+              (+ (tfield (field-native))
+                 %x.3
+                 (safe-cast (tfield (field-native)) (tunsigned 1) 1)))
+            (if %b.1
+                %v.2
+                (safe-cast (tvector 0 (tfield (field-native)))
+                           (ttuple)
+                  (tuple)))))))
+    )
+
+  (test
+    '(
+      "export circuit foo(b: Boolean, v: Vector<0, Field>): Vector<0, Field> {"
+      "  return map((x) => x + 1, b ? [] : v);"
+      "}"
+      )
+    (returns
+      (program
+        (circuit %foo.0 ([%b.1 (tboolean)]
+                         [%v.2 (tvector 0 (tfield (field-native)))])
+             (tvector 0 (tfield (field-native)))
+          (map
+            (circuit ([%x.3 (tfield (field-native))])
+                 (tfield (field-native))
+              (+ (tfield (field-native))
+                 %x.3
+                 (safe-cast (tfield (field-native)) (tunsigned 1) 1)))
+            (if %b.1
+                (safe-cast (tvector 0 (tfield (field-native)))
+                           (ttuple)
+                  (tuple))
+                %v.2)))))
+    )
+
+  ; Zero-length vectors with unrelated element types have none, with either one first.
+  (test
+    '(
+      "export circuit foo(b: Boolean, v: Vector<0, Field>, w: Vector<0, Boolean>): [] {"
+      "  const t = b ? v : w;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 13" "mismatch between type ~a and type ~a of condition branches" ("Vector<0, Field>" "Vector<0, Boolean>")))
+    )
+
+  (test
+    '(
+      "export circuit foo(b: Boolean, v: Vector<0, Field>, w: Vector<0, Boolean>): [] {"
+      "  const t = b ? w : v;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 13" "mismatch between type ~a and type ~a of condition branches" ("Vector<0, Boolean>" "Vector<0, Field>")))
+    )
+
+  ; [] is a subtype of Vector<0, T>, but not the reverse.
+  (test
+    '(
+      "export circuit foo(v: Vector<0, Field>): [] {"
+      "  return v;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "mismatch between actual return type ~a and declared return type ~a of ~a" ("Vector<0, Field>" "[]" "circuit foo")))
+    )
+
+  (test
+    '(
+      "export circuit foo(): Vector<0, Field> {"
+      "  return [];"
+      "}"
+      )
+    (returns
+      (program
+        (circuit %foo.0 ()
+             (tvector 0 (tfield (field-native)))
+          (safe-cast (tvector 0 (tfield (field-native)))
+                     (ttuple)
+            (tuple)))))
+    )
+
+  ; Vector<0, T> is a subtype of Vector<0, U> only when T is a subtype of U.
+  (test
+    '(
+      "export circuit foo(v: Vector<0, Uint<8>>): Vector<0, Uint<16>> {"
+      "  return v;"
+      "}"
+      )
+    (returns
+      (program
+        (circuit %foo.0 ([%v.1 (tvector 0 (tunsigned 255))])
+             (tvector 0 (tunsigned 65535))
+          (safe-cast (tvector 0 (tunsigned 65535))
+                     (tvector 0 (tunsigned 255))
+            %v.1))))
+    )
+
+  (test
+    '(
+      "export circuit foo(v: Vector<0, Uint<16>>): Vector<0, Uint<8>> {"
+      "  return v;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "mismatch between actual return type ~a and declared return type ~a of ~a" ("Vector<0, Uint<16>>" "Vector<0, Uint<8>>" "circuit foo")))
+    )
+
+  ; [] has no element type, so it cannot be mapped, folded or looped over.
+  (test
+    '(
+      "export circuit foo(): [] {"
+      "  map((x) => x, []);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("map second argument")))
+    )
+
+  (test
+    '(
+      "export circuit foo(): [] {"
+      "  fold((a, x) => a, 0, []);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("fold third argument")))
+    )
+
+  (test
+    '(
+      "export circuit foo(): [] {"
+      "  for (const x of []) { }"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("for 'of' expression")))
+    )
+
+  (test
+    '(
+      "export circuit foo(): Vector<0, Field> {"
+      "  return map((x) => x + 1, [] as Vector<0, Field>);"
+      "}"
+      )
+    (returns
+      (program
+        (circuit %foo.0 ()
+             (tvector 0 (tfield (field-native)))
+          (map
+            (circuit ([%x.1 (tfield (field-native))])
+                 (tfield (field-native))
+              (+ (tfield (field-native))
+                 %x.1
+                 (safe-cast (tfield (field-native)) (tunsigned 1) 1)))
+            (safe-cast (tvector 0 (tfield (field-native)))
+                       (ttuple)
+              (tuple))))))
+    )
+
+  ; The element type of a zero-length vector selects among overloaded circuits.
+  (test
+    '(
+      "circuit foo(x: Field): Field { return x; }"
+      "circuit foo(x: Boolean): Boolean { return x; }"
+      "export circuit bar(v: Vector<0, Field>): Vector<0, Field> {"
+      "  return map(foo, v);"
+      "}"
+      )
+    (returns
+      (program
+        (circuit %foo.0 ([%x.1 (tfield (field-native))])
+             (tfield (field-native))
+          %x.1)
+        (circuit %foo.2 ([%x.3 (tboolean)]) (tboolean) %x.3)
+        (circuit %bar.4 ([%v.5 (tvector 0 (tfield (field-native)))])
+             (tvector 0 (tfield (field-native)))
+          (map %foo.0 %v.5))))
+    )
+
+  (test
+    '(
+      "export circuit foo(v: Vector<0, Field>): [] {"
+      "  map((x: Boolean) => x, v);"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Field") ("Boolean"))))
+    )
+
+  ; A zero-length vector field distinguishes the instances of a generic structure.
+  (test
+    '(
+      "struct Tag<T> { p: Vector<0, T>, v: Field }"
+      "export circuit foo(t: Tag<Field>): Tag<Boolean> {"
+      "  return t;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 3" "mismatch between actual return type ~a and declared return type ~a of ~a" ("struct Tag<p: Vector<0, Field>, v: Field>" "struct Tag<p: Vector<0, Boolean>, v: Field>" "circuit foo")))
+    )
+
+  (test
+    '(
+      "circuit g(x: Vector<0, Field>): Field { return 1 as Field; }"
+      "circuit g(x: Vector<0, Boolean>): Field { return 2 as Field; }"
+      "export circuit foo(v: Vector<0, Field>): Field {"
+      "  return g(v);"
+      "}"
+      )
+    (returns
+      (program
+        (circuit %g.0 ([%x.1 (tvector 0 (tfield (field-native)))])
+             (tfield (field-native))
+          (safe-cast (tfield (field-native)) (tunsigned 1) 1))
+        (circuit %g.2 ([%x.3 (tvector 0 (tboolean))])
+             (tfield (field-native))
+          (safe-cast (tfield (field-native)) (tunsigned 2) 2))
+        (circuit %foo.4 ([%v.5 (tvector 0 (tfield (field-native)))])
+             (tfield (field-native))
+          (call %g.0 %v.5))))
+    )
+
+  (test
+    '(
+      "export circuit foo(v: Vector<0, Field>, w: Vector<0, Boolean>): [] {"
+      "  const t = [...v, ...w];"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 13" "tuple/vector construction expression with vector-typed spreads has element types ~a and ~a with no least upper bound" ("Field" "Boolean")))
+    )
+
+  (test
+    '(
+      "export circuit foo(v: Vector<0, Field>): Boolean {"
+      "  return v == [];"
+      "}"
+      )
     (returns
       (program
         (circuit %foo.0 ([%v.1 (tvector 0 (tfield (field-native)))])
-             (tvector 0 (tboolean))
-          (bytes->vector 0 (vector->bytes 0 %v.1)))))
+             (tboolean)
+          (== %v.1
+              (safe-cast (tvector 0 (tfield (field-native)))
+                         (ttuple)
+                (tuple))))))
     )
 
-  ; The element type still matters for a vector that has elements.
+  (test
+    '(
+      "export circuit foo(v: Vector<0, Field>, w: Vector<0, Boolean>): Boolean {"
+      "  return v == w;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "incompatible types ~a and ~a for equality operator" ("Vector<0, Field>" "Vector<0, Boolean>")))
+    )
+
+  (test
+    '(
+      "export circuit foo(): Bytes<0> {"
+      "  return default<Vector<0, Field>> as Bytes<0>;"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "cannot cast from type ~a to type ~a" ("Vector<0, Field>" "Bytes<0>")))
+    )
+
+  (test
+    '(
+      "export circuit foo(): Bytes<0> {"
+      "  return default<Vector<0, Uint<8>>> as Bytes<0>;"
+      "}"
+      )
+    (returns
+      (program
+        (circuit %foo.0 ()
+             (tbytes 0)
+          (vector->bytes 0 (default (tvector 0 (tunsigned 255)))))))
+    )
+
+  ; The element type likewise matters for a vector that has elements.
   (test
     '(
       "export circuit foo(v: Vector<2, Field>): Vector<2, Boolean> {"
@@ -29174,32 +29447,20 @@ groups than for single tests.
 )
 
 (run-tests resolve-indices/simplify
-  ; The downstream type checkers likewise ignore the element types of zero-length
-  ; vectors in tuple/vector constructions and casts to Bytes<0>.
+  ; The element types of zero-length vectors matter in tuple/vector constructions.
   (test
     '(
       "export circuit foo(v: Vector<0, Field>, w: Vector<0, Boolean>, x: Vector<2, Boolean>): [Vector<3, Boolean>, Vector<0, Field>, Bytes<0>] {"
       "  return [[...v, ...x, true], [...v, ...w], v as Bytes<0>];"
       "}"
       )
-    (returns
-      (program
-        (public-ledger-declaration ())
-        (circuit %foo.0 ([%v.1 (tvector 0 (tfield (field-native)))]
-                         [%w.2 (tvector 0 (tboolean))]
-                         [%x.3 (tvector 2 (tboolean))])
-             (ttuple
-               (tvector 3 (tboolean))
-               (tvector 0 (tfield (field-native)))
-               (tbytes 0))
-          (tuple
-            (vector (spread 0 %v.1) (spread 2 %x.3) #t)
-            (vector (spread 0 %v.1) (spread 0 %w.2))
-            (vector->bytes 0 %v.1)))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 11" "tuple/vector construction expression with vector-typed spreads has element types ~a and ~a with no least upper bound" ("Field" "Boolean")))
     )
 
-  ; Zero-length vectors with different element types have the same type in every
-  ; pass, so the downstream type checkers accept what infer-types accepts.
+  ; Combining a zero-length vector with [] keeps its element type, so it still has no
+  ; upper bound with a zero-length vector whose element type is unrelated.
   (test
     '(
       "export circuit foo(b: Boolean, c: Boolean, v: Vector<0, Field>, w: Vector<0, Boolean>): [] {"
@@ -29207,17 +29468,9 @@ groups than for single tests.
       "  return t;"
       "}"
       )
-    (returns
-      (program
-        (public-ledger-declaration ())
-        (circuit %foo.0 ([%b.1 (tboolean)]
-                         [%c.2 (tboolean)]
-                         [%v.3 (tvector 0 (tfield (field-native)))]
-                         [%w.4 (tvector 0 (tboolean))])
-             (ttuple)
-          (let* ([[%t.5 (tvector 0 (tboolean))]
-                  (if %b.1 (if %c.2 %v.3 (tuple)) %w.4)])
-            %t.5))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 13" "mismatch between type ~a and type ~a of condition branches" ("Vector<0, Field>" "Vector<0, Boolean>")))
     )
 
   (test
@@ -30322,7 +30575,11 @@ groups than for single tests.
     (returns
       (program
         (public-ledger-declaration (constructor () (tuple)))
-        (circuit %bar.0 () (tvector 0 (tfield (field-native))) (tuple))))
+        (circuit %bar.0 ()
+             (tvector 0 (tfield (field-native)))
+          (safe-cast (tvector 0 (tfield (field-native)))
+                     (ttuple)
+            (tuple)))))
     )
 
   (test
@@ -30413,7 +30670,10 @@ groups than for single tests.
         (circuit %foo.0 ([%a.1 (tvector 0 (tboolean))]
                          [%i.2 (tfield (field-native))])
              (tboolean)
-          (== %a.1 (tuple-ref (tuple (tuple) (tuple) (tuple)) 0)))))
+          (== %a.1
+              (safe-cast (tvector 0 (tboolean))
+                         (ttuple)
+                (tuple-ref (tuple (tuple) (tuple) (tuple)) 0))))))
     )
 
   (test
@@ -30449,9 +30709,10 @@ groups than for single tests.
         (circuit %bar.0 ([%a.1 (tfield (field-native))]
                          [%v.2 (tvector 0 (tboolean))])
              (tvector 0 (tboolean))
-          (if (== %a.1 (safe-cast (tfield (field-native)) (tunsigned 0) 0))
+          (if (== %a.1
+                  (safe-cast (tfield (field-native)) (tunsigned 0) 0))
               %v.2
-              (tuple)))))
+              (safe-cast (tvector 0 (tboolean)) (ttuple) (tuple))))))
     )
 
   (test
@@ -32861,25 +33122,9 @@ groups than for single tests.
       "  }"
       "}"
       )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 (Kernel)))
-        (public-ledger-declaration
-          (%field.1 (__compact_Cell (tfield (field-native))))
-          (constructor ([%x.2 (tfield (field-native))])
-            (seq
-              (fold
-                (circuit ([%t.3 (ttuple)] [%x.4 (tunknown)])
-                     (ttuple)
-                  (seq
-                    (seq
-                      (public-ledger %field.1
-                        (write (safe-cast (tfield (field-native)) (tunknown) %x.4)))
-                      (tuple))
-                    %t.3))
-                (tuple)
-                (tuple))
-              (tuple))))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 7 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("for 'of' expression")))
     )
 
   ; pm-16893
@@ -32891,24 +33136,9 @@ groups than for single tests.
       "  }"
       "}"
       )
-    (returns
-      (program
-        (public-ledger-declaration
-          (constructor ([%x.0 (tfield (field-native))])
-            (seq
-              (fold
-                (circuit ([%t.1 (ttuple)] [%x.2 (tunknown)])
-                     (ttuple)
-                  (seq
-                    (seq
-                      (let* ([[%k.3 (tfield (field-native))]
-                              (safe-cast (tfield (field-native)) (tunknown) %x.2)])
-                        (tuple))
-                      (tuple))
-                    %t.1))
-                (tuple)
-                (tuple))
-              (tuple))))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("for 'of' expression")))
     )
 
   ; pm-16893
@@ -32918,19 +33148,9 @@ groups than for single tests.
       "  fold((a, x) => { const k: Field = x; return a; }, 0, []);"
       "}"
       )
-    (returns
-      (program
-        (public-ledger-declaration
-          (constructor ([%x.0 (tfield (field-native))])
-            (seq
-              (fold
-                (circuit ([%a.1 (tunsigned 0)] [%x.2 (tunknown)])
-                     (tunsigned 0)
-                  (let* ([[%k.3 (tfield (field-native))] (safe-cast (tfield (field-native)) (tunknown) %x.2)])
-                    %a.1))
-                0
-                (tuple))
-              (tuple))))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("fold third argument")))
     )
 
   ; pm-16893
@@ -32940,18 +33160,9 @@ groups than for single tests.
       "  map((x) => { const k: Field = x; return x; }, []);"
       "}"
       )
-    (returns
-      (program
-        (public-ledger-declaration
-          (constructor ([%x.0 (tfield (field-native))])
-            (seq
-              (map
-                (circuit ([%x.1 (tunknown)])
-                     (tunknown)
-                  (let* ([[%k.2 (tfield (field-native))] (safe-cast (tfield (field-native)) (tunknown) %x.1)])
-                    %x.1))
-                (tuple))
-              (tuple))))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("map second argument")))
     )
 
   ; pm-16893
@@ -32962,19 +33173,9 @@ groups than for single tests.
       "  map((x) => { const k: Field = x; return x; }, v);"
       "}"
       )
-    (returns
-      (program
-        (public-ledger-declaration
-          (constructor ([%x.0 (tfield (field-native))])
-            (seq
-              (let* ([[%v.1 (ttuple)] (tuple)])
-                (map
-                  (circuit ([%x.2 (tunknown)])
-                       (tunknown)
-                    (let* ([[%k.3 (tfield (field-native))] (safe-cast (tfield (field-native)) (tunknown) %x.2)])
-                      %x.2))
-                  %v.1))
-              (tuple))))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("map second argument")))
     )
 
   ; pm-16893
@@ -32987,7 +33188,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 43" "~a is an invalid ~a operand type for binary arithmetic operator ~a" ("Unknown" "left" +)))
+      irritants: '("testfile.compact line 3 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("map second argument")))
     )
 
   (test
@@ -32997,14 +33198,9 @@ groups than for single tests.
       "  map(foo, []);"
       "}"
       )
-    (returns
-      (program
-        (public-ledger-declaration
-          (constructor ([%x.0 (tfield (field-native))])
-            (seq
-              (map %foo.1 (tuple))
-              (tuple))))
-        (circuit %foo.1 ([%x.2 (tfield (field-native))]) (tfield (field-native)) %x.2)))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("map second argument")))
     )
 
   (test
@@ -33018,7 +33214,11 @@ groups than for single tests.
         (public-ledger-declaration
           (constructor ()
             (seq
-              (let* ([[%k.0 (tvector 0 (tfield (field-native)))] (tuple)]) (tuple))
+              (let* ([[%k.0 (tvector 0 (tfield (field-native)))]
+                      (safe-cast (tvector 0 (tfield (field-native)))
+                                 (ttuple)
+                        (tuple))])
+                (tuple))
               (tuple))))))
     )
   ; end of tests inherited from eliminate-redundant-upcasts
@@ -33279,20 +33479,20 @@ groups than for single tests.
 
   (test
     '(
-      "export circuit foo(): [] { return map((n: Field) => n + 1, []); }"
+      "export circuit foo(): Vector<0, Field> { return map((n: Field) => n + 1, default<Vector<0, Field>>); }"
       )
     (returns
       (program
         (public-ledger-declaration (constructor () (tuple)))
         (circuit %foo.0 ()
-             (ttuple)
+             (tvector 0 (tfield (field-native)))
           (map
             (circuit ([%n.1 (tfield (field-native))])
                  (tfield (field-native))
               (+ (tfield (field-native))
                  %n.1
                  (safe-cast (tfield (field-native)) (tunsigned 1) 1)))
-            (tuple)))))
+            (default (tvector 0 (tfield (field-native))))))))
     )
 
   (test
@@ -36165,7 +36365,7 @@ groups than for single tests.
   (test
     '(
       "ledger index: Field;"
-      "export circuit foo(b: Boolean, v: Vector<0, Field>): [] {"
+      "export circuit foo(b: Boolean, v: Vector<0, Field>): Vector<0, Field> {"
       "  return disclose(b) ? disclose(v) : [];"
       "}"
       )
@@ -36177,8 +36377,12 @@ groups than for single tests.
           (constructor () (tuple)))
         (circuit %foo.2 ([%b.3 (tboolean)]
                          [%v.4 (tvector 0 (tfield (field-native)))])
-             (ttuple)
-          (if (disclose %b.3) (disclose %v.4) (tuple)))))
+             (tvector 0 (tfield (field-native)))
+          (if (disclose %b.3)
+              (disclose %v.4)
+              (safe-cast (tvector 0 (tfield (field-native)))
+                         (ttuple)
+                (tuple))))))
     )
 
   (test
@@ -36383,7 +36587,7 @@ groups than for single tests.
       "ledger counter: Counter;"
       ""
       "export circuit adonis(p: Field): [] {"
-      "  for (const y of counter -= 7 as Uint<16>, counter += 3 as Uint<16>) {"
+      "  for (const y of counter -= 7 as Uint<16>, counter += 3 as Uint<16>, default<Vector<0, Field>>) {"
       "    counter += p as Uint<16>;"
       "  }"
       "}"
@@ -36398,7 +36602,7 @@ groups than for single tests.
              (ttuple)
           (seq
             (fold
-              (circuit ([%t.4 (ttuple)] [%y.5 (tunknown)])
+              (circuit ([%t.4 (ttuple)] [%y.5 (tfield (field-native))])
                    (ttuple)
                 (seq
                   (seq
@@ -36414,7 +36618,8 @@ groups than for single tests.
                   (public-ledger %counter.1 (0) decrement %tmp.7))
                 (let* ([[%tmp.8 (tunsigned 65535)]
                         (safe-cast (tunsigned 65535) (tunsigned 3) 3)])
-                  (public-ledger %counter.1 (0) increment %tmp.8))))
+                  (public-ledger %counter.1 (0) increment %tmp.8))
+                (default (tvector 0 (tfield (field-native))))))
             (tuple)))))
     )
 
@@ -36425,7 +36630,7 @@ groups than for single tests.
       "ledger counter: Counter;"
       ""
       "export circuit adonis(p: Field): [] {"
-      "  for (const y of counter -= (7 as Uint<16>), counter += (3 as Uint<16>)) {"
+      "  for (const y of counter -= (7 as Uint<16>), counter += (3 as Uint<16>), default<Vector<0, Field>>) {"
       "    counter += p as Uint<16>;"
       "  }"
       "}"
@@ -36440,7 +36645,7 @@ groups than for single tests.
              (ttuple)
           (seq
             (fold
-              (circuit ([%t.4 (ttuple)] [%y.5 (tunknown)])
+              (circuit ([%t.4 (ttuple)] [%y.5 (tfield (field-native))])
                    (ttuple)
                 (seq
                   (seq
@@ -36456,7 +36661,8 @@ groups than for single tests.
                   (public-ledger %counter.1 (0) decrement %tmp.7))
                 (let* ([[%tmp.8 (tunsigned 65535)]
                         (safe-cast (tunsigned 65535) (tunsigned 3) 3)])
-                  (public-ledger %counter.1 (0) increment %tmp.8))))
+                  (public-ledger %counter.1 (0) increment %tmp.8))
+                (default (tvector 0 (tfield (field-native))))))
             (tuple)))))
     )
 
@@ -36474,7 +36680,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 7 char 16" "~a is an invalid ~a operand type for binary arithmetic operator ~a" ("Unknown" "right" +)))
+      irritants: '("testfile.compact line 6 char 3" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("for 'of' expression")))
     )
 
   ; pm-17201
@@ -36492,8 +36698,15 @@ groups than for single tests.
         (public-ledger-declaration
           ()
           (constructor ()
-            (seq (call %bar.0 (tuple (tuple))) (tuple))))
-        (circuit %bar.0 ([%v.1 (tvector 1 (tvector 0 (tfield (field-native))))])
+            (seq
+              (call %bar.0
+                (safe-cast (tvector 1 (tvector 0 (tfield (field-native))))
+                           (ttuple (ttuple))
+                  (tuple (tuple))))
+              (tuple))))
+        (circuit %bar.0 ([%v.1 (tvector
+                                 1
+                                 (tvector 0 (tfield (field-native))))])
              (ttuple)
           (seq (tuple-ref %v.1 0) (tuple)))))
     )
@@ -36514,7 +36727,12 @@ groups than for single tests.
         (public-ledger-declaration
           ()
           (constructor ()
-            (seq (call %bar.0 (tuple (tuple))) (tuple))))
+            (seq
+              (call %bar.0
+                (safe-cast (tvector 1 (tvector 0 (tfield (field-native))))
+                           (ttuple (ttuple))
+                  (tuple (tuple))))
+              (tuple))))
         (circuit %bar.0 ([%v.1 (tvector 1 (tvector 0 (tfield (field-native))))])
              (ttuple)
           (seq
@@ -37398,8 +37616,7 @@ groups than for single tests.
     (succeeds)
     )
 
-  ; a zero-length vector has no elements, so zero-length vectors can be combined even
-  ; when their element types have different shapes
+  ; zero-length vectors can be combined only when their element types have a least upper bound
   (test
     '(
       "struct P { a: Field; b: Bytes<32>; }"
@@ -37407,7 +37624,9 @@ groups than for single tests.
       "  return b ? x : y;"
       "}"
       )
-    (succeeds)
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 10" "mismatch between type ~a and type ~a of condition branches" ("Vector<0, struct P<a: Field, b: Bytes<32>>>" "Vector<0, Field>")))
     )
 
   (test
@@ -37416,10 +37635,12 @@ groups than for single tests.
       "  return [x, y, ...default<Vector<0, []>>];"
       "}"
       )
-    (succeeds)
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "tuple/vector construction expression with vector-typed spreads has element types ~a and ~a with no least upper bound" ("Vector<0, [Field, Boolean]>" "Vector<0, Field>")))
     )
 
-  ; a zero-length vector carries no witness data, so storing one discloses nothing
+  ; a zero-length vector can be stored only where its element type is accepted
   (test
     '(
       "witness w(): Vector<0, Field>;"
@@ -37428,7 +37649,35 @@ groups than for single tests.
       "  l = w();"
       "}"
       )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("=" "Vector<0, Boolean>" "Vector<0, Field>")))
+    )
+
+  ; a zero-length vector carries no witness data, so storing one discloses nothing
+  (test
+    '(
+      "witness w(): Vector<0, Field>;"
+      "export ledger l: Vector<0, Field>;"
+      "export circuit foo(): [] {"
+      "  l = w();"
+      "}"
+      )
     (succeeds)
+    )
+
+  ; a spread of a zero-length vector constrains the element type of the elements that follow
+  (test
+    '(
+      "witness w(): Vector<2, Field>;"
+      "export ledger l: Vector<2, Field>;"
+      "export circuit foo(x: Vector<0, [Field, Boolean]>): [] {"
+      "  l = [...x, ...w()];"
+      "}"
+      )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 7" "tuple/vector construction expression with vector-typed spreads has element types ~a and ~a with no least upper bound" ("[Field, Boolean]" "Field")))
     )
 
   ; a spread of a zero-length vector does not hide the disclosure of the elements that follow
@@ -37436,7 +37685,7 @@ groups than for single tests.
     '(
       "witness w(): Vector<2, Field>;"
       "export ledger l: Vector<2, Field>;"
-      "export circuit foo(x: Vector<0, [Field, Boolean]>): [] {"
+      "export circuit foo(x: Vector<0, Field>): [] {"
       "  l = [...x, ...w()];"
       "}"
       )
@@ -43651,7 +43900,10 @@ groups than for single tests.
              (ttuple)
           (seq
             (assert
-              (let* ([[%v.1 (tvector 0 (tfield (field-native)))] (tuple)])
+              (let* ([[%v.1 (tvector 0 (tfield (field-native)))]
+                      (safe-cast (tvector 0 (tfield (field-native)))
+                                 (ttuple)
+                        (tuple))])
                 (let* ([[%t.2 (tboolean)] #t]
                        [[%t.3 (tvector 0 (tfield (field-native)))] %v.1])
                   %t.2))
@@ -53132,7 +53384,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 10" "expected a non-empty tuple, vector, or Bytes type, received ~a" ("[]")))
+      irritants: '("testfile.compact line 3 char 10" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("tuple reference with a non-constant index")))
     )
 
   (test
@@ -53166,17 +53418,9 @@ groups than for single tests.
       "  return slice<0>(v, k);"
       "}"
       )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration
-          ((%forceField.1
-             (0)
-             (__compact_Cell (ty ((afield)) ((tfield (field-native))))))))
-        (circuit %foo.2 ((argument () (ty () ())))
-             (ty () ())
-          (= 1 () (public-ledger %forceField.1 (0) write 7))
-          ())))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 10" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("tuple slice with a non-constant index")))
     )
 
   (test
@@ -53200,7 +53444,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 10" "invalid slice index ~d and length ~d for vector of length ~d" (1 0 0)))
+      irritants: '("testfile.compact line 3 char 10" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("tuple slice with a non-constant index")))
     )
 
   (test
@@ -53632,7 +53876,7 @@ groups than for single tests.
                 (let* ([[%v.22 (tboolean)]
                         (if %a.17
                             #f
-                            (fold %foo.13 #t (tuple-ref (tuple (tuple)) 0)))])
+                            (fold %foo.13 #t (default (tvector 0 (tfield (field-native))))))])
                   (seq
                     (if %a.17
                         (if %b.18
@@ -53755,7 +53999,7 @@ groups than for single tests.
         (constructor ([%state.51 (tfield (field-native))])
           (seq
             (fold
-              (circuit ([%t.52 (ttuple)] [%i.53 (tunknown)])
+              (circuit ([%t.52 (ttuple)] [%i.53 (tunsigned 3)])
                    (ttuple)
                 (seq
                   (seq
@@ -53765,7 +54009,7 @@ groups than for single tests.
                     (tuple))
                   %t.52))
               (tuple)
-              (tuple))
+              (default (tvector 0 (tunsigned 3))))
             (tuple)))))
     (pass-returns reject-recursive-circuits
       (program
@@ -53816,7 +54060,7 @@ groups than for single tests.
           (constructor ([%state.51 (tfield (field-native))])
             (seq
               (fold
-                (circuit ([%t.52 (ttuple)] [%i.53 (tunknown)])
+                (circuit ([%t.52 (ttuple)] [%i.53 (tunsigned 3)])
                      (ttuple)
                   (seq
                     (seq
@@ -53826,7 +54070,7 @@ groups than for single tests.
                       (tuple))
                     %t.52))
                 (tuple)
-                (tuple))
+                (default (tvector 0 (tunsigned 3))))
               (tuple))))
         (circuit %foo.13 ([%a.14 (tboolean)]
                           [%b.15 (tfield (field-native))])
@@ -53850,7 +54094,7 @@ groups than for single tests.
                 (let* ([[%v.22 (tboolean)]
                         (if %a.17
                             #f
-                            (fold %foo.13 #t (tuple-ref (tuple (tuple)) 0)))])
+                            (fold %foo.13 #t (default (tvector 0 (tfield (field-native))))))])
                   (seq
                     (if %a.17
                         (if %b.18
@@ -57025,7 +57269,7 @@ groups than for single tests.
       "ledger impure: Boolean;"
       "circuit add(x: Field, y: Field): Field { return x + y; }"
       "circuit foo(x: Field): Boolean {"
-      "  return x == fold(add, 1 as Field, []);"
+      "  return x == fold(add, 1 as Field, default<Vector<0, Field>>);"
       "}"
       "export circuit bar() : Boolean {"
       "  impure = true;"
@@ -65096,7 +65340,7 @@ groups than for single tests.
       irritants: '("testfile.compact line 2 char 31" "structure ~s has no field named ~s" (S z)))
     )
 
-  ; every order of zero-length vector elements is accepted by every pass
+  ; elements that are zero-length vectors with unrelated element types have no upper bound
   (test
     '(
       "export pure circuit f1(): Vector<3, Vector<0, Field>> {"
@@ -65114,14 +65358,71 @@ groups than for single tests.
       "  return v;"
       "}"
       )
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 2 char 10" "tuple/vector construction expression with vector-typed spreads has element types ~a and ~a with no least upper bound" ("Vector<0, Boolean>" "Vector<0, Field>")))
+    )
+
+  ; every order of [] and zero-length vector elements is accepted by every pass
+  (test
+    '(
+      "export pure circuit f1(): Vector<2, Vector<0, Field>> {"
+      "  return [[], default<Vector<0, Field>>, ...default<Vector<0, []>>];"
+      "}"
+      "export pure circuit f2(): Vector<2, Vector<0, Field>> {"
+      "  return [default<Vector<0, Field>>, [], ...default<Vector<0, []>>];"
+      "}"
+      "export ledger v: Vector<2, Vector<0, Field>>;"
+      "export circuit g(x: Vector<0, Field>): Vector<2, Vector<0, Field>> {"
+      "  v = disclose([x, [], ...default<Vector<0, []>>]);"
+      "  return v;"
+      "}"
+      )
     (stage-javascript
       `(
         "test('check 1', async () => {"
         "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
-        "  for (const f of [C.circuits.f1, C.circuits.f2, C.circuits.f3]) {"
-        "    expect((await f(Ctxt)).result).toEqual([[], [], []]);"
+        "  for (const f of [C.circuits.f1, C.circuits.f2]) {"
+        "    expect((await f(Ctxt)).result).toEqual([[], []]);"
         "  }"
-        "  expect((await C.circuits.g(Ctxt, [])).result).toEqual([[], [], []]);"
+        "  expect((await C.circuits.g(Ctxt, [])).result).toEqual([[], []]);"
+        "});"
+        ))
+    )
+
+  ; zero-length maps, slices and ranges are accepted by every pass
+  (test
+    '(
+      "export circuit f1(v: Vector<0, Field>): Vector<0, Field> {"
+      "  return [...map((x) => x + 1, v)];"
+      "}"
+      "export circuit f2(v: Vector<0, Uint<8>>): Bytes<0> {"
+      "  return Bytes[...map((x) => x, v)];"
+      "}"
+      "export circuit f3(v: Vector<0, Field>): Vector<0, Field> {"
+      "  return fold((a: Vector<0, Field>, i: Uint<8>): Vector<0, Field> => slice<0>(map((x) => x + 1, a), i), v, [0, 0]);"
+      "}"
+      "circuit sum<#N>(): Field {"
+      "  return fold((a: Field, x): Field => a + x, 0 as Field, [...map((x) => x as Field, default<Vector<N, Uint<8>>>)]);"
+      "}"
+      "export ledger total: Field;"
+      "circuit count<#N>(): [] {"
+      "  for (const i of 0..N) { total = total + i + 1; }"
+      "}"
+      "export circuit f4(): Field {"
+      "  count<0>();"
+      "  count<3>();"
+      "  return total + sum<0>() + sum<3>();"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
+        "  expect((await C.circuits.f1(Ctxt, [])).result).toEqual([]);"
+        "  expect((await C.circuits.f2(Ctxt, [])).result).toEqual(new Uint8Array([]));"
+        "  expect((await C.circuits.f3(Ctxt, [])).result).toEqual([]);"
+        "  expect((await C.circuits.f4(Ctxt)).result).toEqual(6n);"
         "});"
         ))
     )
@@ -67915,7 +68216,7 @@ groups than for single tests.
     '(
       "circuit add(x: Field, y: Field): Field { return x + y; }"
       "circuit foo(x: Field): Boolean {"
-      "  return x == fold(add, 1 as Field, []);"
+      "  return x == fold(add, 1 as Field, default<Vector<0, Field>>);"
       "}"
       "export circuit bar() : Boolean {"
       "  return foo(1 as Field);"
@@ -74616,7 +74917,7 @@ groups than for single tests.
 
   (test
     '(
-      "export circuit foo(): [] { return map((n: Field) => n + 1, []); }"
+      "export circuit foo(): Vector<0, Field> { return map((n: Field) => n + 1, default<Vector<0, Field>>); }"
       )
     (stage-javascript
       '(
@@ -74683,15 +74984,9 @@ groups than for single tests.
       "  f1 = disclose(a);"
       "}"
       )
-    (stage-javascript
-      '(
-        "test('check 1', async () => {"
-        "  var [C, Ctxt] = await startContract(contractCode, {}, 0);"
-        "  Ctxt = (await C.circuits.foo(Ctxt, [])).context;"
-        "  let L = contractCode.ledger(Ctxt.callContext.currentQueryContext.state);"
-        "  expect(L.f1).toEqual([]);"
-        "  });"
-        ))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 6" "expected right-hand side of ~a to have type ~a but received ~a" ("=" "[]" "Vector<0, Field>")))
     )
 
   (test
@@ -75832,13 +76127,9 @@ groups than for single tests.
       "  return slice<0>(v, k);"
       "}"
       )
-    (stage-javascript
-      '(
-        "test('check 1', async () => {"
-        "  const [C, Ctxt] = await startContract(contractCode, {}, 0);"
-        "  expect((await C.circuits.foo(Ctxt, [])).result).toEqual([]);"
-        "  });"
-        ))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 10" "~a should be a vector but has the empty tuple type [], which has no element type; use a value of type Vector<0, T> instead" ("tuple slice with a non-constant index")))
     )
 
   (test
@@ -76046,64 +76337,9 @@ groups than for single tests.
       "  return F;"
       "}"
       )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration
-          ((%F.1
-             (0)
-             (__compact_Cell
-               (ty ((abytes 4) (abytes 4) (abytes 4) (abytes 4) (abytes 4)
-                     (abytes 4))
-                   ((tunsigned 4294967295) (tunsigned 4294967295) (tunsigned 4294967295)
-                     (tunsigned 4294967295) (tunsigned 4294967295)
-                     (tunsigned 4294967295)))))))
-        (circuit %foo.2 ((argument
-                           (%iv.3 %iv.4 %iv.5 %iv.6 %iv.7 %iv.8 %iv.9 %iv.10
-                            %iv.11 %iv.12 %iv.13 %iv.14 %iv.15 %iv.16 %iv.17
-                            %iv.18 %iv.19 %iv.20 %iv.21 %iv.22 %iv.23 %iv.24
-                            %iv.25 %iv.26 %iv.27 %iv.28 %iv.29 %iv.30 %iv.31
-                            %iv.32 %iv.33 %iv.34)
-                           (ty ((abytes 2) (abytes 2) (abytes 2) (abytes 2)
-                                (abytes 2) (abytes 2) (abytes 2) (abytes 2)
-                                (abytes 2) (abytes 2) (abytes 2) (abytes 2)
-                                (abytes 2) (abytes 2) (abytes 2) (abytes 2)
-                                (abytes 2) (abytes 2) (abytes 2) (abytes 2)
-                                (abytes 2) (abytes 2) (abytes 2) (abytes 2)
-                                (abytes 2) (abytes 2) (abytes 2) (abytes 2)
-                                (abytes 2) (abytes 2) (abytes 2) (abytes 2))
-                               ((tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)
-                                (tunsigned 65535) (tunsigned 65535)))))
-             (ty ((abytes 4) (abytes 4) (abytes 4) (abytes 4) (abytes 4)
-                   (abytes 4))
-                 ((tunsigned 4294967295) (tunsigned 4294967295) (tunsigned 4294967295)
-                   (tunsigned 4294967295) (tunsigned 4294967295)
-                   (tunsigned 4294967295)))
-          (= 1 ()
-             (public-ledger %F.1 (0) write
-               %iv.3
-               %iv.7
-               %iv.8
-               %iv.18
-               %iv.19
-               %iv.34))
-          (= 1 (%t.35 %t.36 %t.37 %t.38 %t.39 %t.40)
-             (public-ledger %F.1 (0) read))
-          (%t.35 %t.36 %t.37 %t.38 %t.39 %t.40))))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 5 char 7" "tuple/vector construction expression with vector-typed spreads has element types ~a and ~a with no least upper bound" ("Uint<16>" "Boolean")))
     )
 
   (test
@@ -76257,7 +76493,7 @@ groups than for single tests.
   (test
     '(
       "export ledger F: Vector<0, Uint<32>>;"
-      "export circuit foo(iv: []): Vector<0, Uint<32>> {"
+      "export circuit foo(iv: Vector<0, Uint<32>>): Vector<0, Uint<32>> {"
       "  const v = disclose(iv);"
       "  F = [...map((x) => x, v), ...[]];"
       "  return F;"
@@ -77415,19 +77651,9 @@ groups than for single tests.
       " return F;"
       "}"
       )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration
-          ((%F.1 (0) (__compact_Cell (ty () ())))))
-        (circuit %foo.2 ((argument
-                           (%bv.3)
-                           (ty ((abytes 10))
-                               ((tunsigned 1208925819614629174706175)))))
-             (ty () ())
-          (= 1 () (public-ledger %F.1 (0) write))
-          (= 1 () (public-ledger %F.1 (0) read))
-          ())))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 3 char 7" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Uint<8>") ("Uint<7>"))))
     )
 
   (test
@@ -77529,16 +77755,9 @@ groups than for single tests.
       " return F;"
       "}"
       )
-    (returns
-      (program
-        (kernel-declaration (%kernel.0 () (Kernel)))
-        (public-ledger-declaration
-          ((%F.1 (0) (__compact_Cell (ty () ())))))
-        (circuit %foo.2 ()
-             (ty () ())
-          (= 1 () (public-ledger %F.1 (0) write))
-          (= 1 () (public-ledger %F.1 (0) read))
-          ())))
+    (oops
+      message: "~a:\n  ~?"
+      irritants: '("testfile.compact line 4 char 7" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Uint<8>") ("Uint<7>"))))
     )
 
   (test
@@ -77698,7 +77917,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("=" "Vector<10, Uint<16>>" "Vector<0, Uint<0..510>>")))
+      irritants: '("testfile.compact line 3 char 7" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Uint<8>" "Uint<8>") ("Uint<7>" "Uint<8>"))))
     )
 
   (test
@@ -77711,7 +77930,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 3 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("=" "Vector<10, Uint<16>>" "Vector<0, Uint<0..638>>")))
+      irritants: '("testfile.compact line 3 char 7" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Uint<8>" "Uint<8>") ("Uint<8>" "Uint<7>"))))
     )
 
   (test
@@ -77881,7 +78100,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("=" "Vector<10, Uint<16>>" "Vector<0, Uint<0..510>>")))
+      irritants: '("testfile.compact line 4 char 7" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Uint<8>" "Uint<8>") ("Uint<7>" "Uint<8>"))))
     )
 
   (test
@@ -77895,7 +78114,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 5" "expected right-hand side of ~a to have type ~a but received ~a" ("=" "Vector<10, Uint<16>>" "Vector<0, Uint<0..638>>")))
+      irritants: '("testfile.compact line 4 char 7" "incompatible arguments in call to anonymous circuit\n    supplied argument types:\n      (~{~a~^, ~})\n    declared circuit type:\n      (~{~a~^, ~})" (("Uint<8>" "Uint<8>") ("Uint<8>" "Uint<7>"))))
     )
 
   (test
@@ -78079,7 +78298,7 @@ groups than for single tests.
       "  const bv1 = Bytes[3, 5, 7, 9, 11, 13, 15, 17, 19, 21];"
       "  const bv2 = [2, 4, 6, 8, 10];"
       "  const bv3 = Bytes[1, 3, 5, 7, 9, 11, 13, 15, 17, 19];"
-      "  F = map((x: Uint<9>, y: Uint<8>, z: Field) => x * 2 + y + 3 * z, disclose(slice<0>(bv1, 0)), disclose(slice<0>([...bv2, ...bv2], 0)), disclose(map((v) => v as Field, slice<0>(bv3, 0))));"
+      "  F = map((x: Uint<9>, y: Uint<8>, z: Field) => x * 2 + y + 3 * z, disclose(slice<0>(bv1, 0)), disclose(slice<0>([...bv2, ...bv2], 0) as Vector<0, Uint<8>>), disclose(map((v) => v as Field, slice<0>(bv3, 0))));"
       " return F;"
       "}"
       )
@@ -78595,7 +78814,7 @@ groups than for single tests.
     '(
       "ledger F: Field;"
       "export circuit foo(bv1: Bytes<10>, bv2: Vector<5, Uint<8>>): Field {"
-      "  F = fold((q: Field, x: Uint<8>, y: Uint<8>) => q * 2 + x + y * 3, 7 as Field, disclose(slice<0>(bv1, 0)), disclose([]));"
+      "  F = fold((q: Field, x: Uint<8>, y: Uint<8>) => q * 2 + x + y * 3, 7 as Field, disclose(slice<0>(bv1, 0)), disclose(default<Vector<0, Uint<8>>>));"
       "  return F;"
       "}"
       )
@@ -79486,7 +79705,7 @@ groups than for single tests.
       "ledger F: Bytes<7>;"
       "export circuit foo(ibv: Bytes<10>): Bytes<7> {"
       "  const bv = disclose(ibv);"
-      "  for (const x of []) {"
+      "  for (const x of default<Vector<0, Uint<8>>>) {"
       "    F = Bytes[...slice<2>(bv, 3), x, ...[x], ...slice<3>(bv, 6)];"
       "  }"
       "  return F;"
@@ -79506,7 +79725,7 @@ groups than for single tests.
     '(
       "ledger F: Vector<2, Field>;"
       "export circuit foo(): Vector<2, Field> {"
-      "  for (const x of []) {"
+      "  for (const x of default<Vector<0, Field>>) {"
       "    F = [x, ...[x],];"
       "  }"
       "  return F;"
@@ -79526,7 +79745,7 @@ groups than for single tests.
     '(
       "ledger F: Vector<2, Field>;"
       "export circuit foo(): Vector<2, Field> {"
-      "  for (const x of []) {"
+      "  for (const x of default<Vector<0, Field>>) {"
       "    F = [x, ...[x], ...x];"
       "  }"
       "  return F;"
@@ -79534,7 +79753,7 @@ groups than for single tests.
       )
     (oops
       message: "~a:\n  ~?"
-      irritants: '("testfile.compact line 4 char 21" "expected tuple/vector spread expression to have a tuple, Vector, or Bytes type but received ~a" ("Unknown")))
+      irritants: '("testfile.compact line 4 char 21" "expected tuple/vector spread expression to have a tuple, Vector, or Bytes type but received ~a" ("Field")))
     )
 
   (test

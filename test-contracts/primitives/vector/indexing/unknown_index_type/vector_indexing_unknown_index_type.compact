@@ -15,8 +15,8 @@
 
 import CompactStandardLibrary;
 
-// Iterating the empty untyped vector gives the loop variable type Unknown, which
-// cannot be used as an index (an index must have an unsigned type).
+// The empty tuple [] has no element type, so iterating over it is rejected before the
+// type of the loop variable matters to the index expression.
 export circuit vector_indexing_unknown_index_type(): [] {
     const vector: Vector<16, Uint<16>> = default<Vector<16, Uint<16>>>;
 

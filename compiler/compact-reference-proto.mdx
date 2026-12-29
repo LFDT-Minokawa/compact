@@ -470,11 +470,13 @@ The following are the primitive types of Compact:
 
 - `Vector<`*n*, *T*`>`, where *n* is a natural number literal or generic natural-number
   parameter and *T* is a type, is a shorthand notation for the tuple type
-  `[`*T*, ⋯, *T*`]` with *n* occurrences of the type *T*.
-  Note that a vector type and the corresponding tuple type are two different ways
+  `[`*T*, ⋯, *T*`]` with *n* occurrences of the type *T* when *n* is not zero.
+  Note that such a vector type and the corresponding tuple type are two different ways
   of writing exactly the same type.
   Unless otherwise specified, type rules for vector types are derived from the
   rules for the corresponding tuple type.
+  [Zero-length vector types](#subtyping-and-least-upper-bounds) are different from
+  the empty tuple type `[]`.
 
 - `Bytes<`*n*`>`, where *n* is a natural number literal or a generic natural-number parameter,
   is the type of _byte vectors_ of length *n*.
@@ -907,15 +909,15 @@ upper bound of the first type and *S* where *S* is the least upper bound of the
 remaining types.
 
 **Tuple and vector types:**
-Every vector type is equivalent to some tuple type.
+Every vector type of nonzero length is equivalent to some tuple type.
 Specifically, as noted in the earlier section on [Primitive types](#primitive-types),
 the vector type `Vector<`*n*, *T*`>` is equivalent to the tuple type
-`[`*T*, ⋯, *T*`]` with *n* occurrences of *T*.
+`[`*T*, ⋯, *T*`]` with *n* occurrences of *T* when *n* is not zero.
 
-Thus the above subtyping rule for tuple types applies to vector types as well:
-every vector type is a subtype of the equivalent tuple type and possibly of some
-other tuple and vector types.
-In general, a vector type `Vector<`*n*, *T*`>` is a subtype of a tuple type
+Thus the above subtyping rule for tuple types applies to vector types of nonzero
+length as well: every such vector type is a subtype of the equivalent tuple type
+and possibly of some other tuple and vector types.
+In general, a vector type `Vector<`*n*, *T*`>`, *n* != 0, is a subtype of a tuple type
 `[`*S<sub>1</sub>*, ⋯, *S<sub>n</sub>*`]` if *T* is a subtype of each of the
 types *S<sub>1</sub>*, ⋯, *S<sub>n</sub>*.
 This means, for instance, that a vector can often be passed to a circuit where a
@@ -937,6 +939,18 @@ type, but it might not be the same as the vector type.
 For example, `[Uint<16>, Uint<16>]` has the vector type `Vector<2, Uint<16>>`,
 and the two types are the same, whereas `[Uint<8>, Uint<16>]` also has the
 vector type `Vector<2, Uint<16>>`, but the types are not the same.
+
+Zero-length vector types are not equivalent to any tuple type, because a vector type
+has an element type even when its length is zero, while the empty tuple type `[]` has none:
+
+- `[]` is a subtype of `Vector<0, `*T*`>` for every type *T*.
+- `Vector<0, `*T*`>` is not a subtype of `[]`, and it is a subtype of
+  `Vector<0, `*U*`>` only when *T* is a subtype of *U*.
+- `[]` does not have a vector type, because the empty set of element types has no
+  least upper bound.
+  It is therefore a static error to use `map`, `fold`, or `for` over a value of type
+  `[]`; use a value of a vector type instead, such as `[] as Vector<0, `*T*`>` or
+  `default<Vector<0, `*T*`>>`.
 
 ## Patterns and destructuring
 
@@ -2015,6 +2029,7 @@ following form:
 This kind of `for` statement is typed by typing *expr* and verifying that
 it is a `Vector` type, a tuple type that
 [has a vector type](#subtyping-and-least-upper-bounds), or a `Bytes` type.
+It may not be the empty tuple type `[]`, which does not have a vector type.
 
 Evaluating this kind of `for` requires determining the vector, tuple, or
 byte-vector value *v* of *expr* then evaluating
@@ -3036,6 +3051,8 @@ If the type of the *ith* parameter to *fun* is *T*, then the *ith* sequence-valu
 subexpression must have the vector type `Vector<`*n*, *S*`>` where *S* is a subtype of
 *T*, or it must be the byte-vector type `Bytes<`*n*`>` and `Uint<8>` must be a subtype
 of *T*.
+No sequence-value subexpression may have the empty tuple type `[]`, which does not
+[have a vector type](#subtyping-and-least-upper-bounds).
 The type of the `map` expression is `Vector<`*n*, *R*`>`; `map` produces a vector
 regardless of whether the input sequence-value subexpressions are vectors, tuples,
 byte vectors, or some combination.
@@ -3054,6 +3071,7 @@ If the type of parameter *i*+1 of *fun* is *T*, then the type of the *ith*
 sequence-value subexpression must have the vector type `Vector<`*n*, *S*`>` where *S*
 is a subtype of *T*, or it must be the byte-vector type `Bytes<`*n*`>` and `Uint<8>`
 must be a subtype of *T*.
+As for `map`, no sequence-value subexpression may have the empty tuple type `[]`.
 The type of the entire expression is *R*.
 
 Map expressions are evaluated by evaluating the sequence-value subexpressions
@@ -3114,7 +3132,7 @@ Any cast not covered by one of the rules is not allowed.
   This rule is straightforward, but some implications regarding tuple and
   vector types are worth noting:
 
-  - Since `Vector<`*n*, *T*`>` is the same type as `[`*T*, ⋯, *T*`]` of length *n*,
+  - Since `Vector<`*n*, *T*`>`, *n* != 0, is the same type as `[`*T*, ⋯, *T*`]` of length *n*,
     a cast from either of these types to the other is allowed but not required.
   - If a tuple type `[`*T<sub>1</sub>*, ⋯, *T<sub>n</sub>*`]`
     [has a vector type](#subtyping-and-least-upper-bounds) `Vector<`*n*, *S*`>`,
@@ -3122,7 +3140,7 @@ Any cast not covered by one of the rules is not allowed.
     tuple type to the vector type is allowed but not required.
     For example, values of type `[Uint<8>, Uint<16>]` can be used where values of
     type `Vector<2, Uint<16>>` are required.
-  - Since a vector type `Vector<`*n*, *T*`>` is a subtype of any tuple type
+  - Since a vector type `Vector<`*n*, *T*`>`, *n* != 0, is a subtype of any tuple type
     `[`*S<sub>1</sub>*, ⋯, *S<sub>n</sub>*`]` where *T* is a subtype
     of each *S*, a cast from the vector type to the tuple type is allowed but not
     required.
