@@ -13,20 +13,43 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { checkConformance } from '@midnightntwrk/compact-runtime-v1';
+import {
+    createConstructorContext,
+    encodeContractAddress,
+} from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
 import { defineRuntimeTest } from '@test/compact-test';
+import { createCrossContractContext } from '@test/contract';
 
-export default defineRuntimeTest<typeof Contract>(import.meta.url, async () => {
-    const { declaredInterfaces, circuitSignatures } =
-        await import('./.build/contract/index.js');
+// The contract calls a second deployment of itself through `CounterView`.
+// It exports more circuits than `CounterView` declares.
+export default defineRuntimeTest<typeof Contract>(
+    import.meta.url,
+    async (Contract) => {
+        const generated = await import('./.build/contract/index.js');
+        const contract = new Contract({});
+        const address = 'cd'.repeat(32);
+        const peer = { bytes: encodeContractAddress(address) };
+        const init = () => createConstructorContext(undefined, '0'.repeat(64));
+        const caller = await contract.initialState(init());
+        const callee = await contract.initialState(init());
+        const ctx = await createCrossContractContext(
+            import.meta.url,
+            generated,
+            'contract_interface_conforming',
+            caller,
+            { [address]: callee.currentContractState },
+        );
 
-    // The implementation exports more circuits than the caller requires.
-    expect(Object.keys(declaredInterfaces.CounterView)).toEqual(['up']);
-    expect(circuitSignatures.contract_interface_conforming).toBeDefined();
-    expect(
-        checkConformance(declaredInterfaces.CounterView, circuitSignatures),
-    ).toEqual({ outcome: 'Conformant' });
-});
+        expect(Object.keys(generated.circuitSignatures)).toEqual([
+            'up',
+            'contract_interface_conforming',
+        ]);
+        const { result, context } =
+            await contract.circuits.contract_interface_conforming(ctx, peer);
+        expect(result).toEqual([]);
+        expect(context.queryContexts[address]).toBeDefined();
+    },
+);

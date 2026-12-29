@@ -13,17 +13,60 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { checkConformance } from '@midnightntwrk/compact-runtime-v1';
+import {
+    ModuleResolutionError,
+    createConstructorContext,
+    encodeContractAddress,
+} from '@midnightntwrk/compact-runtime-v1';
 import { expect } from 'vitest';
 
 import type { Contract } from './.build/contract/index.js';
 import { defineRuntimeTest } from '@test/compact-test';
+import { createCrossContractContext } from '@test/contract';
 
-export default defineRuntimeTest<typeof Contract>(import.meta.url, async () => {
-    const { declaredInterfaces, circuitSignatures } =
-        await import('./.build/contract/index.js');
+// The contract calls a second deployment of itself through `CounterView`,
+// which declares `up` as returning a Boolean; the contract's `up` returns nothing.
+export default defineRuntimeTest<typeof Contract>(
+    import.meta.url,
+    async (Contract) => {
+        const generated = await import('./.build/contract/index.js');
+        const contract = new Contract({});
+        const address = 'cd'.repeat(32);
+        const peer = { bytes: encodeContractAddress(address) };
+        const init = () => createConstructorContext(undefined, '0'.repeat(64));
+        const caller = await contract.initialState(init());
+        const callee = await contract.initialState(init());
+        const ctx = await createCrossContractContext(
+            import.meta.url,
+            generated,
+            'contract_interface_wrong_result',
+            caller,
+            { [address]: callee.currentContractState },
+        );
 
-    expect(
-        checkConformance(declaredInterfaces.CounterView, circuitSignatures),
-    ).toEqual({ outcome: 'Violation', circuitId: 'up', check: 'ResultType' });
-});
+        const error = await contract.circuits
+            .contract_interface_wrong_result(ctx, peer)
+            .then(
+                () => undefined,
+                (e: unknown) => e,
+            );
+        if (!ModuleResolutionError.is(error)) {
+            throw new Error(
+                `expected a ModuleResolutionError, got ${String(error)}`,
+            );
+        }
+        expect(error.failure).toMatchObject({
+            kind: 'NonconformantImplementation',
+            circuitId: 'up',
+            check: 'ResultType',
+        });
+        expect(error.message).toContain(
+            [
+                "circuit 'up' returns a different type.",
+                '',
+                '  declared:     up(Uint<16>): Boolean',
+                '  implemented:  up(Uint<16>): []',
+            ].join('\n'),
+        );
+    },
+);

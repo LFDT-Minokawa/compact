@@ -29,6 +29,7 @@ export * from './interface-descriptor.js';
 export * from './verifier-key-hash.js';
 export * from './module.js';
 export * from './conformance.js';
+export * from './signature-format.js';
 export * from './module-resolution.js';
 export * from './contract.js';
 export * from './providers.js';

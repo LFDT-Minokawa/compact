@@ -66885,8 +66885,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -66977,8 +66976,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -67078,8 +67076,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -67199,8 +67196,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -69843,6 +69839,22 @@ groups than for single tests.
     ((source-file "test-center/composable/EntryPoint/Caller.compact")
      (stage-javascript callerCode "test-center/ts/composable/entry-point.ts")))
 
+  (test-group
+    ((source-file "test-center/composable/SameName/FieldCallee.compact")
+     (stage-javascript fieldCalleeCode '()))
+    ((source-file "test-center/composable/SameName/BooleanCallee.compact")
+     (stage-javascript booleanCalleeCode '()))
+    ((source-file "test-center/composable/SameName/LeftCallee.compact")
+     (stage-javascript leftCalleeCode '()))
+    ((source-file "test-center/composable/SameName/RightCallee.compact")
+     (stage-javascript rightCalleeCode '()))
+    ((source-file "test-center/composable/SameName/ResultCaller.compact")
+     (stage-javascript resultCallerCode '()))
+    ((source-file "test-center/composable/SameName/DisjointCaller.compact")
+     (stage-javascript disjointCallerCode '()))
+    ((source-file "test-center/composable/SameName/BoundCaller.compact")
+     (stage-javascript boundCallerCode "test-center/ts/composable/same-name.ts")))
+
   (test
     "examples/tiny.compact"
     (output-file "compiler/testdir/contract/index.d.ts"
@@ -69894,8 +69906,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     ; WARNING: Do not replace this wholesale...maintain the structure of the first several
     ; lines to avoid hard-coding a specific runtime version string into the test
     (output-file "compiler/testdir/contract/index.js"
@@ -70534,8 +70545,6 @@ groups than for single tests.
         "  'public_key': {pure: true, provable: false, argumentTypes: [{tag: 'Bytes', length: 32}], resultType: {tag: 'Bytes', length: 32}},"
         "};"
         ""
-        "export const declaredInterfaces = {};"
-        ""
         "//# sourceMappingURL=index.js.map"))
     (output-file "compiler/testdir/contract/index.js.map"
       `(
@@ -70548,8 +70557,8 @@ groups than for single tests.
         ;; for ledger 10 each partialProofData in index.js has an innerProofs line, which
         ;; nothing maps to
         ,(if (feature-ledger-10)
-             "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\""
-             "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;;;\"")
+             "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;\""
+             "  \"mappings\": \";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAsDA;;;;;;;;;;;;;MA2BA,AAAA,GAOC;;;;;cAPW,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;sEAAR,GAAQ;;;;OAOnB;MAWD,AAAA,GAEC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MASD,AAAA,KAQC;;;;;;;;;;;;;;;;;;;;;;;OAAA;MAMD,MAAA,UAEC;;OAAA;;;;;;;;;;;;GAnEA;EALD;;;;;UAAY,GAAQ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAHpB;;;;;;;;;yEAA4B;IAC5B;;;;;;;;;yEAA2B;IAC3B;;;;;;;;;yEAAoB;UAEZ,IAAyB;UAC/B,KAAS,sBAAc,IAAE;IAAzB;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;;;;;;GACN;ECpCD,AAAA,OAEC,CAFsB,OAAQ,mCACU,OAAK,KAC7C;EAED,AAAA,OAEC,4CAAA;EA7BD,AAAA,iBAAA,CAAA,OAAA;oEAAA,OAAA;;GAAA;EDqEA,AAAA,qBAAwC;;0DAAxC,kBAAwC;;;;;;;;;;;;;;GAAA;EAQxC,AAAA,iBAEC,4BAFgB,GAAQ;mCAChB;;;;;;;;;;;wGAAK;;WAAI,GAAC;GAClB;EAED,AAAA,YAOC,4BAPW,GAAQ;;;UAEZ,IAAyB;UACzB,KAAoB,sBAAH,IAAE;IACzB;;;;;;;2HAAY,KAAG;;yEAAN;IACT;;;;;;;2HAAiB,GAAC;;yEAAb;IACL;;;;;;;;;yEAAK;;GACN;EAWD,AAAA,YAEC;;kDAD0C;;;;;;;;;;;uHAAK;;;;GAC/C;EASD,AAAA,cAQC;;;UANO,IAAyB;UACzB,KAAoB,sBAAH,IAAE;0CAClB,KAAG;kEAAI;;;;;;;;;;;uIAAS;;UACvB,KAAS;IAAT;;;;;;;2HAAA,KAAS;;yEAAA;IACT;;;;;;;;;yEAAK;IACL;;;;;;;;;yEAAK;;GACN;EAMD,AAAA,aAEC,CAFkB,IAAa;;mCACmD,IAAE;GACpF;;;;;;;;;;;;;;;;;;;;IA1ED;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;EAwE3B,AAAA,UAEC;;;;UAFkB,IAAa;;;;;;;;wCAAb,IAAa;GAE/B;;;;;;;;;;;\"")
         "}"))
     (stage-javascript "test-center/ts/tiny.ts")
   )
@@ -71047,8 +71056,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -71112,8 +71120,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -71170,8 +71177,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -71260,8 +71266,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "const witnesses = { witnesses(private_state: any, witnesses: bigint): [any, bigint] { return [private_state, witnesses + 11n]; } };"
@@ -72179,8 +72184,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     )
 
   (test
@@ -72485,8 +72489,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     )
 
   (test
@@ -73259,8 +73262,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     )
 
   (test
@@ -73947,8 +73949,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -81205,8 +81206,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -81266,8 +81266,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -81327,8 +81326,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -81385,8 +81383,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -81449,8 +81446,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -81536,8 +81532,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     (stage-javascript
       '(
         "test('check 1', async () => {"
@@ -82683,8 +82678,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     )
 
   (test
@@ -84245,8 +84239,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     ; WARNING: Do not replace this wholesale...maintain the structure of the first several
     ; lines to avoid hard-coding a specific runtime version string into the test
     (output-file "compiler/testdir/contract/index.js"
@@ -84576,8 +84569,6 @@ groups than for single tests.
         "export const circuitSignatures = {"
         "  'foo': {pure: false, provable: true, argumentTypes: [], resultType: {tag: 'Tuple', types: []}},"
         "};"
-        ""
-        "export const declaredInterfaces = {};"
         ""
         "//# sourceMappingURL=index.js.map"))
     )
@@ -86341,8 +86332,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     )
 
   (test
@@ -88976,8 +88966,8 @@ groups than for single tests.
         "    {tag: 'Secp256k1Scalar'},"
         "    {tag: 'Secp256k1Point'}]);"
         "});"
-        "test('an absent declaredInterfaces is an empty object', () => {"
-        "  expect(curveCode.declaredInterfaces).toEqual({});"
+        "test('no table of contract types is exported', () => {"
+        "  expect(Object.hasOwn(curveCode, 'declaredInterfaces')).toEqual(false);"
         "});"
         ))
     )
@@ -89115,20 +89105,30 @@ groups than for single tests.
          ))
      (stage-javascript
        '(
-         "test('declaredInterfaces records the contract types called through', () => {"
-         "  const d = contractCode.declaredInterfaces;"
-         "  expect(Object.keys(d)).toEqual(['Adder']);"
-         "  expect(Object.keys(d.Adder).sort()).toEqual(['addTo', 'peek']);"
-         "  const u64 = {tag: 'Uint', maxval: (2n ** 64n - 1n).toString()};"
-         "  expect(d.Adder.addTo.argumentTypes).toEqual([u64]);"
-         "  expect(d.Adder.addTo.resultType).toEqual(u64);"
-         "  expect(d.Adder.peek.argumentTypes).toEqual([]);"
+         "test('a refused call shows the declared circuit beside the implemented one', async () => {"
+         "  // Adder's addTo touches no ledger state, so it has no proof, and a circuit declared in a"
+         "  // contract type must have one."
+         "  const chain = new TestChain();"
+         "  const adder = await chain.deploy({ module: Adder, args: [], initialPrivateState: 0 });"
+         "  const caller = await chain.deploy({ module: contractCode, args: [adder.encodedAddress], initialPrivateState: 0 });"
+         "  const call = chain.call({ module: contractCode, address: caller.address, witnesses: {}, privateState: 0, circuitId: 'useAdder', args: [] });"
+         "  await expect(call).rejects.toThrow(["
+         "    'The module resolved for the callee does not implement contract type Adder:',"
+         "    \"circuit 'addTo' is not among the module's provable circuits, so it has no proof to match the call.\","
+         "    '',"
+         "    '  declared:     addTo(Uint<64>): Uint<64>',"
+         "    '  implemented:  addTo(Uint<64>): Uint<64> (not provable)',"
+         "  ].join('\\n'));"
+         "  await expect(call).rejects.toThrow('  contract type:  Adder (testfile.compact line 1 char 1)');"
          "});"
          "test('a contract type in argument position', () => {"
          "  const c = contractCode.circuitSignatures.takesAdder.argumentTypes[0];"
          "  if (c.tag !== 'Contract') throw new Error(`expected a Contract, got ${c.tag}`);"
          "  expect(c.name).toEqual('Adder');"
-         "  expect(c.circuits).toEqual(contractCode.declaredInterfaces.Adder);"
+         "  const u64 = {tag: 'Uint', maxval: (2n ** 64n - 1n).toString()};"
+         "  expect(c.circuits).toEqual({"
+         "    addTo: {argumentTypes: [u64], resultType: u64},"
+         "    peek: {argumentTypes: [], resultType: {tag: 'Field'}}});"
          "});"
          )))
     )
@@ -89152,14 +89152,21 @@ groups than for single tests.
          ))
      (stage-javascript
        '(
-         "test('declaredInterfaces records the contract types called through', () => {"
-         "  const d = contractCode.declaredInterfaces;"
-         "  expect(Object.keys(d)).toEqual(['Adder']);"
-         "  expect(Object.keys(d.Adder).sort()).toEqual(['addTo', 'peek']);"
-         "  const u64 = {tag: 'Uint', maxval: (2n ** 64n - 1n).toString()};"
-         "  expect(d.Adder.addTo.argumentTypes).toEqual([u64]);"
-         "  expect(d.Adder.addTo.resultType).toEqual(u64);"
-         "  expect(d.Adder.peek.argumentTypes).toEqual([]);"
+         "test('a refused call shows the declared circuit beside the implemented one', async () => {"
+         "  // Adder's addTo touches no ledger state, so it has no proof, and a circuit declared in a"
+         "  // contract type must have one."
+         "  const chain = new TestChain();"
+         "  const adder = await chain.deploy({ module: Adder, args: [], initialPrivateState: 0 });"
+         "  const caller = await chain.deploy({ module: contractCode, args: [], initialPrivateState: 0 });"
+         "  const call = chain.call({ module: contractCode, address: caller.address, witnesses: {}, privateState: 0, circuitId: 'useAdder', args: [adder.encodedAddress] });"
+         "  await expect(call).rejects.toThrow(["
+         "    'The module resolved for the callee does not implement contract type Adder:',"
+         "    \"circuit 'addTo' is not among the module's provable circuits, so it has no proof to match the call.\","
+         "    '',"
+         "    '  declared:     addTo(Uint<64>): Uint<64>',"
+         "    '  implemented:  addTo(Uint<64>): Uint<64> (not provable)',"
+         "  ].join('\\n'));"
+         "  await expect(call).rejects.toThrow('  contract type:  Adder (testfile.compact line 1 char 1)');"
          "});"
          )))
     )
@@ -91403,8 +91410,7 @@ groups than for single tests.
         "export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;"
         "export declare const pureCircuits: PureCircuits;"
         "export declare const expectedVk: Record<string, string>;"
-        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"
-        "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;"))
+        "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;"))
     )
 
   (test
@@ -93249,6 +93255,37 @@ groups than for single tests.
                (format "  \"runtime-version\": \"~a\"," runtime-v1-version-string)
                "  \"onchain-runtime-version\": \"4.0\","
                "  \"zkir-version\": \"3.2\","))))
+    )
+)
+
+;; two contract types named C
+(run-tests save-manifest
+  (test
+    '(
+      "module M1 { export contract C { circuit a(): Field; } }"
+      "module M2 { export contract C { circuit a(): Boolean; } }"
+      "import M1 prefix m1_;"
+      "import M2 prefix m2_;"
+      "export ledger f: Field;"
+      "export ledger g: Boolean;"
+      "export circuit foo(y0: m1_C, z0: m2_C): [] {"
+      "  const y = disclose(y0);"
+      "  const z = disclose(z0);"
+      "  f = disclose(y.a());"
+      "  g = disclose(z.a());"
+      "}"
+      )
+    (custom-check
+      (lambda (pass-name x)
+        (and (output-has-lines? "compiler/testdir/contract/index.js"
+               "const _interface_0 = {'a': {argumentTypes: [], resultType: {tag: 'Boolean'}}};"
+               "const _interface_1 = {'a': {argumentTypes: [], resultType: {tag: 'Field'}}};"
+               "                   interfaceLocation: 'testfile.compact line 1 char 13',"
+               "                   declaration: _interface_1,"
+               "                   interfaceLocation: 'testfile.compact line 2 char 13',"
+               "                   declaration: _interface_0,")
+             (not (output-has-lines? "compiler/testdir/contract/index.js"
+                    "                   declaration: declaredInterfaces['C'],")))))
     )
 )
 

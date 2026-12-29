@@ -14,7 +14,7 @@
 // limitations under the License.
 
 import { CircuitContext, CircuitId, CircuitResults } from './circuit-context.js';
-import { CircuitSignatures, DeclaredInterfaces } from './interface-descriptor.js';
+import { CircuitSignatures } from './interface-descriptor.js';
 
 /**
  * A circuit that threads the circuit context and produces proof data.
@@ -52,6 +52,4 @@ export type Module = {
   readonly expectedVk: Readonly<Record<CircuitId, string>>;
   /** What this module implements. */
   readonly circuitSignatures: CircuitSignatures;
-  /** The contract types this module itself calls through. */
-  readonly declaredInterfaces: DeclaredInterfaces;
 };

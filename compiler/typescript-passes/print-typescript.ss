@@ -910,7 +910,6 @@
             (display-string "export declare const pureCircuits: PureCircuits;\n")
             (display-string "export declare const expectedVk: Record<string, string>;\n")
             (display-string "export declare const circuitSignatures: __compactRuntime.CircuitSignatures;\n")
-            (display-string "export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;\n")
             ))))
 
     (define (format-curve-type ctype)
@@ -956,7 +955,13 @@
         [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...))
          (assert cannot-happen)]))
 
-    (module (print-contract.js)
+    (module (print-contract.js contract-interface-name)
+      ;; keyed by the descriptor's text, since two contract types can share a name
+      (define interface-table (make-hashtable string-hash string=?))
+      (define (contract-interface-name tcc*)
+        (or (hashtable-ref interface-table (format-interface-descriptor tcc*) #f)
+            (internal-errorf 'print-typescript
+              "no interface constant for a contract type a call is made on")))
       (define (print-contract-header)
         (printf "import * as __compactRuntime from '~a';\n" (target-runtime-package (current-target)))
         (printf "__compactRuntime.checkRuntimeVersion('~a');\n" (target-runtime-version (current-target)))
@@ -2202,16 +2207,17 @@
             xpelt*)))
 
       ;; contract-type* holds exactly the contract types a call is made on.
-      (define (print-declared-interfaces contract-type*)
-        (print-table "declaredInterfaces"
-          (map
-            (lambda (contract-type)
-              (strict-nanopass-case (Ltypescript Contract-Type) contract-type
-                [(tcontract ,src ,contract-name ,tcc* ...)
-                 (format "~a: ~a"
-                   (format-javascript-string (symbol->string contract-name))
-                   (format-interface-descriptor tcc*))]))
-            contract-type*)))
+      (define (print-contract-interfaces contract-type*)
+        (for-each
+          (lambda (contract-type)
+            (strict-nanopass-case (Ltypescript Contract-Type) contract-type
+              [(tcontract ,src ,contract-name ,tcc* ...)
+               (let ([text (format-interface-descriptor tcc*)])
+                 (unless (hashtable-contains? interface-table text)
+                   (let ([name (format "_interface_~d" (hashtable-size interface-table))])
+                     (hashtable-set! interface-table text name)
+                     (printf "const ~a = ~a;\n\n" name text))))]))
+          contract-type*))
 
       ;; The per-circuit fingerprints computed in passes.ss after key generation. Empty for a build
       ;; that generates no keys, such as --skip-zk.
@@ -2239,10 +2245,10 @@
             (print-contract-header)
             (print-exported-types xpelt*)
             (print-contract-descriptors src descriptor-id* type*)
+            (print-contract-interfaces contract-type*)
             (print-contract-class src xpelt* uname*)
             (print-expected-vk)
             (print-circuit-signatures xpelt*)
-            (print-declared-interfaces contract-type*)
             (print-contract-footer)
             (record-sourcemap-eof! sourcemap-tracker (port-position (current-output-port)))
             (display-sourcemap sourcemap-tracker (get-target-port 'contract.js.map))))))
@@ -3274,7 +3280,8 @@
      ;;   await __compactRuntime.crossContractCall({
      ;;     context,
      ;;     interfaceName: '<contract-name>',
-     ;;     declaration: declaredInterfaces['<contract-name>'],
+     ;;     interfaceLocation: '<where the contract type was written>',
+     ;;     declaration: _interface_<n>,
      ;;     calleeCircuitId: '<elt-name>',
      ;;     calleeAddress: <receiver-expr>,
      ;;     partialProofData,
@@ -3304,7 +3311,8 @@
               1 ((make-Qsep ",")
                  "context"
                  (format "interfaceName: ~a" interface-name)
-                 (format "declaration: declaredInterfaces[~a]" interface-name)
+                 (format "interfaceLocation: ~a" (format-source-object-js src^))
+                 (format "declaration: ~a" (contract-interface-name tcc*))
                  (format "calleeCircuitId: ~a" (format-javascript-string (symbol->string elt-name)))
                  (make-Qconcat "calleeAddress: " callee-address)
                  "partialProofData"

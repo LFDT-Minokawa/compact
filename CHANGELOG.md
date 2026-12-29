@@ -5,6 +5,68 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.104, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
+
+### Fixed
+
+- A cross-contract call could be checked at run time against the wrong contract
+  type when a program contained two contract types with the same name, such as
+  one declared in each of two modules, or one that is the least upper bound of
+  two others.
+  The generated code looked the type up by name, and of two types with one name
+  only one was found.
+  A callee that implemented the contract type its call was written against could
+  be refused, and one that did not could be accepted and fail later, when the
+  proof was generated.
+  Each call is now checked against the contract type of the value it is made on,
+  whatever that type is named.
+  Callers must be recompiled to get the fix.
+
+### Changed
+
+- The error for a cross-contract call that cannot be bound to an implementation
+  is now laid out over several lines.
+  It gives the caller's and the callee's addresses and the name of the contract
+  type with the source location where the program wrote it, which tells two
+  contract types of the same name apart.
+  When the callee's module does not implement the contract type, it shows the
+  declared signature of the circuit at fault beside the implemented one, as in
+
+  ```
+  Cross-contract call to circuit 'a' could not be bound to an implementation.
+
+    caller:         <caller address>
+    callee:         <callee address>
+    contract type:  C (Caller.compact line 3 char 13)
+
+  The module resolved for the callee does not implement contract type C:
+  circuit 'a' returns a different type.
+
+    declared:     a(): Boolean
+    implemented:  a(): Field
+  ```
+
+  Arguments are counted from one in these messages, where they were counted
+  from zero.
+  The `argumentIndex` of a `ModuleResolutionFailure` still counts from zero.
+- A `NonconformantImplementation` failure carries the signatures that were
+  compared, as `declared` and `implemented`, or `provided` (the names of the
+  circuits the module does implement) when the circuit is missing.
+- `ModuleResolutionContext` has an optional `interfaceLocation`, the source
+  location of the contract type the call was made through.
+- The Compact runtime exports `formatSignature` and `formatSignatureType`, which
+  print a circuit signature and a type as Compact source writes them.
+
+### Removed
+
+- Generated contract modules no longer export a `declaredInterfaces` table, and
+  the Compact runtime no longer has the `DeclaredInterfaces` type or the
+  `declaredInterfaces` member of `Module`.
+  The table was keyed by contract type name, so it could not hold two contract
+  types of one name, and nothing reads it now that each call site carries the
+  contract type it is checked against.
+  The same information remains in the `contracts` list of `contract-info.json`.
+
 ## [Toolchain 0.38.103, language 0.30.102, runtime-v1 0.23.100, runtime-v2 0.23.100]
 
 ### Fixed

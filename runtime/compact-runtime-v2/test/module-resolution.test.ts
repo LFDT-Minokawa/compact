@@ -18,9 +18,11 @@
 import { describe, expect, test } from 'vitest';
 import {
   CompactError,
+  InterfaceCircuitDeclaration,
   ModuleResolutionContext,
   ModuleResolutionError,
   ModuleResolutionFailure,
+  SignatureType,
   asVerifierKeyHash,
 } from '../src/index.js';
 
@@ -33,6 +35,14 @@ const CONTEXT: ModuleResolutionContext = {
   interfaceName: 'Token',
   callerAddress: CALLER,
 };
+
+const CALL = [
+  "Cross-contract call to circuit 'transfer' could not be bound to an implementation.",
+  '',
+  `  caller:         ${CALLER}`,
+  `  callee:         ${CALLEE}`,
+  '  contract type:  Token',
+].join('\n');
 
 const VK_A = asVerifierKeyHash('a'.repeat(64));
 const VK_B = asVerifierKeyHash('b'.repeat(64));
@@ -65,9 +75,10 @@ describe('ModuleResolutionError message', () => {
     const explanations = new Set<string>();
     for (const failure of failures) {
       const message = new ModuleResolutionError(CONTEXT, failure).message;
-      const tail = message.slice(message.indexOf('implementation: '));
-      expect(tail.length).toBeGreaterThan('implementation: '.length + 1);
-      explanations.add(tail);
+      expect(message.startsWith(`${CALL}\n\n`)).toEqual(true);
+      const explanation = message.slice(CALL.length + 2);
+      expect(explanation.length).toBeGreaterThan(1);
+      explanations.add(explanation);
     }
     expect(explanations.size).toEqual(failures.length);
   });
@@ -109,7 +120,8 @@ describe('ModuleResolutionError message', () => {
       unreadableTag: 'BagTag',
       argumentIndex: 1,
     });
-    expect(inArgument.message).toContain('argument 1');
+    // messages count arguments from one
+    expect(inArgument.message).toContain("argument 2 of circuit 'transfer'");
   });
 
   test('a malformed fingerprint is reported as such, not as a mismatch', () => {
@@ -140,7 +152,197 @@ describe('ModuleResolutionError message', () => {
       check: 'ArgumentType',
       argumentIndex: 2,
     });
-    expect(err.message).toContain('argument 2');
+    expect(err.message).toContain("argument 3 of circuit 'transfer' has a different type");
+  });
+});
+
+describe('ModuleResolutionError layout', () => {
+  const TRANSFER: InterfaceCircuitDeclaration = {
+    argumentTypes: [
+      { tag: 'Bytes', length: 32 },
+      { tag: 'Uint', maxval: '18446744073709551615' },
+    ],
+    resultType: { tag: 'Boolean' },
+  };
+
+  test('the call is described first, one fact to a line', () => {
+    expect(new ModuleResolutionError(CONTEXT, { kind: 'UnsupportedImplementation' }).message).toEqual(
+      [
+        "Cross-contract call to circuit 'transfer' could not be bound to an implementation.",
+        '',
+        `  caller:         ${CALLER}`,
+        `  callee:         ${CALLEE}`,
+        '  contract type:  Token',
+        '',
+        "The module provider has no binding for the callee's address.",
+      ].join('\n'),
+    );
+  });
+
+  test('the contract type is followed by where it was written, when the call site says', () => {
+    const located = { ...CONTEXT, interfaceLocation: 'Caller.compact line 3 char 13' };
+    expect(new ModuleResolutionError(located, { kind: 'OperationAbsent' }).message).toContain(
+      '\n  contract type:  Token (Caller.compact line 3 char 13)\n',
+    );
+  });
+
+  test('a differing result type shows the declared signature above the implemented one', () => {
+    const err = new ModuleResolutionError(CONTEXT, {
+      kind: 'NonconformantImplementation',
+      circuitId: 'transfer',
+      check: 'ResultType',
+      declared: TRANSFER,
+      implemented: { ...TRANSFER, resultType: { tag: 'Field' } },
+    });
+    expect(err.message).toEqual(
+      [
+        CALL,
+        '',
+        'The module resolved for the callee does not implement contract type Token:',
+        "circuit 'transfer' returns a different type.",
+        '',
+        '  declared:     transfer(Bytes<32>, Uint<64>): Boolean',
+        '  implemented:  transfer(Bytes<32>, Uint<64>): Field',
+      ].join('\n'),
+    );
+  });
+
+  test('a differing argument is named by its position, counted from one', () => {
+    const err = new ModuleResolutionError(CONTEXT, {
+      kind: 'NonconformantImplementation',
+      circuitId: 'transfer',
+      check: 'ArgumentType',
+      argumentIndex: 1,
+      declared: TRANSFER,
+      implemented: {
+        ...TRANSFER,
+        argumentTypes: [
+          { tag: 'Bytes', length: 32 },
+          { tag: 'Uint', maxval: '255' },
+        ],
+      },
+    });
+    expect(err.message.slice(CALL.length)).toEqual(
+      [
+        '',
+        '',
+        'The module resolved for the callee does not implement contract type Token:',
+        "argument 2 of circuit 'transfer' has a different type.",
+        '',
+        '  declared:     transfer(Bytes<32>, Uint<64>): Boolean',
+        '  implemented:  transfer(Bytes<32>, Uint<8>): Boolean',
+      ].join('\n'),
+    );
+  });
+
+  test('a differing argument count shows both signatures', () => {
+    const err = new ModuleResolutionError(CONTEXT, {
+      kind: 'NonconformantImplementation',
+      circuitId: 'transfer',
+      check: 'Arity',
+      declared: TRANSFER,
+      implemented: { ...TRANSFER, argumentTypes: [{ tag: 'Bytes', length: 32 }] },
+    });
+    expect(err.message).toContain("circuit 'transfer' takes a different number of arguments.");
+    expect(err.message).toContain(
+      '\n  declared:     transfer(Bytes<32>, Uint<64>): Boolean\n  implemented:  transfer(Bytes<32>): Boolean',
+    );
+  });
+
+  test('a missing circuit lists what the module does provide', () => {
+    const err = new ModuleResolutionError(CONTEXT, {
+      kind: 'NonconformantImplementation',
+      circuitId: 'transfer',
+      check: 'Existence',
+      declared: TRANSFER,
+      provided: ['balanceOf', 'mint'],
+    });
+    expect(err.message.slice(CALL.length)).toEqual(
+      [
+        '',
+        '',
+        'The module resolved for the callee does not implement contract type Token:',
+        "circuit 'transfer' is missing.",
+        '',
+        '  declared:     transfer(Bytes<32>, Uint<64>): Boolean',
+        "  implemented:  no circuit named 'transfer' (the module provides: balanceOf, mint)",
+      ].join('\n'),
+    );
+  });
+
+  test('a long list of provided circuits is cut short, and an empty one is said to be empty', () => {
+    const provided = Array.from({ length: 11 }, (_unused, i) => `c${i}`);
+    const failure = {
+      kind: 'NonconformantImplementation',
+      circuitId: 'transfer',
+      check: 'Existence',
+      declared: TRANSFER,
+    } as const;
+    expect(new ModuleResolutionError(CONTEXT, { ...failure, provided }).message).toContain(
+      '(the module provides: c0, c1, c2, c3, c4, c5, c6, c7 and 3 more)',
+    );
+    expect(new ModuleResolutionError(CONTEXT, { ...failure, provided: [] }).message).toContain(
+      "no circuit named 'transfer' (the module provides no circuits)",
+    );
+  });
+
+  test('a circuit without a proof is marked as such', () => {
+    const err = new ModuleResolutionError(CONTEXT, {
+      kind: 'NonconformantImplementation',
+      circuitId: 'transfer',
+      check: 'Provability',
+      declared: TRANSFER,
+      implemented: TRANSFER,
+    });
+    expect(err.message).toContain('\n  implemented:  transfer(Bytes<32>, Uint<64>): Boolean (not provable)');
+  });
+
+  test('named types that differ only inside are printed in full', () => {
+    const point = (y: SignatureType): SignatureType => ({
+      tag: 'Struct',
+      name: 'Point',
+      elements: [
+        { name: 'x', type: { tag: 'Field' } },
+        { name: 'y', type: y },
+      ],
+    });
+    const err = new ModuleResolutionError(CONTEXT, {
+      kind: 'NonconformantImplementation',
+      circuitId: 'origin',
+      check: 'ResultType',
+      declared: { argumentTypes: [], resultType: point({ tag: 'Field' }) },
+      implemented: { argumentTypes: [], resultType: point({ tag: 'Boolean' }) },
+    });
+    expect(err.message).toContain(
+      '\n  declared:     origin(): struct Point<x: Field, y: Field>\n  implemented:  origin(): struct Point<x: Field, y: Boolean>',
+    );
+  });
+
+  test('a failure that carries no signatures still reads as a sentence', () => {
+    const err = new ModuleResolutionError(CONTEXT, {
+      kind: 'NonconformantImplementation',
+      circuitId: 'transfer',
+      check: 'Existence',
+    });
+    expect(err.message.endsWith("does not implement contract type Token:\ncircuit 'transfer' is missing.")).toEqual(true);
+  });
+
+  test('a key mismatch shows the two fingerprints one above the other', () => {
+    const err = new ModuleResolutionError(CONTEXT, {
+      kind: 'ImplementationMismatch',
+      circuitId: 'transfer',
+      expected: VK_A,
+      actual: VK_B,
+    });
+    expect(err.message.endsWith(`\n\n  module:    ${VK_A}\n  on chain:  ${VK_B}`)).toEqual(true);
+  });
+
+  test('no line carries trailing whitespace', () => {
+    for (const failure of Object.values(ALL_FAILURES)) {
+      for (const line of new ModuleResolutionError(CONTEXT, failure).message.split('\n')) {
+        expect(line).toEqual(line.trimEnd());
+      }
+    }
   });
 });
 

@@ -77,7 +77,3 @@ export type CircuitSignature = InterfaceCircuitDeclaration & {
 
 /** The `circuitSignatures` export of a generated contract module. */
 export type CircuitSignatures = Readonly<Record<string, CircuitSignature>>;
-
-/** The `declaredInterfaces` export of a generated contract module, keyed by
- *  contract type name. Those names are local to the declaring contract. */
-export type DeclaredInterfaces = Readonly<Record<string, InterfaceDescriptor>>;
