@@ -1,6 +1,6 @@
 # Compact language usage index
 
-Scanned the **755 fixtures** in `test-contracts/`.
+Scanned the **831 fixtures** in `test-contracts/`.
 
 ## Not covered by any fixture — 21
 
@@ -34,12 +34,12 @@ Declared in `parser.ss — keywordDataTypes`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 288 |
-| `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 684 |
-| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 979 |
-| `Opaque` | [`test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact:18`](../../test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact#L18) | 28 |
+| `Boolean` | [`test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact:21`](../../test-contracts/keywords/assert/old_statement_syntax/assert_old_statement_syntax.compact#L21) | 296 |
+| `Bytes` | [`test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact:16`](../../test-contracts/keywords/circuit/duplicate_definitions_unused/circuit_duplicate_definitions_unused.compact#L16) | 689 |
+| `Field` | [`test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact:16`](../../test-contracts/keywords/assert/in_untaken_branch/assert_in_untaken_branch.compact#L16) | 1021 |
+| `Opaque` | [`test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact:18`](../../test-contracts/keywords/ledger/digit_leading_program_element/ledger_digit_leading_program_element.compact#L18) | 61 |
 | `Uint` | [`test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact:16`](../../test-contracts/keywords/circuit/communications_commitment/default/circuit_communications_commitment_default.compact#L16) | 548 |
-| `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 230 |
+| `Vector` | [`test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact:16`](../../test-contracts/keywords/circuit/overload_ambiguous_by_widening/circuit_overload_ambiguous_by_widening.compact#L16) | 236 |
 
 ## Standard library circuits — 33/33 covered
 
@@ -87,7 +87,7 @@ Declared in `shipped Compact libraries — export struct`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `Maybe` | [`test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact:17`](../../test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact#L17) | 22 |
+| `Maybe` | [`test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact:17`](../../test-contracts/keywords/import/stdlib_requires_import/import_stdlib_requires_import.compact#L17) | 23 |
 | `Either` | [`test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact:21`](../../test-contracts/keywords/constructor/cannot_call_create_zswap_output/constructor_cannot_call_create_zswap_output.compact#L21) | 40 |
 | `MerkleTreeDigest` | [`test-contracts/stdlib/merkle_tree/digest_default/merkle_tree_digest_default.compact:19`](../../test-contracts/stdlib/merkle_tree/digest_default/merkle_tree_digest_default.compact#L19) | 2 |
 | `MerkleTreePathEntry` | [`test-contracts/stdlib/merkle_tree/path_entry_default/merkle_tree_path_entry_default.compact:19`](../../test-contracts/stdlib/merkle_tree/path_entry_default/merkle_tree_path_entry_default.compact#L19) | 2 |
@@ -217,7 +217,7 @@ Declared in `compiler sources — declare-native-entry`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `transientHash` | [`test-contracts/stdlib/transient_hash/anative_types/transient_hash_anative_types.compact:32`](../../test-contracts/stdlib/transient_hash/anative_types/transient_hash_anative_types.compact#L32) | 14 |
+| `transientHash` | [`test-contracts/stdlib/accumulator/generic_native/accumulator_generic_native.compact:20`](../../test-contracts/stdlib/accumulator/generic_native/accumulator_generic_native.compact#L20) | 15 |
 | `transientCommit` | [`test-contracts/stdlib/transient_commit/anative_types/transient_commit_anative_types.compact:32`](../../test-contracts/stdlib/transient_commit/anative_types/transient_commit_anative_types.compact#L32) | 14 |
 | `persistentHash` | [`test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact:21`](../../test-contracts/stdlib/jubjub/scalar/keygen_without_jubjub_input_derived_point/jubjub_scalar_keygen_without_jubjub_input_derived_point.compact#L21) | 62 |
 | `persistentCommit` | [`test-contracts/stdlib/persistent_commit/anative_types/persistent_commit_anative_types.compact:32`](../../test-contracts/stdlib/persistent_commit/anative_types/persistent_commit_anative_types.compact#L32) | 13 |
@@ -251,7 +251,7 @@ Declared in `compiler sources — declare-native-type`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `JubjubScalar` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:20`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L20) | 80 |
+| `JubjubScalar` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:20`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L20) | 81 |
 | `JubjubPoint` | [`test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact:24`](../../test-contracts/stdlib/hash_to_curve/anative_types/hash_to_curve_anative_types.compact#L24) | 41 |
 | `Curve25519Base` | [`test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact:20`](../../test-contracts/stdlib/curve25519/base/casts/to_boolean/curve25519_base_casts_to_boolean.compact#L20) | 20 |
 | `Curve25519Scalar` | [`test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact:20`](../../test-contracts/stdlib/curve25519/default/maybe_either/curve25519_default_maybe_either.compact#L20) | 22 |
@@ -269,8 +269,8 @@ Declared in `compiler sources — declare-inline-entry`.
 
 | name | first usage | uses |
 |---|---|---:|
-| `serialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:25`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L25) | 38 |
-| `deserialize` | [`test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact:26`](../../test-contracts/stdlib/jubjub/scalar/serialize/basic/jubjub_scalar_serialize_basic.compact#L26) | 42 |
+| `serialize` | [`test-contracts/stdlib/accumulator/serialize/accumulator_serialize.compact:20`](../../test-contracts/stdlib/accumulator/serialize/accumulator_serialize.compact#L20) | 39 |
+| `deserialize` | [`test-contracts/stdlib/accumulator/deserialize/accumulator_deserialize.compact:20`](../../test-contracts/stdlib/accumulator/deserialize/accumulator_deserialize.compact#L20) | 43 |
 
 ## What this does and does not show
 
