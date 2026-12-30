@@ -17,6 +17,19 @@
 
 (define-pass unroll-loops : Lnoenums (ir) -> Lunrolled ()
   (definitions
+    (module (record-result-type! lookup-result-type)
+      (define result-type-ht (make-eq-hashtable))
+      (define (record-result-type! pelt)
+        (nanopass-case (Lnoenums Program-Element) pelt
+          [(circuit ,src ,function-name (,arg* ...) ,type ,expr)
+           (hashtable-set! result-type-ht function-name type)]
+          [(native ,src ,function-name ,native-entry (,arg* ...) ,type)
+           (hashtable-set! result-type-ht function-name type)]
+          [(witness ,src ,function-name (,arg* ...) ,type)
+           (hashtable-set! result-type-ht function-name type)]
+          [else (void)]))
+      (define (lookup-result-type function-name)
+        (hashtable-ref result-type-ht function-name #f)))
     (define (same-curve-type? ctype1 ctype2)
       (strict-nanopass-case (Lunrolled Curve-Type) ctype1
         [(curve-curve25519)
@@ -74,12 +87,14 @@
              (and (= len1 len2)
                   (sametype? type1 type2))]
             [(ttuple ,src2 ,type2* ...)
-             (and (= len1 (length type2*))
+             (and (not (= len1 0))
+                  (= len1 (length type2*))
                   (andmap (lambda (type2) (sametype? type1 type2)) type2*))])]
         [(ttuple ,src1 ,type1* ...)
          (T type2
             [(tvector ,src2 ,len2 ,type2)
-             (and (= (length type1*) len2)
+             (and (not (= len2 0))
+                  (= (length type1*) len2)
                   (andmap (lambda (type1) (sametype? type1 type2)) type1*))]
             [(ttuple ,src2 ,type2* ...)
              (and (= (length type1*) (length type2*))
@@ -132,6 +147,11 @@
           (with-output-language (Lunrolled Expression)
             `(safe-cast ,src ,new-type ,old-type ,expr))))
     )
+  (Program : Program (ir) -> Program ()
+    [(program ,src ((,export-name* ,name*) ...) ,pelt* ...)
+     (for-each record-result-type! pelt*)
+     `(program ,src ((,export-name* ,name*) ...) ,(map Program-Element pelt*) ...)])
+  (Program-Element : Program-Element (ir) -> Program-Element ())
   (Expression : Expression (ir) -> Expression ()
     (definitions
       (define (make-gen-id src)
@@ -146,6 +166,10 @@
                (let ([expr (Expression expr)])
                  `(flet ,src ,function-name (,src (,arg* ...) ,type ,expr)
                     ,(k function-name)))))]))
+      (define (result-type fun)
+        (nanopass-case (Lnoenums Function) fun
+          [(fref ,src ,function-name) (Type (assert (lookup-result-type function-name)))]
+          [(circuit ,src (,arg* ...) ,type ,expr) (Type type)]))
       )
     [(call ,src ,function-name ,[expr*] ...)
      `(call ,src ,function-name ,expr* ...)]
@@ -158,14 +182,19 @@
            (let ([gen-id (make-gen-id src)])
              (let ([t+ (map gen-id type+)])
                `(let* ,src ([(,t+ ,type+) ,expr+] ...)
-                  (tuple ,src
-                    ,(map (lambda (i)
-                            `(single ,src
-                               (call ,src ,function-name
-                                 ,(map (lambda (make-ref t) (make-ref t i)) make-ref+ t+)
-                                 ...)))
-                          (iota len))
-                    ...)))))))]
+                  ,(let ([expr `(tuple ,src
+                                  ,(map (lambda (i)
+                                          `(single ,src
+                                             (call ,src ,function-name
+                                               ,(map (lambda (make-ref t) (make-ref t i)) make-ref+ t+)
+                                               ...)))
+                                        (iota len))
+                                  ...)])
+                     (if (fx= len 0)
+                         ; an empty tuple has type [], so upcast it to keep the element type
+                         (with-output-language (Lunrolled Type)
+                           (maybe-upcast src `(tvector ,src 0 ,(result-type fun)) `(ttuple ,src) expr))
+                         expr))))))))]
     [(fold ,src ,len ,fun (,[expr0] ,[type0]) ,[map-arg src -> expr type make-ref] ,[map-arg* src -> expr* type* make-ref*] ...)
      (let ([expr+ (cons expr expr*)]
            [type+ (cons type type*)]

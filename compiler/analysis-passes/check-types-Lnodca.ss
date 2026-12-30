@@ -184,12 +184,14 @@
                (and (= len1 len2)
                     (same-type? type1 type2))]
               [(ttuple ,src2 ,type2* ...)
-               (and (= len1 (length type2*))
+               (and (not (= len1 0))
+                    (= len1 (length type2*))
                     (andmap (lambda (type2) (same-type? type1 type2)) type2*))])]
           [(ttuple ,src1 ,type1* ...)
            (T type2
               [(tvector ,src2 ,len2 ,type2)
-               (and (= (length type1*) len2)
+               (and (not (= len2 0))
+                    (= (length type1*) len2)
                     (andmap (lambda (type1) (same-type? type1 type2)) type1*))]
               [(ttuple ,src2 ,type2* ...)
                (and (= (length type1*) (length type2*))

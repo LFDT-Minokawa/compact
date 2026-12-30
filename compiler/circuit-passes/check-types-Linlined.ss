@@ -171,12 +171,14 @@
               (and (= len1 len2)
                    (same-type? type1 type2))]
              [(ttuple ,src2 ,type2* ...)
-              (and (= len1 (length type2*))
+              (and (not (= len1 0))
+                   (= len1 (length type2*))
                    (andmap (lambda (type2) (same-type? type1 type2)) type2*))])]
          [(ttuple ,src1 ,type1* ...)
           (T type2
              [(tvector ,src2 ,len2 ,type2)
-              (and (= (length type1*) len2)
+              (and (not (= len2 0))
+                   (= (length type1*) len2)
                    (andmap (lambda (type1) (same-type? type1 type2)) type1*))]
              [(ttuple ,src2 ,type2* ...)
               (and (= (length type1*) (length type2*))
@@ -443,15 +445,13 @@
      (unless (same-type? expr-type type)
        (source-errorf src "expected slice argument to have type ~a, received ~a"
                       type expr-type))
-     ; use the recorded type, because loop unrolling can reduce the type of the expression itself
-     ; to [], which has no element type
-     (let-values ([(input-len elt-type) (nanopass-case (Linlined Type) type
+     (let-values ([(input-len elt-type) (nanopass-case (Linlined Type) expr-type
                                           [(tvector ,src^ ,len^ ,type^) (values len^ type^)]
                                           [(ttuple ,src^ ,type^ ,type^* ...)
                                            (guard (andmap (lambda (type^^) (same-type? type^^ type^)) type^*))
                                            (values (fx+ (length type^*) 1) type^)]
                                           [else (source-errorf src "expected slice expr to have a vector type, received ~a"
-                                                               (format-type type))])])
+                                                               (format-type expr-type))])])
        (unless (<= len input-len)
          (source-errorf src "length ~d exceeds the length ~d of the input vector" len input-len))
        (with-output-language (Linlined Type)

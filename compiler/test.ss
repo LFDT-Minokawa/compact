@@ -43194,7 +43194,7 @@ groups than for single tests.
           (flet [%circ.4
                  (circuit ([%x.5 (tfield (field-native))]) (tboolean) (call %foo.0 %x.5))]
             (let* ([[%t.6 (tvector 0 (tfield (field-native)))] %v.3])
-              (tuple))))
+              (safe-cast (tvector 0 (tboolean)) (ttuple) (tuple)))))
         (circuit %C.7 ([%v.8 (tvector 1 (tfield (field-native)))])
              (tvector 1 (tboolean))
           (flet [%circ.9
@@ -43247,7 +43247,7 @@ groups than for single tests.
                                   1))])
                        (call %foo.0 %y.7)))]
               (let* ([[%t.8 (tvector 0 (tfield (field-native)))] %w.4])
-                (tuple)))))
+                (safe-cast (tvector 0 (tboolean)) (ttuple) (tuple))))))
         (circuit %C.9 ([%v.10 (tvector 1 (tfield (field-native)))])
              (tvector 1 (tboolean))
           (let* ([[%w.11 (tvector 1 (tfield (field-native)))] %v.10])
@@ -43379,7 +43379,7 @@ groups than for single tests.
                    (call %foo.0 %n.7 %s.8))]
             (let* ([[%t.9 (tvector 0 (tfield (field-native)))] %v.4]
                    [[%t.10 (tvector 0 (tbytes 20))] %w.5])
-              (tuple))))
+              (safe-cast (tvector 0 (tboolean)) (ttuple) (tuple)))))
         (circuit %C.11 ([%v.12 (tvector 1 (tfield (field-native)))]
                         [%w.13 (tvector 1 (tbytes 20))])
              (tvector 1 (tboolean))
@@ -44116,7 +44116,7 @@ groups than for single tests.
              (tvector 0 (tboolean))
           (let* ([[%t.6 (tvector 0 (tfield (field-native)))] %v.4]
                  [[%t.7 (tvector 0 (tbytes 20))] %w.5])
-            (tuple)))
+            (safe-cast (tvector 0 (tboolean)) (ttuple) (tuple))))
         (circuit %C.8 ([%v.9 (tvector 1 (tfield (field-native)))]
                        [%w.10 (tvector 1 (tbytes 20))])
              (tvector 1 (tboolean))
@@ -65423,6 +65423,41 @@ groups than for single tests.
         "  expect((await C.circuits.f2(Ctxt, [])).result).toEqual(new Uint8Array([]));"
         "  expect((await C.circuits.f3(Ctxt, [])).result).toEqual([]);"
         "  expect((await C.circuits.f4(Ctxt)).result).toEqual(6n);"
+        "});"
+        ))
+    )
+
+  ; the element type of a zero-length vector survives loop unrolling
+  (test
+    '(
+      "import CompactStandardLibrary;"
+      "witness w(x: Field): Field;"
+      "circuit id(x: Vector<0, Field>): Vector<0, Field> { return x; }"
+      "export circuit f1(): Vector<2, Vector<0, Field>> {"
+      "  return map(id, [[], []]);"
+      "}"
+      "export circuit f2(v: Vector<0, Field>): Vector<0, Field> {"
+      "  return map((x) => disclose(w(x)), v);"
+      "}"
+      "export circuit f3(v: Vector<0, Field>): Vector<0, Bytes<32>> {"
+      "  return map(persistentHash<Field>, v);"
+      "}"
+      "export circuit f4(v: Vector<0, Field>): Vector<0, Vector<0, Field>> {"
+      "  return map((x) => [], map((x) => x, v));"
+      "}"
+      "export circuit f5(v: Vector<0, Field>): Boolean {"
+      "  return map((x) => x + 1, v) == [];"
+      "}"
+      )
+    (stage-javascript
+      `(
+        "test('check 1', async () => {"
+        "  const [C, Ctxt] = await startContract(contractCode, { w: ({ privateState }: { privateState: number }, x: bigint): [number, bigint] => [privateState, x] }, 0);"
+        "  expect((await C.circuits.f1(Ctxt)).result).toEqual([[], []]);"
+        "  expect((await C.circuits.f2(Ctxt, [])).result).toEqual([]);"
+        "  expect((await C.circuits.f3(Ctxt, [])).result).toEqual([]);"
+        "  expect((await C.circuits.f4(Ctxt, [])).result).toEqual([]);"
+        "  expect((await C.circuits.f5(Ctxt, [])).result).toEqual(true);"
         "});"
         ))
     )
