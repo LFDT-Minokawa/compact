@@ -22,7 +22,6 @@ import { Compilation, CompilationPaths } from './types';
 
 export enum Arguments {
     SKIP_ZK = '--skip-zk',
-    NO_COMMUNICATIONS_COMMITMENT = '--no-communications-commitment',
     TRACE_PASSES = '--trace-passes',
     HELP = '--help',
     VERSION = '--version',

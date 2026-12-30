@@ -24,8 +24,6 @@
          (define parameter-name (make-parameter default))
          (export parameter-name))]))
 
-  (export-parameter no-communications-commitment #f)
-
   (export-parameter skip-zk #t)
 
   ; default source path

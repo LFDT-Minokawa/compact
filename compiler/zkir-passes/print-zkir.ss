@@ -85,7 +85,7 @@
                     [outputs (list->vector zkir-type0*)])
                `((version . ((major . ,(target-zkir-ir-major (current-target)))
                              (minor . ,(target-zkir-ir-minor (current-target)))))
-                 (do_communications_commitment . ,(not (no-communications-commitment)))
+                 (do_communications_commitment . #t)
                  (inputs . ,inputs)
                  (outputs . ,outputs)
                  ,@(if (null? inner-vk*)
