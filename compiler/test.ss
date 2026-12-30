@@ -39318,6 +39318,95 @@ groups than for single tests.
          "}"))
      ))
 
+  ; a circuit's proof field goes by its exported name, not by its name in the module it
+  ; came from: A_bump and B_bump need a proof, and A_one does not even though the
+  ; unrelated circuit one does
+  (test-group
+    ((create-file "testfile.compact"
+       '(
+         "import CompactStandardLibrary;"
+         "export ledger c: Counter;"
+         "module M {"
+         "  export circuit bump(): [] { c.increment(1); }"
+         "  export circuit one(): Field { return 1 as Field; }"
+         "}"
+         "import M prefix A_;"
+         "import M prefix B_;"
+         "export { A_bump, B_bump, A_one };"
+         "export circuit one(): [] { c.increment(2); }"
+         ))
+     ; WARNING: Do not replace this wholesale...maintain the structure of the first several
+     ; lines to avoid hard-coding specific version strings into the test
+     (output-file "compiler/testdir/testfile/compiler/contract-info.json"
+       `(
+         "{"
+         ,(format "  \"compiler-version\": \"~a\"," compiler-version-string)
+         ,(format "  \"compiler-commit\": \"~a\"," compiler-version-commit)
+         ,(format "  \"language-version\": \"~a\"," language-version-string)
+         ,(format "  \"runtime-version\": \"~a\"," (target-runtime-version (current-target)))
+         "  \"circuits\": ["
+         "    {"
+         "      \"name\": \"A_bump\","
+         "      \"pure\": false,"
+         "      \"proof\": true,"
+         "      \"arguments\": ["
+         "      ],"
+         "      \"result-type\": {"
+         "        \"type-name\": \"Tuple\","
+         "        \"types\": ["
+         "        ]"
+         "      }"
+         "    },"
+         "    {"
+         "      \"name\": \"B_bump\","
+         "      \"pure\": false,"
+         "      \"proof\": true,"
+         "      \"arguments\": ["
+         "      ],"
+         "      \"result-type\": {"
+         "        \"type-name\": \"Tuple\","
+         "        \"types\": ["
+         "        ]"
+         "      }"
+         "    },"
+         "    {"
+         "      \"name\": \"A_one\","
+         "      \"pure\": true,"
+         "      \"proof\": false,"
+         "      \"arguments\": ["
+         "      ],"
+         "      \"result-type\": {"
+         "        \"type-name\": \"Field\""
+         "      }"
+         "    },"
+         "    {"
+         "      \"name\": \"one\","
+         "      \"pure\": false,"
+         "      \"proof\": true,"
+         "      \"arguments\": ["
+         "      ],"
+         "      \"result-type\": {"
+         "        \"type-name\": \"Tuple\","
+         "        \"types\": ["
+         "        ]"
+         "      }"
+         "    }"
+         "  ],"
+         "  \"witnesses\": ["
+         "  ],"
+         "  \"contracts\": ["
+         "  ],"
+         "  \"ledger\": ["
+         "    {"
+         "      \"name\": \"c\","
+         "      \"index\": 0,"
+         "      \"exported\": true,"
+         "      \"storage\": \"Counter\""
+         "    }"
+         "  ]"
+         "}"))
+     ))
+
   (test-group
     ((source-file "examples/tiny.compact")
      ; WARNING: Do not replace this wholesale...maintain the structure of the first several
