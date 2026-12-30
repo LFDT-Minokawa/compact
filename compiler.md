@@ -3012,7 +3012,7 @@ which check its argument types, each wrapper for a witness checks its return typ
   }
   _private$secret_key_0() {
     const result = this.witnesses.private$secret_key();
-    if (!(result.buffer instanceof ArrayBuffer && result.BYTES_PER_ELEMENT === 1 && result.length === 32))
+    if (!(result instanceof Uint8Array && result.length === 32))
       __compactRuntime.type_error('private$secret_key',
                                   'return value',
                                   'tiny.compact line 20, char 1',

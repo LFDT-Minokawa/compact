@@ -1254,7 +1254,7 @@
                        [(curve-secp256r1)
                         (format "__compactRuntime.isValidSecp256r1Point(~a)" var)]))]
                   [(tbytes ,src ,len)
-                   (format "~a.buffer instanceof ArrayBuffer && ~:*~a.BYTES_PER_ELEMENT === 1 && ~:*~a.length === ~s" var len)]
+                   (format "~a instanceof Uint8Array && ~:*~a.length === ~s" var len)]
                   [(topaque ,src ,opaque-type)
                    (case opaque-type
                      [("string") (format "typeof (~a) === 'string'" var)]
