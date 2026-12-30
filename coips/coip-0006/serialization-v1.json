@@ -1,0 +1,1564 @@
+{
+  "format": "compact-serialization-conformance",
+  "major": 1,
+  "description": "Conformance vectors for Compact serialization format 1.x. Each case is self-contained; see coip-0006.md for the rules.",
+  "errors": {
+    "version_mismatch": "The first two bytes are not the version bytes of the type.",
+    "invalid_value": "The bytes after the version bytes do not encode a value of the type."
+  },
+  "cases": [
+    {
+      "id": "version/major-0",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "boolean"
+      },
+      "bytes": "000001",
+      "error": "version_mismatch"
+    },
+    {
+      "id": "version/minor-1",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "boolean"
+      },
+      "bytes": "010101",
+      "error": "version_mismatch"
+    },
+    {
+      "id": "version/ffff",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "boolean"
+      },
+      "bytes": "ffff01",
+      "error": "version_mismatch"
+    },
+    {
+      "id": "version/empty-struct",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "struct",
+        "name": "Empty",
+        "fields": []
+      },
+      "bytes": "0000",
+      "error": "version_mismatch"
+    },
+    {
+      "id": "version/major-0-bad-value",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "boolean"
+      },
+      "bytes": "000002",
+      "error": "version_mismatch"
+    },
+    {
+      "id": "boolean/false",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "boolean"
+      },
+      "value": false,
+      "bytes": "010000"
+    },
+    {
+      "id": "boolean/true",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "boolean"
+      },
+      "value": true,
+      "bytes": "010001"
+    },
+    {
+      "id": "boolean/2",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "boolean"
+      },
+      "bytes": "010002",
+      "error": "invalid_value"
+    },
+    {
+      "id": "boolean/ff",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "boolean"
+      },
+      "bytes": "0100ff",
+      "error": "invalid_value"
+    },
+    {
+      "id": "uint8/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "255"
+      },
+      "value": "0",
+      "bytes": "010000"
+    },
+    {
+      "id": "uint8/1",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "255"
+      },
+      "value": "1",
+      "bytes": "010001"
+    },
+    {
+      "id": "uint8/255",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "255"
+      },
+      "value": "255",
+      "bytes": "0100ff"
+    },
+    {
+      "id": "uint16/0x0123",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "65535"
+      },
+      "value": "291",
+      "bytes": "01002301"
+    },
+    {
+      "id": "uint16/65535",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "65535"
+      },
+      "value": "65535",
+      "bytes": "0100ffff"
+    },
+    {
+      "id": "uint64/0x0123456789abcdef",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "18446744073709551615"
+      },
+      "value": "81985529216486895",
+      "bytes": "0100efcdab8967452301"
+    },
+    {
+      "id": "uint128/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "340282366920938463463374607431768211455"
+      },
+      "value": "340282366920938463463374607431768211455",
+      "bytes": "0100ffffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "uint248/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "452312848583266388373324160190187140051835877600158453279131187530910662655"
+      },
+      "value": "452312848583266388373324160190187140051835877600158453279131187530910662655",
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "uint0..1000/999",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "999"
+      },
+      "value": "999",
+      "bytes": "0100e703"
+    },
+    {
+      "id": "uint0..1000/1000",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "uint",
+        "max": "999"
+      },
+      "bytes": "0100e803",
+      "error": "invalid_value"
+    },
+    {
+      "id": "uint0..1000/ffff",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "uint",
+        "max": "999"
+      },
+      "bytes": "0100ffff",
+      "error": "invalid_value"
+    },
+    {
+      "id": "uint0..257/256",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "256"
+      },
+      "value": "256",
+      "bytes": "01000001"
+    },
+    {
+      "id": "uint0..257/257",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "uint",
+        "max": "256"
+      },
+      "bytes": "01000101",
+      "error": "invalid_value"
+    },
+    {
+      "id": "uint0..1/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "uint",
+        "max": "0"
+      },
+      "value": "0",
+      "bytes": "010000"
+    },
+    {
+      "id": "uint0..1/1",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "uint",
+        "max": "0"
+      },
+      "bytes": "010001",
+      "error": "invalid_value"
+    },
+    {
+      "id": "field/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "field"
+      },
+      "value": "0",
+      "bytes": "01000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "field/1",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "field"
+      },
+      "value": "1",
+      "bytes": "01000100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "field/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "field"
+      },
+      "value": "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+      "bytes": "010000000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73"
+    },
+    {
+      "id": "field/order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "field"
+      },
+      "bytes": "010001000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "value": "0"
+    },
+    {
+      "id": "field/all-ones",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "field"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "10920338887063814464675503992315976177888879664585288394250266608035967270909"
+    },
+    {
+      "id": "jubjub-scalar/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "jubjub_scalar"
+      },
+      "value": "0",
+      "bytes": "01000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "jubjub-scalar/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "jubjub_scalar"
+      },
+      "value": "6554484396890773809930967563523245729705921265872317281365359162392183254198",
+      "bytes": "0100b62cf7d65e0e97d08210c8cc932068a6003b3401013b6706a9af3365eab47d0e"
+    },
+    {
+      "id": "jubjub-scalar/order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "jubjub_scalar"
+      },
+      "bytes": "0100b72cf7d65e0e97d08210c8cc932068a6003b3401013b6706a9af3365eab47d0e",
+      "value": "0"
+    },
+    {
+      "id": "jubjub-scalar/order+5",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "jubjub_scalar"
+      },
+      "bytes": "0100bc2cf7d65e0e97d08210c8cc932068a6003b3401013b6706a9af3365eab47d0e",
+      "value": "5"
+    },
+    {
+      "id": "jubjub-scalar/field-order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "jubjub_scalar"
+      },
+      "bytes": "010001000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "value": "43182373549099571680785400801115150921"
+    },
+    {
+      "id": "jubjub-scalar/all-ones",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "jubjub_scalar"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "4365854490173040654744536428792730448269323145811170256246478247246014318552"
+    },
+    {
+      "id": "secp256k1-base/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256k1_base"
+      },
+      "value": "0",
+      "bytes": "01002efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "secp256k1-base/5",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256k1_base"
+      },
+      "value": "5",
+      "bytes": "01000400000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "secp256k1-base/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256k1_base"
+      },
+      "value": "115792089237316195423570985008687907853269984665640564039457584007908834671662",
+      "bytes": "01002dfcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "secp256k1-base/order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_base"
+      },
+      "bytes": "01002ffcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "1"
+    },
+    {
+      "id": "secp256k1-base/all-ones",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_base"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "4294968273"
+    },
+    {
+      "id": "secp256k1-scalar/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256k1_scalar"
+      },
+      "value": "0",
+      "bytes": "0100404136d08c5ed2bf3ba048afe6dcaebafeffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "secp256k1-scalar/5",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256k1_scalar"
+      },
+      "value": "5",
+      "bytes": "01000400000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "secp256k1-scalar/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256k1_scalar"
+      },
+      "value": "115792089237316195423570985008687907852837564279074904382605163141518161494336",
+      "bytes": "01003f4136d08c5ed2bf3ba048afe6dcaebafeffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "secp256k1-scalar/order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_scalar"
+      },
+      "bytes": "0100414136d08c5ed2bf3ba048afe6dcaebafeffffffffffffffffffffffffffffff",
+      "value": "1"
+    },
+    {
+      "id": "secp256k1-scalar/all-ones",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_scalar"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "432420386565659656852420866394968145599"
+    },
+    {
+      "id": "secp256r1-base/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256r1_base"
+      },
+      "value": "0",
+      "bytes": "0100feffffffffffffffffffffff00000000000000000000000001000000ffffffff"
+    },
+    {
+      "id": "secp256r1-base/5",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256r1_base"
+      },
+      "value": "5",
+      "bytes": "01000400000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "secp256r1-base/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256r1_base"
+      },
+      "value": "115792089210356248762697446949407573530086143415290314195533631308867097853950",
+      "bytes": "0100fdffffffffffffffffffffff00000000000000000000000001000000ffffffff"
+    },
+    {
+      "id": "secp256r1-base/order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_base"
+      },
+      "bytes": "0100ffffffffffffffffffffffff00000000000000000000000001000000ffffffff",
+      "value": "1"
+    },
+    {
+      "id": "secp256r1-base/all-ones",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_base"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "26959946660873538059280334323183841250350249843923952699046031785985"
+    },
+    {
+      "id": "secp256r1-scalar/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256r1_scalar"
+      },
+      "value": "0",
+      "bytes": "0100502563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff"
+    },
+    {
+      "id": "secp256r1-scalar/5",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256r1_scalar"
+      },
+      "value": "5",
+      "bytes": "01000400000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "secp256r1-scalar/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256r1_scalar"
+      },
+      "value": "115792089210356248762697446949407573529996955224135760342422259061068512044368",
+      "bytes": "01004f2563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff"
+    },
+    {
+      "id": "secp256r1-scalar/order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_scalar"
+      },
+      "bytes": "0100512563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff",
+      "value": "1"
+    },
+    {
+      "id": "secp256r1-scalar/all-ones",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_scalar"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "26959946660873538059280334323273029441504803697035324946844617595567"
+    },
+    {
+      "id": "curve25519-base/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "curve25519_base"
+      },
+      "value": "0",
+      "bytes": "0100ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+    },
+    {
+      "id": "curve25519-base/5",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "curve25519_base"
+      },
+      "value": "5",
+      "bytes": "01000400000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "curve25519-base/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "curve25519_base"
+      },
+      "value": "57896044618658097711785492504343953926634992332820282019728792003956564819948",
+      "bytes": "0100ebffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+    },
+    {
+      "id": "curve25519-base/order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_base"
+      },
+      "bytes": "0100edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "value": "1"
+    },
+    {
+      "id": "curve25519-base/all-ones",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_base"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "38"
+    },
+    {
+      "id": "curve25519-scalar/0",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "curve25519_scalar"
+      },
+      "value": "0",
+      "bytes": "0100ecd3f55c1a631258d69cf7a2def9de140000000000000000000000000000000001"
+    },
+    {
+      "id": "curve25519-scalar/5",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "curve25519_scalar"
+      },
+      "value": "5",
+      "bytes": "0100040000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "curve25519-scalar/max",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "curve25519_scalar"
+      },
+      "value": "7237005577332262213973186563042994240857116359379907606001950938285454250988",
+      "bytes": "0100ebd3f55c1a631258d69cf7a2def9de140000000000000000000000000000000001"
+    },
+    {
+      "id": "curve25519-scalar/order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_scalar"
+      },
+      "bytes": "0100edd3f55c1a631258d69cf7a2def9de140000000000000000000000000000000001",
+      "value": "1"
+    },
+    {
+      "id": "curve25519-scalar/all-ones",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_scalar"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "error": "invalid_value"
+    },
+    {
+      "id": "curve25519-scalar/largest-parts",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_scalar"
+      },
+      "bytes": "0100ffffffffffffffffffffffffffffffffffffffffffffffffff0fffffffffffff01",
+      "value": "7237005577332262213973186563042994240801631723825162898930247062703686954003"
+    },
+    {
+      "id": "curve25519-scalar/low-part-too-large",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_scalar"
+      },
+      "bytes": "0100000000000000000000000000000000000000000000000000001000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "curve25519-scalar/high-part-too-large",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_scalar"
+      },
+      "bytes": "0100000000000000000000000000000000000000000000000000000000000000000002",
+      "error": "invalid_value"
+    },
+    {
+      "id": "jubjub-point/identity",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "jubjub_point"
+      },
+      "value": {
+        "x": "0",
+        "y": "1"
+      },
+      "bytes": "010000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "jubjub-point/generator",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "jubjub_point"
+      },
+      "value": {
+        "x": "28336281903124990867587793011069573392383982287722241916350956173377953689573",
+        "y": "39385640392217313770878525135509063452020585410343666726093009378539878503883"
+      },
+      "bytes": "0100e56fd518a3fe2d515f37be7f655c3104eef572b1e37ed35ea31c123a67c4a53ecb550cd538ea0cc1138480408e6eaab9b36c613f0dd3f7784fdb6eea837b1357"
+    },
+    {
+      "id": "jubjub-point/x-plus-order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "jubjub_point"
+      },
+      "bytes": "010001000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed730100000000000000000000000000000000000000000000000000000000000000",
+      "value": {
+        "x": "0",
+        "y": "1"
+      }
+    },
+    {
+      "id": "jubjub-point/off-curve",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "jubjub_point"
+      },
+      "bytes": "010001000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "jubjub-point/not-in-subgroup",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "jubjub_point"
+      },
+      "bytes": "0100000000000000000000000000000000000000000000000000000000000000000000000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "error": "invalid_value"
+    },
+    {
+      "id": "secp256k1-point/identity",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256k1_point"
+      },
+      "value": {
+        "x": "0",
+        "y": "0",
+        "identity": true
+      },
+      "bytes": "01002efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff2efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff0100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "secp256k1-point/generator",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256k1_point"
+      },
+      "value": {
+        "x": "55066263022277343669578718895168534326250603453777594175500187360389116729240",
+        "y": "32670510020758816978083085130507043184471273380659243275938904335757337482424",
+        "identity": false
+      },
+      "bytes": "01009717f8165b81f259d928ce2ddbfc9b02070b87ce9562a055acbbdcf97e66be79b7d410fb8fd0479c195485a648b417fda808110efcfba45d65c4a32677da3a480000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "secp256k1-point/x-plus-order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_point"
+      },
+      "bytes": "01002ffcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffffeda7767e580d75bc6fdd7f58d2a84c2614fb22586068db63b346c6e60af218420000000000000000000000000000000000000000000000000000000000000000",
+      "value": {
+        "x": "1",
+        "y": "29896722852569046015560700294576055776214335159245303116488692907525646231534",
+        "identity": false
+      }
+    },
+    {
+      "id": "secp256k1-point/identity-ignores-coordinates",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_point"
+      },
+      "bytes": "0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000",
+      "value": {
+        "x": "0",
+        "y": "0",
+        "identity": true
+      }
+    },
+    {
+      "id": "secp256k1-point/off-curve",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_point"
+      },
+      "bytes": "0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "secp256k1-point/identity-flag-0",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_point"
+      },
+      "bytes": "01002efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff2efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "secp256k1-point/identity-flag-2",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_point"
+      },
+      "bytes": "01002efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff2efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff0200000000000000000000000000000000000000000000000000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "secp256k1-point/flag-field-order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256k1_point"
+      },
+      "bytes": "01009717f8165b81f259d928ce2ddbfc9b02070b87ce9562a055acbbdcf97e66be79b7d410fb8fd0479c195485a648b417fda808110efcfba45d65c4a32677da3a4801000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "error": "invalid_value"
+    },
+    {
+      "id": "secp256r1-point/identity",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256r1_point"
+      },
+      "value": {
+        "x": "0",
+        "y": "0",
+        "identity": true
+      },
+      "bytes": "0100feffffffffffffffffffffff00000000000000000000000001000000fffffffffeffffffffffffffffffffff00000000000000000000000001000000ffffffff0100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "secp256r1-point/generator",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "secp256r1_point"
+      },
+      "value": {
+        "x": "48439561293906451759052585252797914202762949526041747995844080717082404635286",
+        "y": "36134250956749795798585127919587881956611106672985015071877198253568414405109",
+        "identity": false
+      },
+      "bytes": "010095c298d84539a1f4a033eb2d817d0377f240a463e5e6bcf847422ce1f2d1176bf451bf376840b6cbce5e316b5733ce2b169e0f7c4aebe78e9b7f1afee242e34f0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "secp256r1-point/x-plus-order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_point"
+      },
+      "bytes": "010003000000000000000000000001000000000000000000000001000000ffffffffcbfb4832085c4133c5a3d9643c50ca11de7a8199ce3b91fe061858aab94392450000000000000000000000000000000000000000000000000000000000000000",
+      "value": {
+        "x": "5",
+        "y": "31468013646237722594854082025316614106172411895747863909393730389177298123724",
+        "identity": false
+      }
+    },
+    {
+      "id": "secp256r1-point/identity-ignores-coordinates",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_point"
+      },
+      "bytes": "0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000",
+      "value": {
+        "x": "0",
+        "y": "0",
+        "identity": true
+      }
+    },
+    {
+      "id": "secp256r1-point/off-curve",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_point"
+      },
+      "bytes": "0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "secp256r1-point/identity-flag-0",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_point"
+      },
+      "bytes": "0100feffffffffffffffffffffff00000000000000000000000001000000fffffffffeffffffffffffffffffffff00000000000000000000000001000000ffffffff0000000000000000000000000000000000000000000000000000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "secp256r1-point/identity-flag-2",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_point"
+      },
+      "bytes": "0100feffffffffffffffffffffff00000000000000000000000001000000fffffffffeffffffffffffffffffffff00000000000000000000000001000000ffffffff0200000000000000000000000000000000000000000000000000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "secp256r1-point/flag-field-order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "secp256r1_point"
+      },
+      "bytes": "010095c298d84539a1f4a033eb2d817d0377f240a463e5e6bcf847422ce1f2d1176bf451bf376840b6cbce5e316b5733ce2b169e0f7c4aebe78e9b7f1afee242e34f01000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "error": "invalid_value"
+    },
+    {
+      "id": "curve25519-point/identity",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "curve25519_point"
+      },
+      "value": {
+        "x": "0",
+        "y": "1"
+      },
+      "bytes": "0100ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "curve25519-point/generator",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "curve25519_point"
+      },
+      "value": {
+        "x": "15112221349535400772501151409588531511454012693041857206046113283949847762202",
+        "y": "46316835694926478169428394003475163141307993866256225615783033603165251855960"
+      },
+      "bytes": "010019d5258f602d56c9b2a7259560c72c695cdcd6fd31e2a4c0fe536ecdd33669215766666666666666666666666666666666666666666666666666666666666666"
+    },
+    {
+      "id": "curve25519-point/x-plus-order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_point"
+      },
+      "bytes": "0100d9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+      "value": {
+        "x": "0",
+        "y": "1"
+      }
+    },
+    {
+      "id": "curve25519-point/off-curve",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_point"
+      },
+      "bytes": "010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "curve25519-point/not-in-subgroup",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "curve25519_point"
+      },
+      "bytes": "0100ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7febffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "error": "invalid_value"
+    },
+    {
+      "id": "bytes0/empty",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "bytes",
+        "length": 0
+      },
+      "value": "",
+      "bytes": "0100"
+    },
+    {
+      "id": "bytes4/deadbeef",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "bytes",
+        "length": 4
+      },
+      "value": "deadbeef",
+      "bytes": "0100deadbeef"
+    },
+    {
+      "id": "bytes32/counting",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "bytes",
+        "length": 32
+      },
+      "value": "0008101820283038404850586068707880889098a0a8b0b8c0c8d0d8e0e8f0f8",
+      "bytes": "01000008101820283038404850586068707880889098a0a8b0b8c0c8d0d8e0e8f0f8"
+    },
+    {
+      "id": "enum3/red",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "enum",
+        "name": "Color",
+        "elements": ["red", "green", "blue"]
+      },
+      "value": "red",
+      "bytes": "010000"
+    },
+    {
+      "id": "enum3/blue",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "enum",
+        "name": "Color",
+        "elements": ["red", "green", "blue"]
+      },
+      "value": "blue",
+      "bytes": "010002"
+    },
+    {
+      "id": "enum3/3",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "enum",
+        "name": "Color",
+        "elements": ["red", "green", "blue"]
+      },
+      "bytes": "010003",
+      "error": "invalid_value"
+    },
+    {
+      "id": "enum3/ff",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "enum",
+        "name": "Color",
+        "elements": ["red", "green", "blue"]
+      },
+      "bytes": "0100ff",
+      "error": "invalid_value"
+    },
+    {
+      "id": "enum1/only",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "enum",
+        "name": "Only",
+        "elements": ["only"]
+      },
+      "value": "only",
+      "bytes": "010000"
+    },
+    {
+      "id": "enum1/1",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "enum",
+        "name": "Only",
+        "elements": ["only"]
+      },
+      "bytes": "010001",
+      "error": "invalid_value"
+    },
+    {
+      "id": "vector3-uint16",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "vector",
+        "length": 3,
+        "element": {
+          "kind": "uint",
+          "max": "65535"
+        }
+      },
+      "value": ["1", "2", "3"],
+      "bytes": "0100010002000300"
+    },
+    {
+      "id": "vector0-field",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "vector",
+        "length": 0,
+        "element": {
+          "kind": "field"
+        }
+      },
+      "value": [],
+      "bytes": "0100"
+    },
+    {
+      "id": "vector2-boolean/second-invalid",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "vector",
+        "length": 2,
+        "element": {
+          "kind": "boolean"
+        }
+      },
+      "bytes": "01000102",
+      "error": "invalid_value"
+    },
+    {
+      "id": "tuple/boolean-uint16-field",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "tuple",
+        "elements": [
+          {
+            "kind": "boolean"
+          },
+          {
+            "kind": "uint",
+            "max": "65535"
+          },
+          {
+            "kind": "field"
+          }
+        ]
+      },
+      "value": [
+        true,
+        "4660",
+        "52435875175126190479447740508185965837690552500527637822603658699938581184512"
+      ],
+      "bytes": "010001341200000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73"
+    },
+    {
+      "id": "tuple/empty",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "tuple",
+        "elements": []
+      },
+      "value": [],
+      "bytes": "0100"
+    },
+    {
+      "id": "tuple/field-order",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "tuple",
+        "elements": [
+          {
+            "kind": "boolean"
+          },
+          {
+            "kind": "field"
+          }
+        ]
+      },
+      "bytes": "01000101000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "value": [true, "0"]
+    },
+    {
+      "id": "struct/transfer",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "struct",
+        "name": "Transfer",
+        "fields": [
+          [
+            "ok",
+            {
+              "kind": "boolean"
+            }
+          ],
+          [
+            "amount",
+            {
+              "kind": "uint",
+              "max": "18446744073709551615"
+            }
+          ],
+          [
+            "to",
+            {
+              "kind": "bytes",
+              "length": 4
+            }
+          ]
+        ]
+      },
+      "value": {
+        "ok": true,
+        "amount": "1000",
+        "to": "dead0000"
+      },
+      "bytes": "010001e803000000000000dead0000"
+    },
+    {
+      "id": "struct/empty",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "struct",
+        "name": "Empty",
+        "fields": []
+      },
+      "value": {},
+      "bytes": "0100"
+    },
+    {
+      "id": "struct/zero-sized-fields",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "struct",
+        "name": "ZeroSized",
+        "fields": [
+          [
+            "a",
+            {
+              "kind": "uint",
+              "max": "0"
+            }
+          ],
+          [
+            "b",
+            {
+              "kind": "boolean"
+            }
+          ],
+          [
+            "c",
+            {
+              "kind": "enum",
+              "name": "One",
+              "elements": ["one"]
+            }
+          ]
+        ]
+      },
+      "value": {
+        "a": "0",
+        "b": true,
+        "c": "one"
+      },
+      "bytes": "0100000100"
+    },
+    {
+      "id": "struct/nested",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "struct",
+        "name": "Outer",
+        "fields": [
+          [
+            "entries",
+            {
+              "kind": "vector",
+              "length": 2,
+              "element": {
+                "kind": "struct",
+                "name": "Entry",
+                "fields": [
+                  [
+                    "id",
+                    {
+                      "kind": "uint",
+                      "max": "65535"
+                    }
+                  ],
+                  [
+                    "scalar",
+                    {
+                      "kind": "jubjub_scalar"
+                    }
+                  ]
+                ]
+              }
+            }
+          ],
+          [
+            "flag",
+            {
+              "kind": "boolean"
+            }
+          ]
+        ]
+      },
+      "value": {
+        "entries": [
+          {
+            "id": "48879",
+            "scalar": "5"
+          },
+          {
+            "id": "1",
+            "scalar": "6554484396890773809930967563523245729705921265872317281365359162392183254198"
+          }
+        ],
+        "flag": false
+      },
+      "bytes": "0100efbe05000000000000000000000000000000000000000000000000000000000000000100b62cf7d65e0e97d08210c8cc932068a6003b3401013b6706a9af3365eab47d0e00"
+    },
+    {
+      "id": "struct/boolean-field-2",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "struct",
+        "name": "Transfer",
+        "fields": [
+          [
+            "ok",
+            {
+              "kind": "boolean"
+            }
+          ],
+          [
+            "amount",
+            {
+              "kind": "uint",
+              "max": "18446744073709551615"
+            }
+          ],
+          [
+            "to",
+            {
+              "kind": "bytes",
+              "length": 4
+            }
+          ]
+        ]
+      },
+      "bytes": "010002e803000000000000dead0000",
+      "error": "invalid_value"
+    },
+    {
+      "id": "struct/nested-reduces",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "struct",
+        "name": "Outer",
+        "fields": [
+          [
+            "entries",
+            {
+              "kind": "vector",
+              "length": 2,
+              "element": {
+                "kind": "struct",
+                "name": "Entry",
+                "fields": [
+                  [
+                    "id",
+                    {
+                      "kind": "uint",
+                      "max": "65535"
+                    }
+                  ],
+                  [
+                    "scalar",
+                    {
+                      "kind": "jubjub_scalar"
+                    }
+                  ]
+                ]
+              }
+            }
+          ],
+          [
+            "flag",
+            {
+              "kind": "boolean"
+            }
+          ]
+        ]
+      },
+      "bytes": "01000100b82cf7d65e0e97d08210c8cc932068a6003b3401013b6706a9af3365eab47d0e0200000000000000000000000000000000000000000000000000000000000000000001",
+      "value": {
+        "entries": [
+          {
+            "id": "1",
+            "scalar": "1"
+          },
+          {
+            "id": "2",
+            "scalar": "0"
+          }
+        ],
+        "flag": true
+      }
+    },
+    {
+      "id": "maybe/some",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "struct",
+        "name": "Maybe",
+        "fields": [
+          [
+            "is_some",
+            {
+              "kind": "boolean"
+            }
+          ],
+          [
+            "value",
+            {
+              "kind": "uint",
+              "max": "65535"
+            }
+          ]
+        ]
+      },
+      "value": {
+        "is_some": true,
+        "value": "513"
+      },
+      "bytes": "0100010102"
+    },
+    {
+      "id": "maybe/none-keeps-value",
+      "since": "1.0",
+      "operation": "round_trip",
+      "type": {
+        "kind": "struct",
+        "name": "Maybe",
+        "fields": [
+          [
+            "is_some",
+            {
+              "kind": "boolean"
+            }
+          ],
+          [
+            "value",
+            {
+              "kind": "uint",
+              "max": "65535"
+            }
+          ]
+        ]
+      },
+      "value": {
+        "is_some": false,
+        "value": "7"
+      },
+      "bytes": "0100000700"
+    },
+    {
+      "id": "maybe/none-bad-value",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "struct",
+        "name": "Maybe",
+        "fields": [
+          [
+            "is_some",
+            {
+              "kind": "boolean"
+            }
+          ],
+          [
+            "value",
+            {
+              "kind": "boolean"
+            }
+          ]
+        ]
+      },
+      "bytes": "01000002",
+      "error": "invalid_value"
+    },
+    {
+      "id": "maybe/bad-is-some",
+      "since": "1.0",
+      "operation": "deserialize",
+      "type": {
+        "kind": "struct",
+        "name": "Maybe",
+        "fields": [
+          [
+            "is_some",
+            {
+              "kind": "boolean"
+            }
+          ],
+          [
+            "value",
+            {
+              "kind": "uint",
+              "max": "65535"
+            }
+          ]
+        ]
+      },
+      "bytes": "0100020000",
+      "error": "invalid_value"
+    }
+  ]
+}
