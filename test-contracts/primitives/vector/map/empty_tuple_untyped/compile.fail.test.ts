@@ -16,5 +16,6 @@
 import { defineCompileTest } from '@test/compact-test';
 
 export default defineCompileTest(import.meta.url, {
-    expectedError: /map second argument should be a vector but has the empty tuple type \[\], which has no element type/,
+    expectedError:
+        /map second argument should be a vector but has the empty tuple type \[\], which has no element\s+type/,
 });
