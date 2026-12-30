@@ -1,0 +1,68 @@
+// This file is part of Compact.
+// Copyright (C) 2026 Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//  	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import CompactStandardLibrary;
+
+struct Tagged {
+  p: Secp256r1Point,
+  amount: Uint<64>
+}
+
+struct Middle {
+  amount: Uint<64>,
+  p: Secp256r1Point,
+  tag: Bytes<2>
+}
+
+struct Outer {
+  inner: Tagged,
+  tail: Field
+}
+
+// == and != on Secp256r1Point values, alone and inside structs, tuples and vectors.
+// Identity points are equal whatever their coordinates, and a comparison of two
+// identity points must still go on to compare everything that follows them.
+
+export circuit point_eq(a: Secp256r1Point, b: Secp256r1Point): Boolean {
+  return disclose(a == b);
+}
+
+export circuit point_ne(a: Secp256r1Point, b: Secp256r1Point): Boolean {
+  return disclose(a != b);
+}
+
+export circuit tagged_eq(a: Tagged, b: Tagged): Boolean {
+  return disclose(a == b);
+}
+
+export circuit tagged_ne(a: Tagged, b: Tagged): Boolean {
+  return disclose(a != b);
+}
+
+export circuit middle_eq(a: Middle, b: Middle): Boolean {
+  return disclose(a == b);
+}
+
+export circuit outer_eq(a: Outer, b: Outer): Boolean {
+  return disclose(a == b);
+}
+
+export circuit tuple_eq(a: [Secp256r1Point, Uint<64>], b: [Secp256r1Point, Uint<64>]): Boolean {
+  return disclose(a == b);
+}
+
+export circuit vector_eq(a: Vector<2, Secp256r1Point>, b: Vector<2, Secp256r1Point>): Boolean {
+  return disclose(a == b);
+}

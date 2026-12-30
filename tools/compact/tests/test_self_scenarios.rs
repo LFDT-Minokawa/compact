@@ -16,7 +16,9 @@
 #![allow(unused_imports)]
 
 use crate::common::{
-    COMPACT_VERSION, PREVIOUS_COMPACT_VERSION, download_to_temp, run_downloaded_binary,
+    download_to_temp,
+    published::{COMPACT_VERSION, PREVIOUS_COMPACT_VERSION},
+    run_downloaded_binary,
 };
 use std::collections::HashMap;
 

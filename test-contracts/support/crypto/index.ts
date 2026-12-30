@@ -77,3 +77,11 @@ export {
     ADDRESS_VECTORS_FILENAME,
     type AddressVector,
 } from './eth-address.ts';
+
+export {
+    ANATIVE_CASES,
+    expectEncodedHashInputs,
+    readZkir,
+    type AnativeCase,
+    type Mixed,
+} from './anative.ts';

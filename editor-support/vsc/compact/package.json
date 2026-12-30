@@ -4,7 +4,7 @@
   "description": "Compact Language Support",
   "publisher": "midnightnetwork",
   "license": "Apache-2.0",
-  "version": "0.2.11",
+  "version": "0.2.15",
   "engines": {
     "vscode": "^1.116.0"
   },
@@ -93,7 +93,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "github.com:midnightntwrk/compactc.git"
+    "url": "https://github.com/LFDT-Minokawa/compact.git"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.0",

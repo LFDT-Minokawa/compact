@@ -20,17 +20,22 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{fs, io};
 
+/// Version reported by the CLI built from this checkout.
 #[allow(dead_code)]
-pub const COMPACT_VERSION: &str = "0.5.3";
+pub const COMPACT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Self-update tests download published binaries. Advance these pins after release.
+#[allow(dead_code)]
+pub mod published {
+    pub const COMPACT_VERSION: &str = "0.5.3";
+    pub const PREVIOUS_COMPACT_VERSION: &str = "0.5.2";
+}
 
 #[allow(dead_code)]
-pub const PREVIOUS_COMPACT_VERSION: &str = "0.5.2";
+pub const LATEST_COMPACTC_VERSION: &str = "0.38.0";
 
 #[allow(dead_code)]
-pub const LATEST_COMPACTC_VERSION: &str = "0.37.0";
-
-#[allow(dead_code)]
-pub const PREVIOUS_COMPACTC_VERSION: &str = "0.36.1";
+pub const PREVIOUS_COMPACTC_VERSION: &str = "0.37.0";
 
 /// The oldest release `compact update' offers: every release from it on has
 /// all four platforms, archives named alike, and the same packaging.

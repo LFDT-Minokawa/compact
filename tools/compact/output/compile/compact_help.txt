@@ -26,6 +26,13 @@ The following flags, if present, affect the compiler's behavior as follows:
     is the version of the Compact runtime JavaScript package that is used by
     generated contract code.
 
+  --feature-ledger-10 causes the compiler to generate code for ledger 10,
+    overriding the default (ledger 9).  The generated contract code imports
+    the compact-runtime-v2 package rather than compact-runtime-v1, its circuits
+    are ZKIR version 4 rather than version 3, and its proving keys are created
+    by zkir-v4 rather than zkir-v3.  Given with --ledger-version or
+    --runtime-version, in either order, it selects the ledger 10 version.
+
   --vscode causes error messages to be printed on a single line so they are
     rendered properly within the VS Code extension for Compact.
 

@@ -660,7 +660,7 @@
                        (add-path-point src "the argument to emit" "" abs))])
        (unless (null? witness*)
          (record-leak! src "emit operation" witness*)))
-     abs]
+     (Abs-multiple '())]
 
     ;; a skipped prepareVerification exposes the trivial Accumulator, so one under
     ;; witness-dependent control flow discloses the condition; the Accumulator is a

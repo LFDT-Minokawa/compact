@@ -16,11 +16,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-    createCircuitContext,
-    createConstructorContext,
-    dummyContractAddress,
-} from '@midnightntwrk/compact-runtime-v1';
+import * as runtimeV1 from '@midnightntwrk/compact-runtime-v1';
+import * as runtimeV2 from '@midnightntwrk/compact-runtime-v2';
 
 import type {
     CompactContractConstructor,
@@ -108,14 +105,60 @@ export async function createTestContract<
         InstanceType<Contract>
     > = [] as unknown as ContractConstructorArgs<InstanceType<Contract>>,
 ): Promise<TestContract<Contract>> {
+    return startTestContract(
+        runtimeV1,
+        Contract,
+        witnesses,
+        privateState,
+        constructorArgs,
+    );
+}
+
+/**
+ * Like `createTestContract`, for a contract compiled with
+ * `--feature-ledger-10`, whose generated code runs on runtime v2.
+ */
+export async function createLedger10TestContract<
+    Contract extends CompactContractConstructor,
+>(
+    Contract: Contract,
+    witnesses: ContractWitnesses<Contract> = {} as ContractWitnesses<Contract>,
+    privateState: ContractPrivateState<
+        InstanceType<Contract>
+    > = undefined as ContractPrivateState<InstanceType<Contract>>,
+    constructorArgs: ContractConstructorArgs<
+        InstanceType<Contract>
+    > = [] as unknown as ContractConstructorArgs<InstanceType<Contract>>,
+): Promise<TestContract<Contract>> {
+    return startTestContract(
+        runtimeV2,
+        Contract,
+        witnesses,
+        privateState,
+        constructorArgs,
+    );
+}
+
+/**
+ * Runs the constructor and builds the first circuit context with the helpers
+ * of the runtime the contract was compiled for. The two runtimes' contexts
+ * come from different onchain runtimes and cannot be mixed.
+ */
+async function startTestContract<Contract extends CompactContractConstructor>(
+    runtime: typeof runtimeV1 | typeof runtimeV2,
+    Contract: Contract,
+    witnesses: ContractWitnesses<Contract>,
+    privateState: ContractPrivateState<InstanceType<Contract>>,
+    constructorArgs: ContractConstructorArgs<InstanceType<Contract>>,
+): Promise<TestContract<Contract>> {
     const contract = new Contract(witnesses) as InstanceType<Contract>;
     const constructorResult = await contract.initialState(
-        createConstructorContext(privateState, '0'.repeat(64)),
+        runtime.createConstructorContext(privateState, '0'.repeat(64)),
         ...constructorArgs,
     );
-    const ctx = createCircuitContext({
+    const ctx = runtime.createCircuitContext({
         circuitId: 'constructor',
-        contractAddress: dummyContractAddress(),
+        contractAddress: runtime.dummyContractAddress(),
         coinPublicKeyOrZswapState:
             constructorResult.currentZswapLocalState.coinPublicKey,
         contractState: constructorResult.currentContractState,

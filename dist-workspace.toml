@@ -46,7 +46,7 @@ install-path = ["$XDG_BIN_HOME/", "$XDG_DATA_HOME/../bin", "~/.local/bin"]
 install-updater = false
 # Generate and dist a source tarball
 source-tarball = false
-# Override default GitHub runners (macos-13 is retired)
+# Build both macOS targets on Apple silicon runners.
 [dist.github-custom-runners]
-aarch64-apple-darwin = "macos-14"
-x86_64-apple-darwin = "macos-14"
+aarch64-apple-darwin = "macos-15"
+x86_64-apple-darwin = "macos-15"

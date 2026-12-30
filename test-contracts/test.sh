@@ -16,23 +16,56 @@
 
 set -euo pipefail
 
+# With CDPATH set, cd can print the directory it changes to, which would corrupt the paths
+# captured below, and can pick a directory other than the one named.
+unset CDPATH
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# A caller may choose the runtimes to link by setting COMPACT_RUNTIME_PKG (runtime v1) or
+# COMPACT_RUNTIME_V2_PKG (runtime v2). The .#test-contracts shell sets both to its Nix-built
+# runtimes, which would replace the caller's values, so they cross nix develop under other names.
+# They are made absolute here, while relative paths still mean what the caller meant.
+resolve_override() {
+  if [ -z "$2" ]; then
+    return 0
+  fi
+  if [ ! -d "$2" ]; then
+    echo "test.sh: $1=$2 is not a directory" >&2
+    exit 1
+  fi
+  (cd "$2" && pwd)
+}
+COMPACT_TEST_RUNTIME_V1_OVERRIDE="$(resolve_override COMPACT_RUNTIME_PKG "${COMPACT_RUNTIME_PKG:-}")"
+COMPACT_TEST_RUNTIME_V2_OVERRIDE="$(resolve_override COMPACT_RUNTIME_V2_PKG "${COMPACT_RUNTIME_V2_PKG:-}")"
+export COMPACT_TEST_RUNTIME_V1_OVERRIDE COMPACT_TEST_RUNTIME_V2_OVERRIDE
+
 cd "$repo_root"
 
 nix develop --no-warn-dirty .#test-contracts --command bash -c '
   set -euo pipefail
   cd test-contracts
-  ln -sfn "${COMPACT_RUNTIME_PKG:-../runtime/compact-runtime-v1}" .compact-runtime
-  # The fixtures typecheck their generated contracts against this runtime, so it has to be built:
-  # there is no local stub standing in for its declarations. The .#test-contracts shell points
-  # COMPACT_RUNTIME_PKG at a Nix package that always is; a working tree at
-  # ../runtime/compact-runtime-v1 may not be.
-  if [ ! -f .compact-runtime/dist/index.d.ts ]; then
-    echo "test.sh: $(readlink .compact-runtime) has no dist/index.d.ts, so the generated" >&2
-    echo "         contracts cannot be typechecked against the runtime they were compiled for." >&2
-    echo "         Build it: nix develop .#runtime --command bash -c \"cd runtime/compact-runtime-v1 && npm run build\"" >&2
-    exit 1
-  fi
+  # The runtime the caller chose, otherwise the Nix-built runtime of the shell.
+  ln -sfn "${COMPACT_TEST_RUNTIME_V1_OVERRIDE:-$COMPACT_RUNTIME_PKG}" .compact-runtime
+  # The ledger 10 runtime, for fixtures compiled with --feature-ledger-10.
+  ln -sfn "${COMPACT_TEST_RUNTIME_V2_OVERRIDE:-$COMPACT_RUNTIME_V2_PKG}" .compact-runtime-v2
+  echo "test.sh: runtime v1: $(readlink .compact-runtime)"
+  echo "test.sh: runtime v2: $(readlink .compact-runtime-v2)"
+  # The fixtures typecheck their generated contracts against these runtimes, so they have to be
+  # built: there is no local stub standing in for their declarations. The Nix packages always
+  # are; a working tree at ../runtime/compact-runtime-v1 or ../runtime/compact-runtime-v2 may
+  # not be.
+  # require_built <link> <runtime directory under ../runtime>
+  require_built() {
+    if [ ! -f "$1/dist/index.d.ts" ]; then
+      echo "test.sh: $(readlink "$1") has no dist/index.d.ts, so the generated" >&2
+      echo "         contracts cannot be typechecked against the runtime they were compiled for." >&2
+      echo "         Build it: nix develop .#runtime --command bash -c \"cd runtime/$2 && npm run build\"" >&2
+      exit 1
+    fi
+  }
+  require_built .compact-runtime compact-runtime-v1
+  require_built .compact-runtime-v2 compact-runtime-v2
   export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
   corepack yarn install --immutable
   COMPACT_BINARY=compactc corepack yarn lint
