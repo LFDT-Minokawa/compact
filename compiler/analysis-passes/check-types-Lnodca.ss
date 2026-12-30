@@ -88,18 +88,16 @@
         [(tpoint ,src ,ctype) (format-point-type ctype)]
         [(taccumulator ,src) "Accumulator"]
         [(topaque ,src ,opaque-type) (format "Opaque<~s>" opaque-type)]
-        [(tunknown) "Unknown"]
         [(tvector ,src ,len ,type) (format "Vector<~s, ~a>" len (format-type type))]
         [(tbytes ,src ,len) (format "Bytes<~s>" len)]
-        [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+        [(tcontract ,src ,contract-name ,tcc* ...)
          (format "contract ~a<~{~a~^, ~}>" contract-name
-           (map (lambda (elt-name pure-dcl type* type)
-                  (if pure-dcl
-                      (format "pure ~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))
-                      (format "~a(~{~a~^, ~}): ~a" elt-name
-                              (map format-type type*) (format-type type))))
-                elt-name* pure-dcl* type** type*))]
+           (map (lambda (tcc)
+                  (strict-nanopass-case (Lnodca Type-Contract-Circuit) tcc
+                    [(,elt-name ,pure-dcl (,type* ...) ,type)
+                     (format "~:[~;pure ~]~a(~{~a~^, ~}): ~a" pure-dcl elt-name
+                             (map format-type type*) (format-type type))]))
+                tcc*))]
         [(ttuple ,src ,type* ...)
          (format "[~{~a~^, ~}]" (map format-type type*))]
         [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
@@ -186,33 +184,34 @@
                (and (= len1 len2)
                     (same-type? type1 type2))]
               [(ttuple ,src2 ,type2* ...)
-               (and (= len1 (length type2*))
+               (and (not (= len1 0))
+                    (= len1 (length type2*))
                     (andmap (lambda (type2) (same-type? type1 type2)) type2*))])]
           [(ttuple ,src1 ,type1* ...)
            (T type2
               [(tvector ,src2 ,len2 ,type2)
-               (and (= (length type1*) len2)
+               (and (not (= len2 0))
+                    (= (length type1*) len2)
                     (andmap (lambda (type1) (same-type? type1 type2)) type1*))]
               [(ttuple ,src2 ,type2* ...)
                (and (= (length type1*) (length type2*))
                     (andmap same-type? type1* type2*))])]
-          [(tunknown) (T type2 [(tunknown) #t])]
-          [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+          [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
            (T type2
-              [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
-               (define (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*)
-                 (andmap (lambda (elt-name2 pure-dcl2 type2* type2)
-                           (ormap (lambda (elt-name1 pure-dcl1 type1* type1)
-                                    (and (eq? elt-name1 elt-name2)
-                                         (eq? pure-dcl1 pure-dcl2)
-                                         (fx= (length type1*) (length type2*))
-                                         (andmap same-type? type1* type2*)
-                                         (same-type? type1 type2)))
-                                  elt-name1* pure-dcl1* type1** type1*))
-                         elt-name2* pure-dcl2* type2** type2*))
+              [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
+               (define (same-circuit? tcc1 tcc2)
+                 (strict-nanopass-case (Lnodca Type-Contract-Circuit) tcc1
+                   [(,elt-name1 ,pure-dcl1 (,type1* ...) ,type1)
+                    (strict-nanopass-case (Lnodca Type-Contract-Circuit) tcc2
+                      [(,elt-name2 ,pure-dcl2 (,type2* ...) ,type2)
+                       (and (eq? elt-name1 elt-name2)
+                            (eq? pure-dcl1 pure-dcl2)
+                            (fx= (length type1*) (length type2*))
+                            (andmap same-type? type1* type2*)
+                            (same-type? type1 type2))])]))
                (and (eq? contract-name1 contract-name2)
-                    (fx= (length elt-name1*) (length elt-name2*))
-                    (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                    (fx= (length tcc1*) (length tcc2*))
+                    (andmap (lambda (tcc2) (ormap (lambda (tcc1) (same-circuit? tcc1 tcc2)) tcc1*)) tcc2*))])]
           [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
            (T type2
               [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
@@ -364,7 +363,7 @@
     (define (serializable? type)
       (nanopass-case (Lnodca Type) (de-alias type)
         [(tadt ,src^ ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...) (,adt-rt-op* ...)) #f]
-        [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...) #f]
+        [(tcontract ,src^ ,contract-name ,tcc* ...) #f]
         [(topaque ,src^ ,opaque-type) #f]
         [else #t]))
     (define (validate-event-type! src type)
@@ -427,18 +426,14 @@
     [(let* ,src ([,local* ,expr*] ...) ,expr)
      (let ([var-name* (map arg->name local*)] [declared-type* (map arg->type local*)])
        (for-each (lambda (var-name declared-type expr)
-                   (let* ([actual-type (Care expr)]
-                          [type (nanopass-case (Lnodca Type) declared-type
-                                  [(tunknown) actual-type]
-                                  [else
-                                   (unless (same-type? actual-type declared-type)
-                                     (source-errorf src "mismatch between actual type ~a and declared type ~a of ~s"
-                                                    (format-type actual-type)
-                                                    (format-type declared-type)
-                                                    var-name))
-                                   declared-type])])
-                     (set-idtype! var-name (Idtype-Base type))
-                     type))
+                   (let ([actual-type (Care expr)])
+                     (unless (same-type? actual-type declared-type)
+                       (source-errorf src "mismatch between actual type ~a and declared type ~a of ~s"
+                                      (format-type actual-type)
+                                      (format-type declared-type)
+                                      var-name))
+                     (set-idtype! var-name (Idtype-Base declared-type))
+                     declared-type))
                  var-name*
                  declared-type*
                  expr*)
@@ -602,7 +597,6 @@
                       (format-type type) (format-type expr-type)))
      (let-values ([(input-len elt-type) (nanopass-case (Lnodca Type) (de-alias expr-type)
                                           [(tvector ,src^ ,len^ ,type^) (values len^ type^)]
-                                          [(ttuple ,src^) (values 0 (with-output-language (Lnodca Type) `(tunknown)))]
                                           [(ttuple ,src^ ,type^ ,type^* ...)
                                            (guard (andmap (lambda (type^^) (same-type? type^^ type^)) type^*))
                                            (values (fx+ (length type^*) 1) type^)]
@@ -686,18 +680,14 @@
     [(let* ,src ([,local* ,expr*] ...) ,expr)
      (let ([var-name* (map arg->name local*)] [declared-type* (map arg->type local*)])
        (for-each (lambda (var-name declared-type expr)
-                   (let* ([actual-type (Care expr)]
-                          [type (nanopass-case (Lnodca Type) declared-type
-                                  [(tunknown) actual-type]
-                                  [else
-                                   (unless (same-type? actual-type declared-type)
-                                     (source-errorf src "mismatch between actual type ~a and declared type ~a of ~s"
-                                                    (format-type actual-type)
-                                                    (format-type declared-type)
-                                                    var-name))
-                                   declared-type])])
-                     (set-idtype! var-name (Idtype-Base type))
-                     type))
+                   (let ([actual-type (Care expr)])
+                     (unless (same-type? actual-type declared-type)
+                       (source-errorf src "mismatch between actual type ~a and declared type ~a of ~s"
+                                      (format-type actual-type)
+                                      (format-type declared-type)
+                                      var-name))
+                     (set-idtype! var-name (Idtype-Base declared-type))
+                     declared-type))
                  var-name*
                  declared-type*
                  expr*)
@@ -780,19 +770,17 @@
                                                                          (format-type type))]))]))
                                            tuple-arg*)])
          (let ([type* (apply append type**)])
-           (let ([type (if (null? type*)
-                           ; this case isn't exercised at present since infer-type creates vector forms only when at least
-                           ; one element is a vector, and every vector type has an element type (possible tunknown)
-                           `(tunknown)
-                           (let ([type (car type*)])
-                             (for-each (lambda (type^)
-                                         (unless (same-type? type^ type)
-                                           (source-errorf src "different vector element types ~a and ~a"
-                                                          (format-type type)
-                                                          (format-type type^))))
-                                       (cdr type*))
-                             type))])
-             `(tvector ,src ,(apply + nat*) ,type)))))]
+           (if (null? type*)
+               ; there are no elements and no vector-typed spreads to supply an element type
+               `(ttuple ,src)
+               (let ([type (car type*)])
+                 (for-each (lambda (type^)
+                             (unless (same-type? type^ type)
+                               (source-errorf src "different vector element types ~a and ~a"
+                                              (format-type type)
+                                              (format-type type^))))
+                           (cdr type*))
+                 `(tvector ,src ,(apply + nat*) ,type))))))]
     [(cast-from-enum ,src ,type ,type^ ,[Care : expr -> * type^^])
      (unless (same-type? type^^ type^)
        (source-errorf src "expected ~a, got ~a for cast-from-enum"
@@ -849,7 +837,6 @@
      (define (u8-subtype? type)
        (nanopass-case (Lnodca Type) (de-alias type)
          [(tunsigned ,src ,nat) (<= nat 255)]
-         [(tunknown) #t]
          [else #f]))
      (unless (nanopass-case (Lnodca Type) (de-alias type)
                [(ttuple ,src1 ,type* ...) (and (= (length type*) len) (andmap u8-subtype? type*))]
@@ -931,34 +918,38 @@
     ; FIXME: syntax post-desugar should require at least one accessor
     [(public-ledger ,src ,ledger-field-name ,sugar? ,accessor* ...)
      (assert cannot-happen)]
-    [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
-     (nanopass-case (Lnodca Type) (de-alias type)
-       [(tcontract ,src^ ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ... )
+    [(contract-call ,src ,elt-name (,[Care : expr -> * expr-type] ,contract-type) ,expr* ...)
+     (unless (same-type? expr-type contract-type)
+       (source-errorf src "expected type of called contract to be ~a, received ~a"
+                      (format-type contract-type)
+                      (format-type expr-type)))
+     (strict-nanopass-case (Lnodca Contract-Type) contract-type
+       [(tcontract ,src^ ,contract-name ,tcc* ...)
         (let ([actual-type* (map Care expr*)])
-          (let loop ([elt-name* elt-name*] [type** type**] [type* type*])
-            (if (null? elt-name*)
+          (or (ormap (lambda (tcc)
+                       (strict-nanopass-case (Lnodca Type-Contract-Circuit) tcc
+                         [(,elt-name^ ,pure-dcl (,type* ...) ,type)
+                          (and (eq? elt-name^ elt-name)
+                               (let ([declared-type* type*])
+                                 (let ([ndeclared (length declared-type*)] [nactual (length actual-type*)])
+                                   (unless (fx= nactual ndeclared)
+                                     (source-errorf src "~s.~s requires ~s argument~:*~p but received ~s"
+                                                    contract-name elt-name ndeclared nactual)))
+                                 (for-each
+                                   (lambda (declared-type actual-type i)
+                                     (unless (same-type? actual-type declared-type)
+                                       (source-errorf src "expected ~:r argument of ~s.~s to have type ~a but received ~a"
+                                                      (fx1+ i)
+                                                      contract-name
+                                                      elt-name
+                                                      (format-type declared-type)
+                                                      (format-type actual-type))))
+                                   declared-type* actual-type* (enumerate declared-type*)))
+                               type)]))
+                     tcc*)
               (source-errorf src^ "contract ~s has no circuit declaration named ~s"
                              contract-name
-                             elt-name)
-              (if (eq? (car elt-name*) elt-name)
-                (let ([declared-type* (car type**)])
-                  (let ([ndeclared (length declared-type*)] [nactual (length actual-type*)])
-                    (unless (fx= nactual ndeclared)
-                      (source-errorf src "~s.~s requires ~s argument~:*~p but received ~s"
-                                     contract-name elt-name ndeclared nactual)))
-                  (for-each
-                    (lambda (declared-type actual-type i)
-                      (unless (same-type? actual-type declared-type)
-                        (source-errorf src "expected ~:r argument of ~s.~s to have type ~a but received ~a"
-                                       (fx1+ i)
-                                       contract-name
-                                       elt-name
-                                       (format-type declared-type)
-                                       (format-type actual-type))))
-                    declared-type* actual-type* (enumerate declared-type*))
-                  (car type*))
-                (loop (cdr elt-name*) (cdr type**) (cdr type*))))))]
-       [else (assert cannot-happen)])]
+                             elt-name)))])]
     [(return ,src ,[Care : expr -> * type]) type])
   (Map-Argument : Map-Argument (ir src who expected-length argno) -> * (type)
     [(,[Care : expr -> * expr-type] ,type ,type^)

@@ -470,11 +470,13 @@ The following are the primitive types of Compact:
 
 - `Vector<`*n*, *T*`>`, where *n* is a natural number literal or generic natural-number
   parameter and *T* is a type, is a shorthand notation for the tuple type
-  `[`*T*, ⋯, *T*`]` with *n* occurrences of the type *T*.
-  Note that a vector type and the corresponding tuple type are two different ways
+  `[`*T*, ⋯, *T*`]` with *n* occurrences of the type *T* when *n* is not zero.
+  Note that such a vector type and the corresponding tuple type are two different ways
   of writing exactly the same type.
   Unless otherwise specified, type rules for vector types are derived from the
   rules for the corresponding tuple type.
+  [Zero-length vector types](#subtyping-and-least-upper-bounds) are different from
+  the empty tuple type `[]`.
 
 - `Bytes<`*n*`>`, where *n* is a natural number literal or a generic natural-number parameter,
   is the type of _byte vectors_ of length *n*.
@@ -862,10 +864,11 @@ Subtyping is exclusively defined by the following rules:
   tuple type `[`*S<sub>1</sub>*, ⋯, *S<sub>n</sub>*`]`
   if they have the same length and each type *T<sub>i</sub>* is a subtype of the
   corresponding type *S<sub>i</sub>*.
-- If the circuits declared in contract type `B` are a superset of
-  those declared in contract type `A`, then `B` is a subtype of `A`.
-  A contract type can therefore be a subtype of many disjoint
-  supertypes.
+- A contract type `B` is a subtype of a contract type `A` with the same name if
+  `B` declares every circuit declared in `A`, with the same `pure` status and the
+  same parameter and result types.
+  Contract types with different names are unrelated, even when one declares every
+  circuit of the other.
 
 The *least upper bound* (with respect to subtyping) of a non-empty set of types
 \{*T<sub>1</sub>*, ⋯, *T<sub>n</sub>*} is a type *S* such that:
@@ -878,16 +881,43 @@ The *least upper bound* (with respect to subtyping) of a non-empty set of types
 Note that least upper bounds do not exist for all sets of types, because
 some types (such as `Boolean` and `Field`) are not related.
 
+**Finding least upper bounds:**
+If one of two types is a subtype of the other, their least upper bound is the
+other type.
+For example, the least upper bound of `Uint<0..`*m*`>` and `Uint<0..`*n*`>` is
+whichever has the larger upper bound.
+
+Otherwise, two types have a least upper bound only in the following cases:
+
+- for two vector types of the same length whose element types have a least upper
+  bound, it is the vector type of that length with that element type
+- for two tuple types of the same length whose corresponding element types have
+  least upper bounds, it is the tuple type with those element types
+- for a vector type and a tuple type of the same length, where the vector's
+  element type has a least upper bound with each element type of the tuple, it
+  is the tuple type with those least upper bounds as its element types
+- for two contract types with the same name, it is the contract type with that
+  name that declares exactly the circuits both declare with the same pure status
+  and the same parameter and result types.
+
+For example, the least upper bound of `[Uint<8>, Uint<16>]` and
+`[Uint<16>, Uint<8>]` is `[Uint<16>, Uint<16>]`, although neither
+type is a subtype of the other.
+
+The least upper bound of three or more types is defined recursively as the least
+upper bound of the first type and *S* where *S* is the least upper bound of the
+remaining types.
+
 **Tuple and vector types:**
-Every vector type is equivalent to some tuple type.
+Every vector type of nonzero length is equivalent to some tuple type.
 Specifically, as noted in the earlier section on [Primitive types](#primitive-types),
 the vector type `Vector<`*n*, *T*`>` is equivalent to the tuple type
-`[`*T*, ⋯, *T*`]` with *n* occurrences of *T*.
+`[`*T*, ⋯, *T*`]` with *n* occurrences of *T* when *n* is not zero.
 
-Thus the above subtyping rule for tuple types applies to vector types as well:
-every vector type is a subtype of the equivalent tuple type and possibly of some
-other tuple and vector types.
-In general, a vector type `Vector<`*n*, *T*`>` is a subtype of a tuple type
+Thus the above subtyping rule for tuple types applies to vector types of nonzero
+length as well: every such vector type is a subtype of the equivalent tuple type
+and possibly of some other tuple and vector types.
+In general, a vector type `Vector<`*n*, *T*`>`, *n* != 0, is a subtype of a tuple type
 `[`*S<sub>1</sub>*, ⋯, *S<sub>n</sub>*`]` if *T* is a subtype of each of the
 types *S<sub>1</sub>*, ⋯, *S<sub>n</sub>*.
 This means, for instance, that a vector can often be passed to a circuit where a
@@ -910,20 +940,17 @@ For example, `[Uint<16>, Uint<16>]` has the vector type `Vector<2, Uint<16>>`,
 and the two types are the same, whereas `[Uint<8>, Uint<16>]` also has the
 vector type `Vector<2, Uint<16>>`, but the types are not the same.
 
-**Contract types:**
-The least upper bound of a pair of contract types is the intersection
-of their declared circuits, which may be empty.  (The empty contract
-type is useless, but valid.)  Also, any pair of contract types has a
-greatest lower bound: the union of their declared circuits.
+Zero-length vector types are not equivalent to any tuple type, because a vector type
+has an element type even when its length is zero, while the empty tuple type `[]` has none:
 
-The subtyping rule for contract types creates another way to define
-what it means for a contract to satisfy or implement a contract type.
-First, recognize that the entire set of circuits exported by a Compact
-program forms a "natural" contract type.  In other words, every
-Compact program induces a contract type that could be written as a
-`contract` declaration.  Then, if that "natural" contract type is a
-subtype of some other contract type `A`, then the contract
-implementation satisfies `A`.
+- `[]` is a subtype of `Vector<0, `*T*`>` for every type *T*.
+- `Vector<0, `*T*`>` is not a subtype of `[]`, and it is a subtype of
+  `Vector<0, `*U*`>` only when *T* is a subtype of *U*.
+- `[]` does not have a vector type, because the empty set of element types has no
+  least upper bound.
+  It is therefore a static error to use `map`, `fold`, or `for` over a value of type
+  `[]`; use a value of a vector type instead, such as `[] as Vector<0, `*T*`>` or
+  `default<Vector<0, `*T*`>>`.
 
 ## Patterns and destructuring
 
@@ -2002,6 +2029,7 @@ following form:
 This kind of `for` statement is typed by typing *expr* and verifying that
 it is a `Vector` type, a tuple type that
 [has a vector type](#subtyping-and-least-upper-bounds), or a `Bytes` type.
+It may not be the empty tuple type `[]`, which does not have a vector type.
 
 Evaluating this kind of `for` requires determining the vector, tuple, or
 byte-vector value *v* of *expr* then evaluating
@@ -2310,13 +2338,10 @@ Compact supports conditional expressions of the form
 where *e<sub>0</sub>*, *e<sub>1</sub>*, and *e<sub>2</sub>* are expressions.
 
 The type of *e<sub>0</sub>* must be `Boolean`.
-The types of *e<sub>1</sub>* and *e<sub>2</sub>* must be related.
-That is, the type of *e<sub>1</sub>* must be a subtype of the type of *e<sub>2</sub>*,
-or the type of *e<sub>2</sub>* must be a subtype of the type of *e<sub>1</sub>*.
-
-The type of the entire expression is the type of *e<sub>2</sub>* if *e<sub>1</sub>*
-is a subtype of *e<sub>2</sub>* and the type of *e<sub>1</sub>* if *e<sub>2</sub>*
-is a subtype of *e<sub>1</sub>*.
+The types of *e<sub>1</sub>* and *e<sub>2</sub>* must have a
+[least upper bound](#subtyping-and-least-upper-bounds), and the type of the
+entire expression is that least upper bound.
+For example, the type of `b ? [5, 9] : [9, 5]` is `[Uint<0..10>, Uint<0..10>]`.
 
 A conditional expression *e<sub>0</sub>* `?` *e<sub>1</sub>* `:` *e<sub>2</sub>*
 is evaluated by first evaluating *e<sub>0</sub>*.  The value *v* of *e<sub>0</sub>*
@@ -2340,9 +2365,8 @@ than** (`<`), **greater than** (`>`), **less than or equals** (`<=`), and
 **greater than or equals** (`>=`).
 
 Equals and not equals require the types of *e<sub>1</sub>* and *e<sub>2</sub>*
-to be related.
-That is, the type of *e<sub>1</sub>* must be a subtype of the type of *e<sub>2</sub>*,
-or the type of *e<sub>2</sub>* must be a subtype of the type of *e<sub>1</sub>*.
+to have a [least upper bound](#subtyping-and-least-upper-bounds), and the values
+are compared at that type.
 Otherwise, it is a static error.
 Neither operand of equals or not equals may be an `Accumulator`; that too is a static error.
 
@@ -2360,8 +2384,8 @@ comparing the resulting values as described below.
 **Equals and not equals**
 
 Equality depends on the types of the operands according to the following rules.
-The rules need not and therefore do not cover cases where one operand is not
-a subtype of the other, as required by typing rules above.
+The rules need not and therefore do not cover cases where the operand types have
+no least upper bound, as required by typing rules above.
 For example, if one operand has type `Boolean`, so does the other; if one
 operand has a `Bytes` type of length *n*, so does the other; and if one
 has a specific structure type, so does the other.
@@ -3027,6 +3051,8 @@ If the type of the *ith* parameter to *fun* is *T*, then the *ith* sequence-valu
 subexpression must have the vector type `Vector<`*n*, *S*`>` where *S* is a subtype of
 *T*, or it must be the byte-vector type `Bytes<`*n*`>` and `Uint<8>` must be a subtype
 of *T*.
+No sequence-value subexpression may have the empty tuple type `[]`, which does not
+[have a vector type](#subtyping-and-least-upper-bounds).
 The type of the `map` expression is `Vector<`*n*, *R*`>`; `map` produces a vector
 regardless of whether the input sequence-value subexpressions are vectors, tuples,
 byte vectors, or some combination.
@@ -3045,6 +3071,7 @@ If the type of parameter *i*+1 of *fun* is *T*, then the type of the *ith*
 sequence-value subexpression must have the vector type `Vector<`*n*, *S*`>` where *S*
 is a subtype of *T*, or it must be the byte-vector type `Bytes<`*n*`>` and `Uint<8>`
 must be a subtype of *T*.
+As for `map`, no sequence-value subexpression may have the empty tuple type `[]`.
 The type of the entire expression is *R*.
 
 Map expressions are evaluated by evaluating the sequence-value subexpressions
@@ -3105,7 +3132,7 @@ Any cast not covered by one of the rules is not allowed.
   This rule is straightforward, but some implications regarding tuple and
   vector types are worth noting:
 
-  - Since `Vector<`*n*, *T*`>` is the same type as `[`*T*, ⋯, *T*`]` of length *n*,
+  - Since `Vector<`*n*, *T*`>`, *n* != 0, is the same type as `[`*T*, ⋯, *T*`]` of length *n*,
     a cast from either of these types to the other is allowed but not required.
   - If a tuple type `[`*T<sub>1</sub>*, ⋯, *T<sub>n</sub>*`]`
     [has a vector type](#subtyping-and-least-upper-bounds) `Vector<`*n*, *S*`>`,
@@ -3113,7 +3140,7 @@ Any cast not covered by one of the rules is not allowed.
     tuple type to the vector type is allowed but not required.
     For example, values of type `[Uint<8>, Uint<16>]` can be used where values of
     type `Vector<2, Uint<16>>` are required.
-  - Since a vector type `Vector<`*n*, *T*`>` is a subtype of any tuple type
+  - Since a vector type `Vector<`*n*, *T*`>`, *n* != 0, is a subtype of any tuple type
     `[`*S<sub>1</sub>*, ⋯, *S<sub>n</sub>*`]` where *T* is a subtype
     of each *S*, a cast from the vector type to the tuple type is allowed but not
     required.

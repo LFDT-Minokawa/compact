@@ -122,14 +122,13 @@
                (let ([a^* (f type '())])
                  (do ([len len (- len 1)] [a* a* (append a^* a*)])
                      ((eqv? len 0) a*)))]
-              [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ... )
+              [(tcontract ,src ,contract-name ,tcc* ...)
                ;; A contract value at the canonical AlignedValue level is a length 32 byte string.
                (cons `(abytes 32) a*)]
               [(ttuple ,src ,type* ...)
                (fold-right f a* type*)]
               [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
                (fold-right f a* type*)]
-              [(tunknown) (assert cannot-happen)]
               [(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...))
                (cons `(aadt) a*)]))))
       (with-output-language (Lflattened Type)
@@ -229,14 +228,13 @@
      (Wump-vector (make-list len wump))]
     [(tbytes ,src ,len)
      (Wump-bytes (bytes->primitive-types len))]
-    [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+    [(tcontract ,src ,contract-name ,tcc* ...)
                                         ; A contract value flattens identically to (tbytes 32).
      (Wump-bytes (bytes->primitive-types 32))]
     [(ttuple ,src ,[Type->Wump : type* -> * wump*] ...)
      (Wump-vector wump*)]
     [(tstruct ,src ,struct-name (,elt-name* ,[Type->Wump : type -> * wump*]) ...)
      (Wump-struct elt-name* wump*)]
-    [(tunknown) (assert cannot-happen)]
     [else (Wump-single (Single-Type ir))])
   (Type : Type (ir) -> Type ()
     [else (build-type ir (wump->elts (Type->Wump ir)))])
@@ -247,10 +245,14 @@
     [(tpoint ,src ,[ctype]) `(tpoint ,ctype)]
     [(taccumulator ,src) `(taccumulator)]
     [(topaque ,src ,opaque-type) `(topaque ,opaque-type)]
-    [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,[Type : type**] ...) ,[Type : type*]) ...)
-     `(tcontract ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)]
+    [,contract-type (Contract-Type contract-type)]
     [(tadt ,src ,adt-name ([,adt-formal* ,[adt-arg*]] ...) ,vm-expr (,[adt-op*] ...))
      `(tadt ,src ,adt-name ([,adt-formal* ,adt-arg*] ...) ,vm-expr (,adt-op* ...))])
+  (Contract-Type : Contract-Type (ir) -> Contract-Type ()
+    [(tcontract ,src ,contract-name ,[tcc*] ...) `(tcontract ,contract-name ,tcc* ...)])
+  (Type-Contract-Circuit : Type-Contract-Circuit (ir) -> Type-Contract-Circuit ()
+    [(,elt-name ,pure-dcl (,[Type : type* -> type*] ...) ,[Type : type -> type])
+     `(,elt-name ,pure-dcl (,type* ...) ,type)])
   (Statement : Statement (ir) -> * (stmt*)
     [(= ,[Single-Triv : test] ,var-name ,rhs) (Rhs rhs test var-name)]
     [(assert ,src ,[Single-Triv : test] ,mesg)
@@ -301,7 +303,7 @@
                          [(curve-secp256r1) (make-zkir-default "Secp256r1Point")]))]
                     [(tbytes ,src ,len)
                      (trivial (Wump-bytes (bytes-default-limbs len)))]
-                    [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+                    [(tcontract ,src ,contract-name ,tcc* ...)
                      ;; `default<C>` is the all-zero address.
                      (trivial (Wump-bytes (bytes-default-limbs 32)))]
                     [(topaque ,src ,opaque-type) (trivial (Wump-single 0))]
@@ -580,29 +582,31 @@
     ;; Triv processor (which looks the receiver var-name up in var-ht), giving us
     ;; the wump that was assigned at the receiver's binding site.
     ;;
-    ;; The `type` here is still the source-level tcontract; Single-Type produces
-    ;; the tcontract primitive-type tag we attach to the flattened form so the
+    ;; The `contract-type` here is still the source-level tcontract; Contract-Type
+    ;; produces the flattened tcontract we attach to the flattened form so the
     ;; type-checker and later passes can find the callee's circuit signatures.
-    [(contract-call ,src ,elt-name (,[* recv-wump] ,type) ,[* wump*] ...)
+    [(contract-call ,src ,elt-name (,[* recv-wump] ,contract-type) ,[* wump*] ...)
      (let-values ([(wump var-name*)
                    (wump-fold-right
                      (lambda (type var-name*)
                        (let ([var-name (make-new-id var-name)])
                          (values var-name (cons var-name var-name*))))
                      '()
-                     (nanopass-case (Lcircuit Type) type
-                       [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
-                        (Type->Wump
-                          (cdr (assert (find
-                                         (lambda (x) (eq? (car x) elt-name))
-                                         (map cons elt-name* type*)))))]))])
+                     (strict-nanopass-case (Lcircuit Contract-Type) contract-type
+                       [(tcontract ,src ,contract-name ,tcc* ...)
+                        (assert (ormap (lambda (tcc)
+                                         (strict-nanopass-case (Lcircuit Type-Contract-Circuit) tcc
+                                           [(,elt-name^ ,pure-dcl (,type* ...) ,type)
+                                            (and (eq? elt-name^ elt-name)
+                                                 (Type->Wump type))]))
+                                       tcc*))]))])
        (hashtable-set! var-ht var-name wump)
        (let ([triv* (fold-right wump->elts '() wump*)]
              [recv* (wump->elts recv-wump)])
          (with-output-language (Lflattened Statement)
            (list `(= ,test
                     (,var-name* ...)
-                    (contract-call ,src ,elt-name ((,recv* ...) ,(Single-Type type)) ,triv* ...))))))]
+                    (contract-call ,src ,elt-name ((,recv* ...) ,(Contract-Type contract-type)) ,triv* ...))))))]
     [(call ,src ,function-name ,[* wump*] ...)
      (let ([funwump (or (hashtable-ref fun-ht function-name #f)
                         (assert cannot-happen))])

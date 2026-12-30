@@ -207,9 +207,9 @@
      (values
        `(call ,src ,function-name ,expr* ...)
        (idset-union-all idset*))]
-    [(contract-call ,src ,elt-name (,[Value : expr idset] ,type) ,[Value : expr* idset*] ...)
+    [(contract-call ,src ,elt-name (,[Value : expr idset] ,contract-type) ,[Value : expr* idset*] ...)
      (values
-       `(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
+       `(contract-call ,src ,elt-name (,expr ,contract-type) ,expr* ...)
        (idset-union-all (cons idset idset*)))]
     [(prepare-verification ,src ,vk (,[Public-Input-Value : pubin* idset*] ...) ,[Value : expr idset])
      (values

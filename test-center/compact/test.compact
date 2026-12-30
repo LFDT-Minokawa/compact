@@ -50,7 +50,7 @@ export circuit bar (a: Boolean, b: Boolean): M$frob
   const x = foo(true, 17 as Field);
   const y = a ? (b ? 3 : 2) : b ? 1 : 0;
   const w : Boolean = a ? true : false;
-  const v = a ? false : fold(foo, true, [[]][0]);
+  const v = a ? false : fold(foo, true, default<Vector<0, Field>>);
   if (a)
      if (b)
         assert(a, "a should be true");

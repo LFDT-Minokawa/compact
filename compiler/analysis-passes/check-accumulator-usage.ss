@@ -259,7 +259,7 @@
           [(disclose ,src ,expr) (Expr expr env)]
           [(ledger-call ,src ,ledger-op ,sugar? ,expr ,expr* ...)
            (none (Typed (cons expr expr*) env))]
-          [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
+          [(contract-call ,src ,elt-name (,expr ,contract-type) ,expr* ...)
            (none (Typed (cons expr expr*) env))]
           ;; an Accumulator among the public inputs is bound to the inner proof
           [(prepare-verification ,src ,vk (,pubin* ...) ,expr)

@@ -51,7 +51,9 @@
         (or (maybe-annotation q)
             (syntax-case q () [(qa . qb) (maybe-annotation #'qa)] [else #f])
             id))
-      (syntax-case q ()
+      (syntax-case q (else)
+        [(_ (lang type) e cl ... [else e1 e2 ...])
+         (syntax-error q "do not use else with strict-nanopass-case")]
         [(_ (lang type) e cl ...)
          (let ([go (lambda (x) 
                      (with-syntax ([x x]

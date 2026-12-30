@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// map over empty tuples produces an empty result.
+// map over zero-length vectors produces an empty result.
 export circuit vector_map_empty_tuple(): Vector<0, Field> {
-  return map((x: Field, y: Boolean): Field => x, [], []);
+  return map((x: Field, y: Boolean): Field => x, default<Vector<0, Field>>, default<Vector<0, Boolean>>);
 }

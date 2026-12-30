@@ -299,13 +299,13 @@
        (lambda (triv)
          (k (with-output-language (Lcircuit Rhs)
               `(emit ,src ,event-version ,event-tag ,len ,triv ,vm-code)))))]
-    [(contract-call ,src ,elt-name (,expr ,[type]) ,expr* ...)
+    [(contract-call ,src ,elt-name (,expr ,[contract-type]) ,expr* ...)
      (Triv expr test
        (lambda (triv)
          (Triv* expr* test
            (lambda (triv*)
              (k (with-output-language (Lcircuit Rhs)
-                 `(contract-call ,src ,elt-name (,triv ,type) ,triv* ...)))))))]
+                 `(contract-call ,src ,elt-name (,triv ,contract-type) ,triv* ...)))))))]
     ;; the guard is the test of the statement k builds
     [(prepare-verification ,src ,vk (,pubin* ...) ,expr)
      (Triv* (map (lambda (pubin)
@@ -327,4 +327,5 @@
                      ,triv)))))))]
     [else (internal-errorf 'Rhs "unexpected ir ~s" (unparse-Lnovectorref ir))])
   (Type : Type (ir) -> Type ())
+  (Contract-Type : Contract-Type (ir) -> Contract-Type ())
   )

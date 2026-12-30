@@ -645,9 +645,9 @@
      (values
        `(call ,src ,function-name ,expr* ...)
        (CTV-unknown no-var-name))]
-    [(contract-call ,src ,elt-name (,[expr ctv] ,[type]) ,[expr* ctv*] ...)
+    [(contract-call ,src ,elt-name (,[expr ctv] ,[contract-type]) ,[expr* ctv*] ...)
      (values
-       `(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
+       `(contract-call ,src ,elt-name (,expr ,contract-type) ,expr* ...)
        (CTV-unknown no-var-name))]
     [(prepare-verification ,src ,vk (,[Public-Input : pubin*] ...) ,[expr ctv])
      (values

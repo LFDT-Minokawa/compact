@@ -353,9 +353,9 @@
     [(emit ,src ,event-version ,event-tag ,len ,[FWD-Triv : triv*] ... ,vm-code)
      (with-output-language (Lflattened Statement)
        (cons `(= ,test (,var-name* ...) (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code)) rstmt*))]
-    [(contract-call ,src ,elt-name ((,[FWD-Triv : recv*] ...) ,primitive-type) ,[FWD-Triv : triv*] ...)
+    [(contract-call ,src ,elt-name ((,[FWD-Triv : recv*] ...) ,contract-type) ,[FWD-Triv : triv*] ...)
      (with-output-language (Lflattened Statement)
-       (cons `(= ,test (,var-name* ...) (contract-call ,src ,elt-name ((,recv* ...) ,primitive-type) ,triv* ...)) rstmt*))]
+       (cons `(= ,test (,var-name* ...) (contract-call ,src ,elt-name ((,recv* ...) ,contract-type) ,triv* ...)) rstmt*))]
     [(default ,opaque-type)
      (with-output-language (Lflattened Statement)
        (cons `(= ,test (,var-name* ...) (default ,opaque-type)) rstmt*))]
@@ -694,8 +694,8 @@
      (cons `(= ,test (,var-name* ...) (deserialize ,src ,version ,len ,type ,triv* ...)) stmt*)]
     [(= ,[BWD-Triv : test] (,var-name* ...) (emit ,src ,event-version ,event-tag ,len ,[BWD-Triv : triv*] ... ,vm-code))
      (cons `(= ,test (,var-name* ...) (emit ,src ,event-version ,event-tag ,len ,triv* ... ,vm-code)) stmt*)]
-    [(= ,[BWD-Triv : test] (,var-name* ...) (contract-call ,src ,elt-name ((,[BWD-Triv : recv*] ...) ,primitive-type) ,[BWD-Triv : triv*] ...))
-     (cons `(= ,test (,var-name* ...) (contract-call ,src ,elt-name ((,recv* ...) ,primitive-type) ,triv* ...)) stmt*)]
+    [(= ,[BWD-Triv : test] (,var-name* ...) (contract-call ,src ,elt-name ((,[BWD-Triv : recv*] ...) ,contract-type) ,[BWD-Triv : triv*] ...))
+     (cons `(= ,test (,var-name* ...) (contract-call ,src ,elt-name ((,recv* ...) ,contract-type) ,triv* ...)) stmt*)]
     [(= ,test (,var-name* ...) (default ,opaque-type))
      (guard (andmap (lambda (var-name) (not (hashtable-contains? ref-ht var-name))) var-name*))
      stmt*]

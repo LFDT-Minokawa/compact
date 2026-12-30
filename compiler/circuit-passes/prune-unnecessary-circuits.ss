@@ -49,7 +49,7 @@
      (raise 'ledger)]
     [(emit ,src ,event-version ,event-tag ,len ,expr ,vm-code)
      (raise 'emit)]
-    [(contract-call ,src ,elt-name (,expr ,type) ,expr* ...)
+    [(contract-call ,src ,elt-name (,expr ,contract-type) ,expr* ...)
      (raise 'ledger)]
     ;; a verified proof is checked on chain, so the circuit needs a proof of its own
     [(prepare-verification ,src ,vk (,pubin* ...) ,expr)

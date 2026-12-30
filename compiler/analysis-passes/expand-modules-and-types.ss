@@ -107,10 +107,13 @@
                             (if (fx<= (length type*) max-tuple-elts-to-hash)
                                 type*
                                 (list-head type* max-tuple-elts-to-hash)))))]
-          [(tcontract ,src ,contract-name (,elt-name* ,pure-dcl* (,type** ...) ,type*) ...)
+          [(tcontract ,src ,contract-name ,tcc* ...)
            (+ 14 (combine (list (symbol-hash contract-name)
                             ;; contract elts are unordered, so just add their hashes
-                            (apply + (map symbol-hash elt-name*)))))]
+                            (apply + (map (lambda (tcc)
+                                            (strict-nanopass-case (Lexpanded Type-Contract-Circuit) tcc
+                                              [(,elt-name ,pure-dcl (,type* ...) ,type) (symbol-hash elt-name)]))
+                                          tcc*)))))]
           [(tstruct ,src ,struct-name (,elt-name* ,type*) ...)
            (+ 15 (combine (map symbol-hash (cons struct-name elt-name*))))]
           [(tenum ,src ,enum-name ,elt-name ,elt-name* ...)
@@ -128,7 +131,8 @@
              [(curve-secp256k1) 21]
              [(curve-secp256r1) 22])]
           [(taccumulator ,src) 23]
-          [else (internal-errorf 'type-hash "unrecognized type ~s" type)]))
+          [(tundeclared) (internal-errorf 'type-hash "unexpected type ~s" type)]
+          [,tvar-name (internal-errorf 'type-hash "unexpected type ~s" type)]))
       (define (targ-info-hash info*)
         (combine
           (map (lambda (info)
@@ -318,16 +322,19 @@
              [,type2 (sametype? type1 type2)]
              ; this is currently unreachabe.  see note just above.
              [else #f])]))
-      (define (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*)
-        (andmap (lambda (elt-name2 pure-dcl2 type2* type2)
-                  (ormap (lambda (elt-name1 pure-dcl1 type1* type1)
-                           (and (eq? elt-name1 elt-name2)
-                                (eq? pure-dcl1 pure-dcl2)
-                                (fx= (length type1*) (length type2*))
-                                (andmap sametype? type1* type2*)
-                                (sametype? type1 type2)))
-                         elt-name1* pure-dcl1* type1** type1*))
-                elt-name2* pure-dcl2* type2** type2*))
+      (define (same-circuit? tcc1 tcc2)
+        (strict-nanopass-case (Lexpanded Type-Contract-Circuit) tcc1
+          [(,elt-name1 ,pure-dcl1 (,type1* ...) ,type1)
+           (strict-nanopass-case (Lexpanded Type-Contract-Circuit) tcc2
+             [(,elt-name2 ,pure-dcl2 (,type2* ...) ,type2)
+              (and (eq? elt-name1 elt-name2)
+                   (eq? pure-dcl1 pure-dcl2)
+                   (fx= (length type1*) (length type2*))
+                   (andmap sametype? type1* type2*)
+                   (sametype? type1 type2))])]))
+      (define (circuit-superset? tcc1* tcc2*)
+        ; true iff every circuit in tcc2* is also in tcc1*
+        (andmap (lambda (tcc2) (ormap (lambda (tcc1) (same-circuit? tcc1 tcc2)) tcc1*)) tcc2*))
       (define (same-curve-type? ctype1 ctype2)
         (strict-nanopass-case (Lexpanded Curve-Type) ctype1
           [(curve-curve25519)
@@ -382,24 +389,26 @@
                  (and (= len1 len2)
                       (sametype? type1 type2))]
                 [(ttuple ,src2 ,type2* ...)
-                 (and (= len1 (length type2*))
+                 (and (not (= len1 0))
+                      (= len1 (length type2*))
                       (andmap (lambda (type2) (sametype? type1 type2)) type2*))])]
             [(ttuple ,src1 ,type1* ...)
              (T type2
                 [(tvector ,src2 ,len2 ,type2)
-                 (and (= (length type1*) len2)
+                 (and (not (= len2 0))
+                      (= (length type1*) len2)
                       (andmap (lambda (type1) (sametype? type1 type2)) type1*))]
                 [(ttuple ,src2 ,type2* ...)
                  (and (= (length type1*) (length type2*))
                       (andmap sametype? type1* type2*))])]
             ; only one of the two arguments can be tundeclared, so (T ...) here might be unreachable
             [(tundeclared) (T type2 [(tundeclared) #t])]
-            [(tcontract ,src1 ,contract-name1 (,elt-name1* ,pure-dcl1* (,type1** ...) ,type1*) ...)
+            [(tcontract ,src1 ,contract-name1 ,tcc1* ...)
              (T type2
-                [(tcontract ,src2 ,contract-name2 (,elt-name2* ,pure-dcl2* (,type2** ...) ,type2*) ...)
+                [(tcontract ,src2 ,contract-name2 ,tcc2* ...)
                  (and (eq? contract-name1 contract-name2)
-                      (fx= (length elt-name1*) (length elt-name2*))
-                      (circuit-superset? elt-name1* pure-dcl1* type1** type1* elt-name2* pure-dcl2* type2** type2*))])]
+                      (fx= (length tcc1*) (length tcc2*))
+                      (circuit-superset? tcc1* tcc2*))])]
             [(tstruct ,src1 ,struct-name1 (,elt-name1* ,type1*) ...)
              (T type2
                 [(tstruct ,src2 ,struct-name2 (,elt-name2* ,type2*) ...)
@@ -652,10 +661,12 @@
                  (unless (null? info*) (generic-argument-count-oops src tvar-name (length info*) 0))
                  (let ([Type (lambda (type) (Type type p))])
                    `(tcontract ,src ,contract-name
-                      (,(map ecdecl-circuit-function-name ecdecl-circuit*)
-                       ,(map ecdecl-circuit-pure? ecdecl-circuit*)
-                       (,(map (lambda (type*) (map Type type*)) (map ecdecl-circuit-type* ecdecl-circuit*)) ...)
-                       ,(map Type (map ecdecl-circuit-type ecdecl-circuit*)))
+                      ,(map (lambda (ecdecl-circuit)
+                              `(,(ecdecl-circuit-function-name ecdecl-circuit)
+                                ,(ecdecl-circuit-pure? ecdecl-circuit)
+                                (,(map Type (ecdecl-circuit-type* ecdecl-circuit)) ...)
+                                ,(Type (ecdecl-circuit-type ecdecl-circuit))))
+                            ecdecl-circuit*)
                       ...))]
                 [(Info-enum src^ enum-name elt-name elt-name*)
                  (unless (null? info*) (generic-argument-count-oops src tvar-name (length info*) 0))
@@ -1374,7 +1385,10 @@
        (when (> n (max-bytes/vector-length))
          (source-errorf src "the difference ~d between end and start bounds exceeds the maximum vector size ~d" n (max-bytes/vector-length)))
        (let ([expr1 (with-output-language (Lexpanded Expression)
-                       `(tuple ,src ,(map (lambda (i) `(single ,src (quote ,src ,(+ nat0 i)))) (iota n)) ...))])
+                       (if (= n 0)
+                           ; an empty range still gives the loop variable a type, which [] would not
+                           `(default ,src (tvector ,src 0 (tunsigned ,src ,nat0)))
+                           `(tuple ,src ,(map (lambda (i) `(single ,src (quote ,src ,(+ nat0 i)))) (iota n)) ...)))])
          (let ([id (make-source-id src var-name)] [p (add-rib p)])
            (env-insert! p src var-name (Info-var id))
            `(for ,src ,id ,expr1 ,(Expression expr2 p)))))]
