@@ -36,7 +36,7 @@ const exported = [
 
 export default defineRuntimeTest<typeof Contract>(
     import.meta.url,
-    async (Contract) => {
+    async (Contract, pureCircuits) => {
         const info = JSON.parse(
             await readFile(
                 new URL(
@@ -52,11 +52,23 @@ export default defineRuntimeTest<typeof Contract>(
                 .sort(),
         ).toEqual(exported);
 
-        // A pure circuit exported under several names is only added to the
-        // generated pureCircuits under the last of them, so the $ and $$ names
-        // cannot be called yet; only circuits under their last name are called here.
+        // A circuit exported under several names can be called by each of them.
+        expect(pureCircuits.$blah()).toEqual([]);
+        expect(pureCircuits.$boberto()).toBe(1n);
+        expect(pureCircuits.$arnold()).toEqual([1n]);
+        expect(pureCircuits.$$blah()).toEqual([]);
+        expect(pureCircuits.$$boberto()).toBe(1n);
+        expect(pureCircuits.$$arnold()).toEqual([1n]);
+        expect(pureCircuits.dornierboberto()).toBe(1n);
+
         const { contract, ctx } = await createTestContract(Contract);
         const c = contract.circuits;
+        expect((await c.$blah(ctx)).result).toEqual([]);
+        expect((await c.$boberto(ctx)).result).toBe(1n);
+        expect((await c.$arnold(ctx)).result).toEqual([1n]);
+        expect((await c.$$blah(ctx)).result).toEqual([]);
+        expect((await c.$$boberto(ctx)).result).toBe(1n);
+        expect((await c.$$arnold(ctx)).result).toEqual([1n]);
         expect((await c.dornierblah(ctx)).result).toEqual([]);
         expect((await c.dornierboberto(ctx)).result).toBe(1n);
         expect((await c.dornierarnold(ctx)).result).toEqual([1n]);
