@@ -45,7 +45,9 @@ import { compactTestFilePattern } from './utils.ts';
  * visible in the directory listing. A fixture that needs a non-default
  * compiler mode declares the extra flags with `compilerArgs`, which are passed
  * ahead of the contract and output paths on every compiler invocation for that
- * fixture.
+ * fixture. A fixture whose runtime test does not need the circuit's own keys
+ * can set `generateKeys: false`, which compiles with `--skip-zk` and skips the
+ * generated-key checks.
  */
 export function defineCompileTest(
     metaUrl: string,

@@ -51,7 +51,10 @@ driver, the `Bytes<N>` width sweep, and the vendored Wycheproof and
 ethereum/tests vectors; see `support/crypto/README.md`. The serialization
 fixture uses `@test/serialization` (`support/serialization/`) to read the
 conformance cases and turn their types and values into Compact source and JS
-values. A new alias needs an
+values. The proof verification fixtures use `@test/inner-proofs`
+(`support/inner-proofs/`) to read real inner proofs copied from the runtime,
+whose keys they find through `--compact-path`; see
+`support/inner-proofs/data/README.md`. A new alias needs an
 entry in both `vitest.config.ts` and the `paths` block of `tsconfig.json`.
 
 ## Compile Tests
@@ -72,6 +75,19 @@ artifact preparation run:
 ```ts
 export default defineCompileTest(import.meta.url, {
     compilerArgs: ['--no-communications-commitment'],
+});
+```
+
+A fixture whose runtime test does not need the circuit's own keys can skip
+generating them with `generateKeys: false`, which adds `--skip-zk` to the
+compile. Use it only where generating the keys is slow and another fixture
+already generates keys for a circuit of the same shape, since the compile test
+then no longer covers key generation and the key checks below are skipped:
+
+```ts
+export default defineCompileTest(import.meta.url, {
+    compilerArgs: ['--feature-ledger-10'],
+    generateKeys: false,
 });
 ```
 
@@ -202,16 +218,17 @@ compile prerequisite, so a runtime-only filtered run still compiles the fixture
 inside Vitest before importing the generated contract value.
 
 `yarn lint` prepares generated imports with `--skip-zk`; `yarn test` uses full
-compiler runs so compile tests still cover proving-key generation. Compile hang
-protection is owned by Vitest and CI through `testTimeout` in
-`vitest.config.ts`, and through `slowCompileTimeoutMs` in
-`compact-test-orchestrator.test.ts` for `slow/` fixtures.
+compiler runs so compile tests still cover proving-key generation, except for
+fixtures that set `generateKeys: false`. Compile hang protection is owned by
+Vitest and CI through `testTimeout` in `vitest.config.ts`, and through
+`slowCompileTimeoutMs` in `compact-test-orchestrator.test.ts` for `slow/`
+fixtures.
 
-After each successful compile, `yarn test` also checks the keys in `keys/`
-(`generated-keys.ts`). Every circuit that `contract-info.json` marks
-`proof: true` must have a `.prover` and a `.verifier` file. Each file must start
-with its `midnight:` header and have data after it. The ledger library of the
-runtime the contract was compiled for (`ContractOperation`, re-exported by
+After each successful compile that generates keys, `yarn test` also checks the
+keys in `keys/` (`generated-keys.ts`). Every circuit that `contract-info.json`
+marks `proof: true` must have a `.prover` and a `.verifier` file. Each file must
+start with its `midnight:` header and have data after it. The ledger library of
+the runtime the contract was compiled for (`ContractOperation`, re-exported by
 `@midnightntwrk/compact-runtime-v1`, or by `compact-runtime-v2` for a fixture
 compiled with `--feature-ledger-10`) must be able to read the verifier key. The
 files must also match their size and hash in `contract-manifest.json`, and the

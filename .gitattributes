@@ -6,3 +6,5 @@ docs/**/* linguist-generated=true
 /test-center/fixtures/inner-verifying-keys/*.verifier binary
 /runtime/compact-runtime-v2/test/fixtures/inner-proofs/*/*.bin binary
 /runtime/compact-runtime-v2/test/fixtures/inner-proofs/*/*.verifier binary
+/test-contracts/support/inner-proofs/data/*/*.bin binary
+/test-contracts/support/inner-proofs/data/*/*.verifier binary
