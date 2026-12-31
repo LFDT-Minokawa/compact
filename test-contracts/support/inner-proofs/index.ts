@@ -68,3 +68,14 @@ export function carriedFields(): bigint[] {
 export function carriedAccumulator(): Accumulator {
     return Accumulator.fromPublicInputs(carriedFields());
 }
+
+/**
+ * The inner proofs a circuit call recorded for the proof server, in the order
+ * its `prepareVerification` calls ran, read from the context the call
+ * returned.
+ */
+export function recordedInnerProofs(context: {
+    callProofDataTrace: readonly { innerProofs: Uint8Array[] }[];
+}): Uint8Array[] | undefined {
+    return context.callProofDataTrace.at(-1)?.innerProofs;
+}
