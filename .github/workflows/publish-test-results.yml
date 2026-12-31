@@ -78,7 +78,7 @@ jobs:
       # dorny/test-reporter: Creates a GitHub check run with a detailed,
       # browsable report of individual test cases from JUnit XML.
       - name: Publish Test Report
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         with:
           name: ${{ steps.names.outputs.report_name }}
           path: artifacts/junit/test-report.xml
@@ -129,7 +129,7 @@ jobs:
 
       - name: Publish CTRF Summary
         if: always() && github.event.workflow_run.name != 'VSC Plugin Build' && github.event.workflow_run.name != 'Run compatibility tests'
-        uses: ctrf-io/github-test-reporter@15e755e3b91ecb55ad8f58428be50691d30d4c41 # v1.5.0
+        uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
         with:
           report-path: artifacts/ctrf/ctrf-report.json
           title: E2E test results
