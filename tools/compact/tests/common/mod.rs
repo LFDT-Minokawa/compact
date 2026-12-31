@@ -27,8 +27,8 @@ pub const COMPACT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Self-update tests download published binaries. Advance these pins after release.
 #[allow(dead_code)]
 pub mod published {
-    pub const COMPACT_VERSION: &str = "0.5.3";
-    pub const PREVIOUS_COMPACT_VERSION: &str = "0.5.2";
+    pub const COMPACT_VERSION: &str = "0.6.0";
+    pub const PREVIOUS_COMPACT_VERSION: &str = "0.5.3";
 }
 
 #[allow(dead_code)]
