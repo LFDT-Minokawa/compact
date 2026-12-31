@@ -272,6 +272,13 @@ contract as a recipient.
 
 Events are struct types that can be emitted using an `emit` operation.
 
+The standard library's token circuits do not emit these events themselves.
+For example, [`sendUnshielded`](#sendunshielded),
+[`receiveUnshielded`](#receiveunshielded),
+[`receiveShielded`](#receiveshielded) and
+[`mintUnshieldedToken`](#mintunshieldedtoken) emit nothing, so a contract that
+wants an event for one of these operations must `emit` it.
+
 ### `ShieldedSpend`
 
 Shielded coin consumed, new coin created for a user recipient.
