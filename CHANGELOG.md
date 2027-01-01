@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.105, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
+
+### Changed
+
+- **Breaking:** the run-time type check that generated JavaScript applies to
+  `Bytes<n>` values from outside callers (circuit and constructor arguments, and
+  witness results) now accepts only a `Uint8Array` (or a subclass, such as
+  Node's `Buffer`), as the language reference specifies.  It previously accepted
+  any typed array with one-byte elements, including `Int8Array`, whose negative
+  elements were misread by casts from `Bytes` to `Uint`.  A DApp that passes
+  another kind of byte array must convert it first, for example with `new
+  Uint8Array(a.buffer, a.byteOffset, a.byteLength)`, which reinterprets the same
+  bytes as unsigned.  Passing `null` or `undefined` for a `Bytes` value is now
+  reported as a Compact type error rather than failing with a JavaScript
+  `TypeError`.
+
+- The language reference now states that the generated code's run-time type and
+  argument-count checks also apply to the contract's constructor.
+
 ## [Toolchain 0.38.104, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
 
 ### Fixed
