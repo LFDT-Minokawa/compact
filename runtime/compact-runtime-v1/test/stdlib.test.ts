@@ -332,7 +332,7 @@ describe('builtin hash functions', () => {
       [0n, p + 1n],
     ]) {
       expect(() => compactRuntime.constructJubjubPoint(x, y)).toThrow(compactRuntime.CompactError);
-      expect(() => compactRuntime.constructJubjubPoint(x, y)).toThrow('not in the range of a Field');
+      expect(() => compactRuntime.constructJubjubPoint(x, y)).toThrow('coordinates are not a point in the Jubjub prime-order subgroup');
     }
   });
 });

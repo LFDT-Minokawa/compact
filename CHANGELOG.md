@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.105, language 0.30.102, runtime-v1 0.23.102, runtime-v2 0.23.102]
+
+### Fixed
+
+- Previously, JavaScript type checks for `JubjubPoint` in generated code
+  (constructor arguments, circuit arguments, or witness results) only checked
+  that the coordinates were in range of a `Field`.  Now they also check that the
+  the value is a point in the Jubjub prime-order subgroup.  This matches the
+  type checks for foreign points.
+
+  With the previous lax behavior, a constructor could store an invalid
+  `JubjubPoint` in the initial ledger state, which no circuit could subsequently
+  use.
+
 ## [Toolchain 0.38.104, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
 
 ### Fixed

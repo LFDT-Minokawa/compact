@@ -14,6 +14,7 @@
 // limitations under the License.
 
 import * as ocrt from '@midnightntwrk/onchain-runtime-v4';
+import { jubjub } from '@noble/curves/misc.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { p256 } from '@noble/curves/nist.js';
 import { ed25519 } from '@noble/curves/ed25519.js';
@@ -30,6 +31,7 @@ import {
 import { convertNumericToJubjubScalar } from './casts.js';
 import {
   CURVE25519_BASE_MODULUS,
+  FIELD_MODULUS,
   JUBJUB_SCALAR_MODULUS,
   SECP256K1_BASE_MODULUS,
   SECP256R1_BASE_MODULUS
@@ -74,6 +76,47 @@ export function canonicalContractAddress(x: unknown): ContractAddress {
 export const fromHex = (s: string): Uint8Array => Buffer.from(s, 'hex');
 
 export const toHex = (s: Uint8Array): string => Buffer.from(s).toString('hex');
+
+/**
+ * Check that the x- and y-coordinates are a point in the Jubjub prime-order subgroup.
+ * @internal
+ */
+export function isJubjubPointCoordinates(x: bigint, y: bigint): boolean {
+  // Before `@noble/curves` version 2.5.0, `fromAffine` allowed coordinates up
+  // to 2^256 without reducing them.  Noble doesn't document that check as part
+  // of its API, so the range is checked here.
+  if (x < 0n || x >= FIELD_MODULUS || y < 0n || y >= FIELD_MODULUS) {
+    return false;
+  }
+  // `assertValidity` rejects the identity, so it is only called for other points.
+  if (x !== 0n || y !== 1n) {
+    try {
+      const pt = jubjub.Point.fromAffine({ x, y });
+      pt.assertValidity();
+      return pt.isTorsionFree();
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Check whether a value is a valid `JubjubPoint`: an object whose `x` and
+ * `y` are bigints in the base field and which lies in the prime-order subgroup
+ * of the curve. The identity is the ordinary affine point (0, 1).
+ */
+export function isValidJubjubPoint(p: unknown): p is JubjubPoint {
+  if (typeof p !== 'object' || p === null) {
+    return false;
+  }
+
+  const { x, y } = p as { x: unknown; y: unknown };
+  if (typeof x !== 'bigint' || typeof y !== 'bigint') {
+    return false;
+  }
+  return isJubjubPointCoordinates(x, y);
+}
 
 /**
  * Check whether a value is a valid `Secp256k1Point`: an object whose `x` and `y`

@@ -36,6 +36,10 @@
          "curve25519ScalarSub"
          "decodeContractAddress"
          "deserialize"
+         "isValidCurve25519Point"
+         "isValidJubjubPoint"
+         "isValidSecp256k1Point"
+         "isValidSecp256r1Point"
          "mulField"
          "prepareVerification"
          "secp256k1BaseAdd"
@@ -1233,26 +1237,14 @@
                    (format "typeof(~a) === 'bigint' && ~:*~a >= 0n && ~:*~a <= ~dn" var nat)]
                   [(taccumulator ,src) (format "~a instanceof __compactRuntime.Accumulator" var)]
                   [(tpoint ,src ,ctype)
-                   ;; The tfield case above bounds a bare field element and an
-                   ;; unbounded check here would let the same bigint through as
-                   ;; a coordinate. Points on the other curves - expect JubjubPoint
-                   ;; are checked in full, including curve membership, by one runtime call.
-                   ;; Jubjub coordinates are bounded.
-                   (let ([coordinate
-                           (lambda (field bound)
-                             (format "typeof(~a.~a) === 'bigint' && ~a.~a >= 0n && ~a.~a <= __compactRuntime.~a"
-                               var field var field var field bound))])
-                     (strict-nanopass-case (Ltypescript Curve-Type) ctype
-                       [(curve-curve25519)
-                        (format "__compactRuntime.isValidCurve25519Point(~a)" var)]
-                       [(curve-jubjub)
-                        (format "~a && ~a"
-                          (coordinate "x" "MAX_FIELD")
-                          (coordinate "y" "MAX_FIELD"))]
-                       [(curve-secp256k1)
-                        (format "__compactRuntime.isValidSecp256k1Point(~a)" var)]
-                       [(curve-secp256r1)
-                        (format "__compactRuntime.isValidSecp256r1Point(~a)" var)]))]
+                   ;;  A point  is  checked in  full,  including  membership of  the  curve and  its
+                   ;; prime-order subgroup, by a runtime call.
+                   (let ([checker (strict-nanopass-case (Ltypescript Curve-Type) ctype
+                                    [(curve-curve25519) (compact-stdlib "isValidCurve25519Point")]
+                                    [(curve-jubjub) (compact-stdlib "isValidJubjubPoint")]
+                                    [(curve-secp256k1) (compact-stdlib "isValidSecp256k1Point")]
+                                    [(curve-secp256r1) (compact-stdlib "isValidSecp256r1Point")])])
+                     (format "~a(~a)" checker var))]
                   [(tbytes ,src ,len)
                    (format "~a.buffer instanceof ArrayBuffer && ~:*~a.BYTES_PER_ELEMENT === 1 && ~:*~a.length === ~s" var len)]
                   [(topaque ,src ,opaque-type)

@@ -51,6 +51,7 @@ import {
   secp256r1ToProjective,
 } from './utils.js';
 import { CompactError } from './error.js';
+import { isJubjubPointCoordinates } from './utils.js';
 
 /**
  * Field addition
@@ -238,25 +239,12 @@ export function jubjubPointY(pt: JubjubPoint): bigint {
  * The Compact builtin `constructJubjubPoint` function
  *
  * This function constructs a Compact `JubjubPoint` from the x- and
- * y-coordinates.  The coordinates must be a point on the curve and in the
- * Jubjub prime-order subgroup.
+ * y-coordinates.  The coordinates must be those of a point in the Jubjub
+ * prime-order subgroup.
  */
 export function constructJubjubPoint(x: bigint, y: bigint): JubjubPoint {
-  // Before version 2.5.0, `fromAffine` allowed coordinates up to 2^256 without
-  // reducing them, and we return x and y as given.
-  if (x < 0n || x >= FIELD_MODULUS || y < 0n || y >= FIELD_MODULUS) {
-    throw new CompactError('coordinates are not in the range of a Field');
-  }
-  let point;
-  try {
-    point = jubjub.Point.fromAffine({ x, y });
-    // `assertValidity` rejects the identity (`default<JubjubPoint>`).
-    if (!point.is0()) point.assertValidity();
-  } catch {
-    throw new CompactError('coordinates are not a point on the Jubjub curve');
-  }
-  if (!point.isTorsionFree()) {
-    throw new CompactError('coordinates are not in the Jubjub prime-order subgroup');
+  if (!isJubjubPointCoordinates(x, y)) {
+    throw new CompactError('coordinates are not a point in the Jubjub prime-order subgroup');
   }
   return { x, y };
 }
