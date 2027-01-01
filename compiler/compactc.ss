@@ -68,9 +68,6 @@ The following flags, if present, affect the compiler's behavior as follows:
     printing a warning message, the generation of proving keys when it cannot
     find zkir.
 
-  --no-communications-commitment omits the contract communications commitment
-    that enables data integrity for contract-to-contract calls.
-
   --sourceRoot <sourceRoot value> overrides the compiler's setting of the
     sourceRoot field in the generated source-map (.js.map) file.  By default,
     the compiler tries to determine a useful value based on the source and
@@ -125,7 +122,6 @@ The following flags, if present, affect the compiler's behavior as follows:
              [(--verbose)]
              [(--vscode)]
              [(--skip-zk)]
-             [(--no-communications-commitment)]
              [(--sourceRoot) (string source-root)]
              [(--compact-path) (string search-list)]
              [(--trace-search)]
@@ -140,7 +136,6 @@ The following flags, if present, affect the compiler's behavior as follows:
      (check-pathname target-directory-pathname)
      (parameterize ([trace-passes ?--trace-passes]
                     [skip-zk ?--skip-zk]
-                    [no-communications-commitment ?--no-communications-commitment]
                     [feature-ledger-10 ?--feature-ledger-10]
                     [compact-path (if ?--compact-path (split-search-path search-list) (compact-path))]
                     [trace-search ?--trace-search])

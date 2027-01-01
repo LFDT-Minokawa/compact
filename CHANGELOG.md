@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.105, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
+
+### Removed
+
+- **Breaking:** the `compactc` option `--no-communications-commitment` is
+  removed.  Circuits compiled with it omitted a public input that the Midnight
+  ledger requires for every contract call, so they could not be called on
+  Midnight.
+
 ## [Toolchain 0.38.104, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
 
 ### Fixed
