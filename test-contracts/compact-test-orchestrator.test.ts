@@ -255,7 +255,10 @@ async function runCompileTest(fixture: SelectedFixture) {
 
         await assertExpectedCompileResult(fixture.compileDefinition, result);
 
-        if (result.exitCode === 0) {
+        if (
+            result.exitCode === 0 &&
+            fixture.compileDefinition.options.generateKeys !== false
+        ) {
             await assertGeneratedKeys(fixture);
         }
     } catch (error) {
@@ -414,11 +417,13 @@ async function compileFixtureUncached(
             recursive: true,
         });
 
+        const { compilerArgs = [], generateKeys = true } =
+            fixture.compileDefinition.options;
         const result = await compileContract(
             process.env.COMPACT_BINARY ?? 'compactc',
             fixture.contractPath,
             fixture.outputDir,
-            fixture.compileDefinition.options.compilerArgs ?? [],
+            generateKeys ? compilerArgs : [...compilerArgs, '--skip-zk'],
         );
 
         return {
