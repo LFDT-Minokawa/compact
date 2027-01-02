@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Toolchain 0.38.105, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
+
+### Fixed
+
+- The `proof` field in `contract-info.json` is now right for a circuit exported
+  under an import prefix. It was looked up by the name the circuit has in its own
+  module, so a circuit that needs a proof could be listed with `"proof": false`,
+  and a pure circuit with `"proof": true` if another exported circuit had that
+  name.
+
 ## [Toolchain 0.38.104, language 0.30.102, runtime-v1 0.23.101, runtime-v2 0.23.101]
 
 ### Fixed

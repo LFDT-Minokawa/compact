@@ -184,7 +184,7 @@
                (id-pure? function-name))
              (cons
                "proof"
-               (and (memq (id-sym function-name) proof-circuit-name*) #t))
+               (and (memq (string->symbol external-name) proof-circuit-name*) #t))
              (cons
                "arguments"
                (list->vector (map Argument arg*)))
